@@ -22,6 +22,9 @@ class Event {
         this.checkEvery = Math.round(props.checkEvery);
         this.read = false;
         this.bannedUntil = -1e9;
+        // Default false: event is subject to the event ban. Set to true on specific events
+        // (e.g. HarvestEvent) that should always fire regardless of any active ban.
+        this.excludeFromEventBan = false;
         if (this.checkEvery === undefined || !this.timer) {
             throw Error()
         }
@@ -791,6 +794,11 @@ export class HarvestEvent extends SettlementEvent {
         this.forceGoodNextHarvest = props.forceGoodNextHarvest || false;
         // Optional callback to show a game message pop-up when the harvest fires.
         this.addGameMessage = props.addGameMessage || null;
+        // HarvestEvent is a GLOBAL event (stored in game.globalEvents, not settlement.settlementEvents).
+        // The eventBanUntilDay scenario field only iterates settlement.settlementEvents, so the harvest
+        // is already excluded from the event ban by architecture. This flag documents that intent and
+        // can be checked defensively if the ban logic is ever refactored.
+        this.excludeFromEventBan = true;
     }
     eventShouldFire_(day, settlements) {
         return true;
@@ -849,6 +857,11 @@ export class WarmSpell extends RegularSettlementEvent {
             })
         ];
     }
+    getText() {
+        const base = super.getText ? super.getText() : [`Event ${this.name} will last for ${this.eventDuration ? this.eventDuration.currentValue : 0} days and has following effects:`];
+        // The coal reduction is applied directly (not via a SettlementBonus), so we add it manually
+        return [...base, 'Coal demand reduced by 30% (×0.7) for the duration.'];
+    }
     fire_() {
         const bonuses = this.getBonuses();
         bonuses.forEach(bonus => {
@@ -858,11 +871,11 @@ export class WarmSpell extends RegularSettlementEvent {
         this.lastBonuses = bonuses;
         this.choiceApplied = false;
         this.appliedChoice = null;
-        // Reduce coal demand
+        // Reduce coal demand by 30% (×0.7 multiplier)
         this._coalModifier = new VariableModifier({
             name: "warm spell coal reduction",
-            startingValue: -0.4,
-            type: addition
+            startingValue: 0.7,
+            type: multiplication
         });
         this.settlements.forEach(s => {
             if (s.popDemands && s.popDemands.coal) {

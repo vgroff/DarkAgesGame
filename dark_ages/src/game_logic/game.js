@@ -597,7 +597,23 @@ class Game {
         // (trendingUpSpeed/Down = 1 on day 1) handles instant convergence for all
         // settlements on the first tick, including any scenario-applied changes.
 
-        // ── 13. Auto-assign workers ────────────────────────────────────────────
+        // ── 13. Starting labour time ───────────────────────────────────────────
+        // Override the labour time resource's starting amount if specified.
+        // 500 = intended difficulty, 1000 = easy (more time for building/upkeep).
+        if (scenario.startingLabourTime != null) {
+            const labourTimeStorage = playerSettlement.resourceStorages.find(
+                rs => rs.resource.name === 'labour time'
+            );
+            if (labourTimeStorage) {
+                labourTimeStorage.amount.setNewBaseValue(
+                    scenario.startingLabourTime,
+                    `scenario starting labour time: ${scenario.startingLabourTime}`
+                );
+                Logger.debug('Scenario: set starting labour time', { amount: scenario.startingLabourTime });
+            }
+        }
+
+        // ── 14. Auto-assign workers ────────────────────────────────────────────
         // Run adjustJobs() in a loop until stable (unemployed unchanged between passes).
         // Multiple passes are needed because the Variable cascade may not have fully
         // settled after the first pass (e.g. building size modifiers propagating).

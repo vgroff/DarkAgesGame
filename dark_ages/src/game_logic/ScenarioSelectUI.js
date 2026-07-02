@@ -70,6 +70,7 @@ function difficultyFromScenario(scenario, currentTerrain) {
         eventBanUntilDay:         scenario.eventBanUntilDay ?? DIFFICULTY_SLIDER_LIMITS.eventBanUntilDay.default,
         skipTraitSelection:       scenario.skipTraitSelection ?? false,
         goodFirstYearHarvest:     scenario.goodFirstYearHarvest ?? true,
+        startingLabourTime:       scenario.startingLabourTime ?? DIFFICULTY_SLIDER_LIMITS.startingLabourTime.default,
         // Terrain is not part of difficulty presets — preserve current selection or use scenario default
         playerTerrain:            currentTerrain ?? scenario.playerTerrain ?? 'Marshlands',
     };
@@ -169,6 +170,7 @@ class ScenarioSelectUI extends React.Component {
             merged.eventBanUntilDay         = difficulty.eventBanUntilDay;
             merged.skipTraitSelection       = difficulty.skipTraitSelection;
             merged.goodFirstYearHarvest     = difficulty.goodFirstYearHarvest;
+            merged.startingLabourTime       = difficulty.startingLabourTime;
             merged.playerTerrain            = difficulty.playerTerrain;
         }
 
@@ -520,6 +522,18 @@ function DifficultyPanel({ difficulty, activePreset, onApplyPreset, onSetField }
                 formatValue={v => `${v} days (${v / 12} year${v === 12 ? '' : 's'})`}
                 onChange={v => onSetField('eventBanUntilDay', v)}
                 hint="No settlement events fire before this day."
+            />
+
+            {/* Starting labour time */}
+            <DifficultySlider
+                label="Starting labour time"
+                value={difficulty.startingLabourTime ?? lim.startingLabourTime.default}
+                min={lim.startingLabourTime.min}
+                max={lim.startingLabourTime.max}
+                step={lim.startingLabourTime.step}
+                formatValue={v => `${v}`}
+                onChange={v => onSetField('startingLabourTime', v)}
+                hint="Labour time is used for building and upkeep. 500 = intended, 1000 = easy."
             />
 
             {/* Research rate */}

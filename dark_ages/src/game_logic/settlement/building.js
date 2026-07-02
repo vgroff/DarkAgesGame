@@ -2,7 +2,7 @@ import {VariableModifier, Variable, addition, subtraction, min, multiplication, 
 import { titleCase, CustomTooltip, roundNumber } from '../utils.js';
 import React from 'react';
 import UIBase from '../UIBase';
-import {Resources, RESOURCE_ICONS} from './resource.js'
+import {Resources} from './resource.js'
 import Grid from  '@mui/material/Grid';
 import Button from '@mui/material/Button';
 import {Logger} from '../logger.js';
@@ -533,7 +533,7 @@ export class BuildingComponent extends UIBase {
         const outputStorage = this.props.outputStorage;
         let changeDisplay = null;
         if (outputStorage && outputStorage.amount) {
-            const resourceIcon = RESOURCE_ICONS[outputStorage.resource.name] || '';
+            const resourceIcon = outputStorage.resource.icon || '';
             if (outputStorage.cumulates) {
                 // Accumulating resource: show delta with "daily change:" label
                 const expectedChange = outputStorage.amount.expectedChange

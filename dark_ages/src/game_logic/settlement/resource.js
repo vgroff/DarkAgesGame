@@ -13,6 +13,7 @@ export class Resource {
         this.cumulates = props.cumulates === undefined ? true : props.cumulates;
         this.startingAmount = props.startingAmount;
         this.defaultBuilding = props.defaultBuilding || null; // Only needed for traded resources to calculate prices
+        this.icon = props.icon || '';
     }
 }
 
@@ -139,47 +140,6 @@ export class ResourceStorage {
     }
 }
 
-/**
- * Emoji icons for resources and rationing, keyed by resource name (lowercase).
- * Exported so building.js, rationing.js, and market.js can share the same map.
- */
-export const RESOURCE_ICONS = {
-    'food':               '🌾',
-    'coal':               '🔥',
-    'mud huts':           '🏚️',
-    'wooden huts':        '🏠',
-    'brick houses':       '🏛️',
-    'beer':               '🍺',
-    'medicinal herbs':    '🌿',
-    'religion':           '⛪',
-    'entertainment':      '🎭',
-    'labour time':        '⚒️',
-    'research':           '📚',
-    'wood':               '🪵',
-    'dirt path access':   '🛤️',
-    'gravel path access': '🛤️',
-    'brick road access':  '🛤️',
-    'stone':              '🪨',
-    'stone bricks':       '🧱',
-    'iron':               '⛏️',
-    'stone tools':        '🔨',
-    'iron tools':         '🔨',
-    'steel tools':        '🔨',
-    'stone weaponry':     '⚔️',
-    'iron weaponry':      '⚔️',
-    'steel weaponry':     '⚔️',
-    'bows':               '🏹',
-    'stone spears':       '⚔️',
-    'stone swords':       '⚔️',
-    'iron spears':        '⚔️',
-    'iron swords':        '⚔️',
-    'steel spears':       '⚔️',
-    'steel short swords': '⚔️',
-    'steel long swords':  '⚔️',
-    'short bows':         '🏹',
-    'war bows':           '🏹',
-    'long bows':          '🏹',
-};
 
 export class ResourceStorageComponent extends UIBase {
     constructor(props) {
@@ -192,7 +152,7 @@ export class ResourceStorageComponent extends UIBase {
     }
     childRender() {
         this.resourceStorage = this.props.resourceStorage;
-        const icon = RESOURCE_ICONS[this.resourceStorage.resource.name] || '';
+        const icon = this.resourceStorage.resource.icon || '';
 
         if (this.resourceStorage.cumulates) {
             return <span style={{alignItems: "center", justifyContent: "center"}}>
@@ -213,79 +173,40 @@ export class ResourceStorageComponent extends UIBase {
 
 
 export const Resources = {
-    food: new Resource({name: "food", storageMultiplier: 450, productionRatio: 1.0, description: "keeps your villagers alive"}),
-    coal: new Resource({name: "coal", storageMultiplier: 200, productionRatio: 3.0, description: "for smithing and keeping warm"}),
-    mudHuts: new Resource({name: "mud huts", storageMultiplier: null, cumulates: false, productionRatio: 1.0, description: "for living in"}),
-    woodenHuts: new Resource({name: "wooden huts", storageMultiplier: null, cumulates: false, productionRatio: 1.0, description: "for living in"}),
-    brickHouses: new Resource({name: "brick houses", storageMultiplier: null, cumulates: false, productionRatio: 1.0, description: "for living in"}),
-    beer: new Resource({name: "beer", storageMultiplier: 450, productionRatio: 4.0, description: "helps keep your villagers happy"}),
-    medicinalHerbs: new Resource({name: "medicinal herbs", storageMultiplier: 200, productionRatio: 12.0, description: "helps keep your villagers healthy"}),
-    religion: new Resource({name: "religion", storageMultiplier: null, cumulates: false, productionRatio: 50.0, description: "helps keep your villagers happy"}),
-    entertainment: new Resource({name: "entertainment", storageMultiplier: null, cumulates: false, productionRatio: 40.0, description: "helps keep your villagers happy"}),
-    labourTime: new Resource({name: "labour time", storageMultiplier: 0, productionRatio: 1.0, startingAmount: 500, description: "used for building, upkeep and upgrading"}),
-    research: new Resource({name: "research", storageMultiplier: null, productionRatio: 1.0, startingAmount: 1000, description: "for new research developements"}),
-    wood: new Resource({name: "wood", storageMultiplier: 200, productionRatio: 1.0, startingAmount: 100, description: "for building, upkeep and fuel"}),
-    dirtPathAccess: new Resource({name: "dirt path access", storageMultiplier: null, cumulates: false, productionRatio: 1.0, startingAmount: 0, description: "improves general productivity and trade"}),
-    gravelPathAccess: new Resource({name: "gravel path access", storageMultiplier: null, cumulates: false, productionRatio: 1.0, startingAmount: 0, description: "improves general productivity and trade"}),
-    brickRoadAccess: new Resource({name: "brick road access", storageMultiplier: null, cumulates: false, productionRatio: 1.0, startingAmount: 0, description: "improves general productivity and trade"}),
-    stone: new Resource({name: "stone", storageMultiplier: 150, productionRatio: 1.0, startingAmount: 100, description: "for building and bricks"}),
-    stoneBricks: new Resource({name: "stone bricks", storageMultiplier: 200, productionRatio: 1.0, startingAmount: 100, description: "for building and upkeep"}),
-    iron: new Resource({name: "iron", storageMultiplier: 200, productionRatio: 1.0, startingAmount: 100, description: "for tools and weapons"}),
-    stoneTools: new Resource({name: "stone tools", storageMultiplier: 200, productionRatio: 20.0, startingAmount: 0, description: "improves productivity"}),
-    ironTools: new Resource({name: "iron tools", storageMultiplier: 200, productionRatio: 20.0, startingAmount: 0, description: "improves productivity"}),
-    steelTools: new Resource({name: "steel tools", storageMultiplier: 200, productionRatio: 20.0, startingAmount: 0, description: "improves productivity"}),
-    stoneWeaponry: new Resource({name: "stone weaponry", storageMultiplier: 50, productionRatio: 1.0, startingAmount: 0, description: "for fighting"}),
-    bows: new Resource({name: "bows", storageMultiplier: 50, productionRatio: 1.0, startingAmount: 0, description: "for fighting"}),
-    ironWeaponry: new Resource({name: "iron weaponry", storageMultiplier: 50, productionRatio: 1.0, startingAmount: 5, description: "for fighting"}),
-    steelWeaponry: new Resource({name: "steel weaponry", storageMultiplier: 50, productionRatio: 1.0, startingAmount: 0, description: "for fighting"}),
+    food:             new Resource({ name: "food",             storageMultiplier: 450,  productionRatio: 1.0,  icon: '🌾', description: "keeps your villagers alive" }),
+    coal:             new Resource({ name: "coal",             storageMultiplier: 200,  productionRatio: 3.0,  icon: '🔥', description: "for smithing and keeping warm" }),
+    mudHuts:          new Resource({ name: "mud huts",         storageMultiplier: null, productionRatio: 1.0,  icon: '🏚️', cumulates: false, description: "for living in" }),
+    woodenHuts:       new Resource({ name: "wooden huts",      storageMultiplier: null, productionRatio: 1.0,  icon: '🏠', cumulates: false, description: "for living in" }),
+    brickHouses:      new Resource({ name: "brick houses",     storageMultiplier: null, productionRatio: 1.0,  icon: '🏛️', cumulates: false, description: "for living in" }),
+    beer:             new Resource({ name: "beer",             storageMultiplier: 450,  productionRatio: 4.0,  icon: '🍺', description: "helps keep your villagers happy" }),
+    medicinalHerbs:   new Resource({ name: "medicinal herbs",  storageMultiplier: 200,  productionRatio: 12.0, icon: '🌿', description: "helps keep your villagers healthy" }),
+    religion:         new Resource({ name: "religion",         storageMultiplier: null, productionRatio: 50.0, icon: '⛪', cumulates: false, description: "helps keep your villagers happy" }),
+    entertainment:    new Resource({ name: "entertainment",    storageMultiplier: null, productionRatio: 40.0, icon: '🎭', cumulates: false, description: "helps keep your villagers happy" }),
+    labourTime:       new Resource({ name: "labour time",      storageMultiplier: 0,    productionRatio: 1.0,  icon: '⚒️', startingAmount: 500, description: "used for building, upkeep and upgrading" }),
+    research:         new Resource({ name: "research",         storageMultiplier: null, productionRatio: 1.0,  icon: '📚', startingAmount: 1000, description: "for new research developements" }),
+    wood:             new Resource({ name: "wood",             storageMultiplier: 200,  productionRatio: 1.0,  icon: '🪵', startingAmount: 100, description: "for building, upkeep and fuel" }),
+    dirtPathAccess:   new Resource({ name: "dirt path access",   storageMultiplier: null, productionRatio: 1.0, icon: '🛤️', cumulates: false, startingAmount: 0, description: "improves general productivity and trade" }),
+    gravelPathAccess: new Resource({ name: "gravel path access", storageMultiplier: null, productionRatio: 1.0, icon: '🛤️', cumulates: false, startingAmount: 0, description: "improves general productivity and trade" }),
+    brickRoadAccess:  new Resource({ name: "brick road access",  storageMultiplier: null, productionRatio: 1.0, icon: '🛤️', cumulates: false, startingAmount: 0, description: "improves general productivity and trade" }),
+    stone:            new Resource({ name: "stone",            storageMultiplier: 150,  productionRatio: 1.0,  icon: '🪨', startingAmount: 100, description: "for building and bricks" }),
+    stoneBricks:      new Resource({ name: "stone bricks",     storageMultiplier: 200,  productionRatio: 1.0,  icon: '🧱', startingAmount: 100, description: "for building and upkeep" }),
+    iron:             new Resource({ name: "iron",             storageMultiplier: 200,  productionRatio: 1.0,  icon: '⛏️', startingAmount: 100, description: "for tools and weapons" }),
+    stoneTools:       new Resource({ name: "stone tools",      storageMultiplier: 200,  productionRatio: 20.0, icon: '🔨', startingAmount: 0, description: "improves productivity" }),
+    ironTools:        new Resource({ name: "iron tools",       storageMultiplier: 200,  productionRatio: 20.0, icon: '🔨', startingAmount: 0, description: "improves productivity" }),
+    steelTools:       new Resource({ name: "steel tools",      storageMultiplier: 200,  productionRatio: 20.0, icon: '🔨', startingAmount: 0, description: "improves productivity" }),
+    stoneWeaponry:    new Resource({ name: "stone weaponry",   storageMultiplier: 50,   productionRatio: 1.0,  icon: '⚔️', startingAmount: 0, description: "for fighting" }),
+    bows:             new Resource({ name: "bows",             storageMultiplier: 50,   productionRatio: 1.0,  icon: '🏹', startingAmount: 0, description: "for fighting" }),
+    ironWeaponry:     new Resource({ name: "iron weaponry",    storageMultiplier: 50,   productionRatio: 1.0,  icon: '⚔️', startingAmount: 5, description: "for fighting" }),
+    steelWeaponry:    new Resource({ name: "steel weaponry",   storageMultiplier: 50,   productionRatio: 1.0,  icon: '⚔️', startingAmount: 0, description: "for fighting" }),
     // §4.1 Military unit resources — armed soldiers (weapons converted to soldiers)
     // storageMultiplier: null so they are excluded from the market (no idealPrice)
-    stoneSpears:      new Resource({ name: "stone spears",       storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with stone spears (1 stone weapon each). Attack: 0.6" }),
-    stoneSwords:      new Resource({ name: "stone swords",       storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with stone swords (2 stone weapons each). Attack: 0.9" }),
-    ironSpears:       new Resource({ name: "iron spears",        storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with iron spears (1 iron weapon each). Attack: 1.2" }),
-    ironSwords:       new Resource({ name: "iron swords",        storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with iron swords (2 iron weapons each). Attack: 1.8" }),
-    steelSpears:      new Resource({ name: "steel spears",       storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with steel spears (1 steel weapon each). Attack: 2.0" }),
-    steelShortSwords: new Resource({ name: "steel short swords", storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with short swords (4 steel weapons each). Attack: 4.0" }),
-    steelLongSwords:  new Resource({ name: "steel long swords",  storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with long swords (10 steel weapons each). Attack: 10.0" }),
-    shortbowmen:      new Resource({ name: "short bows",         storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with short bows (1 bow each). Attack: 1.2" }),
-    warbowmen:        new Resource({ name: "war bows",           storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with war bows (3 bows each). Attack: 2.5" }),
-    longbowmen:       new Resource({ name: "long bows",          storageMultiplier: null, productionRatio: 1, cumulates: true, description: "Armed with long bows (5 bows each). Attack: 4.0" }),
+    stoneSpears:      new Resource({ name: "stone spears",       storageMultiplier: null, productionRatio: 1, icon: '⚔️', cumulates: true, description: "Armed with stone spears (1 stone weapon each). Attack: 0.6" }),
+    ironSpears:       new Resource({ name: "iron spears",        storageMultiplier: null, productionRatio: 1, icon: '⚔️', cumulates: true, description: "Armed with iron spears (1 iron weapon each). Attack: 1.2" }),
+    ironSwords:       new Resource({ name: "iron swords",        storageMultiplier: null, productionRatio: 1, icon: '⚔️', cumulates: true, description: "Armed with iron swords (2 iron weapons each). Attack: 1.8" }),
+    steelSpears:      new Resource({ name: "steel spears",       storageMultiplier: null, productionRatio: 1, icon: '⚔️', cumulates: true, description: "Armed with steel spears (1 steel weapon each). Attack: 2.0" }),
+    steelShortSwords: new Resource({ name: "steel short swords", storageMultiplier: null, productionRatio: 1, icon: '⚔️', cumulates: true, description: "Armed with short swords (4 steel weapons each). Attack: 4.0" }),
+    steelLongSwords:  new Resource({ name: "steel long swords",  storageMultiplier: null, productionRatio: 1, icon: '⚔️', cumulates: true, description: "Armed with long swords (10 steel weapons each). Attack: 10.0" }),
+    shortbowmen:      new Resource({ name: "short bows",         storageMultiplier: null, productionRatio: 1, icon: '🏹', cumulates: true, description: "Armed with short bows (1 bow each). Attack: 1.2" }),
+    warbowmen:        new Resource({ name: "war bows",           storageMultiplier: null, productionRatio: 1, icon: '🏹', cumulates: true, description: "Armed with war bows (3 bows each). Attack: 2.5" }),
+    longbowmen:       new Resource({ name: "long bows",          storageMultiplier: null, productionRatio: 1, icon: '🏹', cumulates: true, description: "Armed with long bows (5 bows each). Attack: 4.0" }),
 };
-
-/**
- * §4.1 Attack values per unit type (used in army strength calculation).
- */
-export const UNIT_ATTACK_VALUES = {
-    'stone spears':       0.6,
-    'stone swords':       0.9,
-    'iron spears':        1.2,
-    'iron swords':        1.8,
-    'steel spears':       2.0,
-    'steel short swords': 4.0,
-    'steel long swords':  10.0,
-    'short bows':         1.2,
-    'war bows':           2.5,
-    'long bows':          4.0,
-};
-
-/**
- * §4.1 Weapon costs per unit type: { resource: Resources.xxx, amount: N }
- * Resolved lazily (after Resources is defined) to avoid circular reference.
- */
-export const UNIT_WEAPON_COSTS = {
-    'stone spears':       { resourceName: 'stoneWeaponry', amount: 1 },
-    'stone swords':       { resourceName: 'stoneWeaponry', amount: 2 },
-    'iron spears':        { resourceName: 'ironWeaponry',  amount: 1 },
-    'iron swords':        { resourceName: 'ironWeaponry',  amount: 2 },
-    'steel spears':       { resourceName: 'steelWeaponry', amount: 1 },
-    'steel short swords': { resourceName: 'steelWeaponry', amount: 4 },
-    'steel long swords':  { resourceName: 'steelWeaponry', amount: 10 },
-    'short bows':         { resourceName: 'bows',          amount: 1 },
-    'war bows':           { resourceName: 'bows',          amount: 3 },
-    'long bows':          { resourceName: 'bows',          amount: 5 },
-};
-
-/** All melee unit resource names (for army building). */
-export const MELEE_UNIT_NAMES = ['stone spears','stone swords','iron spears','iron swords','steel spears','steel short swords','steel long swords'];
-/** All bow unit resource names (for army building). */
-export const BOW_UNIT_NAMES = ['short bows','war bows','long bows'];

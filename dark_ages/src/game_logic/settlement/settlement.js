@@ -7,7 +7,8 @@ import React from 'react';
 import UIBase from '../UIBase';
 import { ThemeContext } from '../theme';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, BuildingComponent, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
-import { Resources, ResourceStorage, ResourceStorageComponent, UNIT_ATTACK_VALUES, UNIT_WEAPON_COSTS } from './resource.js';
+import { Resources, ResourceStorage, ResourceStorageComponent } from './resource.js';
+import { MilitaryUnits } from './military.js';
 import { SumAggModifier } from '../variable/sumAgg.js';
 import { getBasePopDemands, RationingComponent, applyRationingModifiers } from './rationing.js';
 import { createResearchTree } from './research.js';
@@ -599,7 +600,7 @@ export class Settlement {
      * @returns {boolean} true if successful
      */
     armSoldiers(unitResource, count) {
-        const weaponCostEntry = UNIT_WEAPON_COSTS[unitResource.name];
+        const weaponCostEntry = MilitaryUnits.weaponCosts[unitResource.name];
         if (!weaponCostEntry) {
             Logger.warn(`armSoldiers: no weapon cost entry for "${unitResource.name}"`);
             return false;
@@ -622,7 +623,7 @@ export class Settlement {
         if (!unitStorage) return false;
         unitStorage.amount.setNewBaseValue(unitStorage.amount.baseValue + count, `arm ${unitResource.name}`);
         // Add attack modifier to armyStrength
-        const attackValue = UNIT_ATTACK_VALUES[unitResource.name];
+        const attackValue = MilitaryUnits.attackValues[unitResource.name];
         const modifier = new VariableModifier({
             name: `${unitResource.name} attack`,
             startingValue: attackValue * count,
@@ -659,7 +660,7 @@ export class Settlement {
         });
         unitStorage.amount.setNewBaseValue(unitStorage.amount.baseValue - count, `disarm ${unitResource.name}`);
         // Return weapons to storage
-        const weaponCostEntry = UNIT_WEAPON_COSTS[unitResource.name];
+        const weaponCostEntry = MilitaryUnits.weaponCosts[unitResource.name];
         if (weaponCostEntry) {
             const weaponResource = Resources[weaponCostEntry.resourceName];
             const weaponStorage = this.resourceStorages.find(rs => rs.resource === weaponResource);
@@ -681,7 +682,7 @@ export class Settlement {
                 modifierList.pop();
             } else {
                 // Partial disarm: shrink the modifier's internal Variable
-                const attackValue = UNIT_ATTACK_VALUES[unitResource.name];
+                const attackValue = MilitaryUnits.attackValues[unitResource.name];
                 entry.modifier.variable.setNewBaseValue(attackValue * (entry.count - remaining), `partial disarm ${unitResource.name}`);
                 entry.count -= remaining;
                 remaining = 0;
@@ -899,6 +900,7 @@ export class SettlementComponent extends UIBase {
                     s.resourceBuildings.find(b => b.outputResource === s.rationResources[i] && b.unlocked)
                         ? <Grid item xs={4} key={s.rationResources[i].name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
                             <RationingComponent
+                                resource={s.rationResources[i]}
                                 demandedRation={ration}
                                 recievedRation={s.rationsAchieved[i]}
                                 idealRation={s.idealRations[i]}
@@ -931,14 +933,16 @@ export class SettlementComponent extends UIBase {
         return <Grid container justifyContent="center" alignItems="center" spacing={1}>
             {s.market.marketResources.filter(mr =>
                 s.resourceBuildings.find(b => b.outputResource === mr.resource && b.unlocked)
-            ).map((mr, i) =>
-                <Grid item xs={4} key={mr.resource.name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
+            ).map((mr, i) => {
+                const resourceStorage = s.resourceStorages.find(rs => rs.resource === mr.resource);
+                return <Grid item xs={4} key={mr.resource.name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
                     <MarketResourceComponent
                         marketResource={mr}
+                        resourceStorage={resourceStorage}
                         buyFromMarket={(e, direction) => this.buyFromMarket(e, mr, direction)}
                     />
-                </Grid>
-            )}
+                </Grid>;
+            })}
         </Grid>;
     }
     /**
@@ -1097,7 +1101,7 @@ export class SettlementComponent extends UIBase {
 
         // All unit types grouped by weapon source
         const unitGroups = [
-            { label: 'Stone Weapon Soldiers', units: [Resources.stoneSpears, Resources.stoneSwords] },
+            { label: 'Stone Weapon Soldiers', units: [Resources.stoneSpears] },
             { label: 'Iron Weapon Soldiers',  units: [Resources.ironSpears,  Resources.ironSwords]  },
             { label: 'Steel Weapon Soldiers', units: [Resources.steelSpears, Resources.steelShortSwords, Resources.steelLongSwords] },
             { label: 'Bow Soldiers',          units: [Resources.shortbowmen, Resources.warbowmen, Resources.longbowmen] },
@@ -1105,11 +1109,37 @@ export class SettlementComponent extends UIBase {
 
         const getStorage = (resource) => s.resourceStorages.find(rs => rs.resource === resource);
 
+        // Build grouped army strength summary: group units with same attack value together
+        // e.g. "10×1.5 from iron spearmen, 3×0.7 from bowmen"
+        const armyGroups = [];
+        const allUnitResources = [
+            ...unitGroups.flatMap(g => g.units),
+        ];
+        allUnitResources.forEach(unitResource => {
+            const storage = getStorage(unitResource);
+            const count = storage ? Math.floor(storage.amount.currentValue) : 0;
+            if (count <= 0) return;
+            const atk = MilitaryUnits.attackValues[unitResource.name];
+            if (!atk) return;
+            // Find existing group with same attack value
+            const existing = armyGroups.find(g => g.atk === atk);
+            if (existing) {
+                existing.count += count;
+                existing.names.push(unitResource.name);
+            } else {
+                armyGroups.push({ atk, count, names: [unitResource.name] });
+            }
+        });
+        const armyStrengthSummary = armyGroups.length > 0
+            ? armyGroups.map(g => `${g.count}×${g.atk} from ${g.names.join(' & ')}`).join(', ')
+            : 'No soldiers';
+
         return <Grid container justifyContent="center" alignItems="flex-start" spacing={1} style={{ padding: '4px' }}>
             {/* Army strength */}
             <Grid item xs={12}>
                 <span style={{ fontWeight: 'bold', color: '#555' }}>Army</span><br />
-                <VariableComponent showOwner={false} variable={s.armyStrength} />
+                <VariableComponent showOwner={false} variable={s.armyStrength} /><br />
+                <span style={{ fontSize: '0.75rem', color: '#666' }}>{armyStrengthSummary}</span>
             </Grid>
 
             {/* Weapon stockpiles */}
@@ -1131,7 +1161,7 @@ export class SettlementComponent extends UIBase {
             </Grid>}
             {isPlayer && unitGroups.map(group => {
                 const anyUnit = group.units.some(u => {
-                    const weaponCost = UNIT_WEAPON_COSTS[u.name];
+                    const weaponCost = MilitaryUnits.weaponCosts[u.name];
                     if (!weaponCost) return false;
                     const weaponStorage = getStorage(Resources[weaponCost.resourceName]);
                     return weaponStorage && weaponStorage.amount.currentValue >= weaponCost.amount;
@@ -1147,11 +1177,11 @@ export class SettlementComponent extends UIBase {
                         {group.units.map(unitResource => {
                             const unitStorage = getStorage(unitResource);
                             if (!unitStorage) return null;
-                            const weaponCost = UNIT_WEAPON_COSTS[unitResource.name];
+                            const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
                             const weaponStorage = weaponCost ? getStorage(Resources[weaponCost.resourceName]) : null;
                             const canArm = weaponStorage && weaponStorage.amount.currentValue >= weaponCost.amount;
                             const armed = Math.floor(unitStorage.amount.currentValue);
-                            const attackVal = UNIT_ATTACK_VALUES[unitResource.name];
+                            const attackVal = MilitaryUnits.attackValues[unitResource.name];
                             return <Grid item xs={4} key={unitResource.name} style={{ textAlign: 'center', fontSize: '0.75rem' }}>
                                 <span style={{ color: '#333' }}>{unitResource.name.replace(/\b\w/g, c => c.toUpperCase())}</span><br />
                                 <span style={{ color: '#888' }}>atk {attackVal} · cost {weaponCost ? weaponCost.amount : '?'}</span><br />

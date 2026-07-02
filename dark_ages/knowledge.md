@@ -125,7 +125,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `default` — standard start, 37 pop, 10 gold, no modifiers
 - `intended` — standard start + no events for first year (`eventBanUntilDay: 12`)
 - `easy` — 30 gold, +15% research rate, +5% productivity, +5% legitimacy, no events for 2 years (`eventBanUntilDay: 24`)
-- `banditRaid` — 80 pop, 500 gold, pre-built mid-game settlement, pre-set traits, army (10 iron spears, 5 stone swords, 8 short bows), BanditRaid forced on day 1; starts with 25 iron weaponry (increased from 20)
+- `banditRaid` — 80 pop, 500 gold, pre-built mid-game settlement, pre-set traits, army (10 iron spears, 8 short bows), BanditRaid forced on day 1; starts with 25 iron weaponry (increased from 20)
 
 **Scenario config fields:**
 | Field | Type | Description |
@@ -146,6 +146,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 | `legitimacyBonus` | number \| null | Addition modifier on player character `legitimacy` |
 | `eventBanUntilDay` | number \| null | Ban all settlement events until this day (grace period) |
 | `goodFirstYearHarvest` | boolean | If true (default), forces the first harvest to be a "success" outcome (modifier=1.0, "Good" quality). Prevents a terrible first harvest ruining the start. |
+| `startingLabourTime` | number \| null | Override the starting labour time resource amount. 500 = intended, 1000 = easy. Controlled by the difficulty slider in ScenarioSelectUI. |
 
 **`_applyScenario(scenario)` steps (in order):**
 1. Starting resources — `rs.amount.setNewBaseValue(baseValue + amount)`
@@ -317,6 +318,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Maintain separation between game logic (no React imports) and UI components
 - `UIUtils.js` is the barrel re-export for the variable system — import from there in settlement/game code
 - `config.js` holds global UI constants (currently just `buttonVariant: "outlined"`)
+- **Keep code clean and object-oriented.** Avoid loose arrays of strings or plain-object dictionaries at module scope when the data belongs to a class. If a value is a property of a domain object (e.g. an icon belongs to a `Resource`), put it on the object. If a group of related constants belongs together (e.g. military unit data), create a dedicated class with static members rather than scattering them across unrelated files.
+- **Always define default values for all instance fields in the base class constructor.** Never leave a field undefined on some subclasses but not others. If a field is only meaningful for certain subclasses, set it to a sensible default (e.g. `false`, `null`, `0`) in the base class so every instance has a consistent shape. This makes the codebase easier to reason about and prevents subtle bugs when code checks the field on an arbitrary instance.
 
 ## Current Development Focus
 - Playtesting and balance tuning (all MVP features implemented)
@@ -460,6 +463,36 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 ### Minor
 *(all minor bugs fixed — see below)*
+
+### Fixed (this session) — code quality refactors
+
+- **`resource.js` `RESOURCE_ICONS` dict removed**: Emoji icons are now stored directly on each `Resource` instance as an `icon` property (set via the `icon` prop in the `Resources` object). All UI components (`ResourceStorageComponent`, `BuildingComponent`, `MarketResourceComponent`, `RationingComponent`) now read `resource.icon` directly. `RationingComponent` receives the `Resource` object as a new `resource` prop (passed from `SettlementComponent`) so it no longer needs to parse the variable name string to look up an icon.
+
+- **`resource.js` military constants extracted to `military.js`**: `UNIT_ATTACK_VALUES`, `UNIT_WEAPON_COSTS`, `MELEE_UNIT_NAMES`, and `BOW_UNIT_NAMES` have been removed from `resource.js` and replaced by a new `MilitaryUnits` class in `settlement/military.js`. All data is now accessed as static class members: `MilitaryUnits.attackValues`, `MilitaryUnits.weaponCosts`, `MilitaryUnits.meleeUnitNames`, `MilitaryUnits.bowUnitNames`, `MilitaryUnits.allUnitNames`. `settlement.js` updated to import from `military.js`.
+
+- **`events.js` `Event` base class `excludeFromEventBan` default**: Added `this.excludeFromEventBan = false` to the `Event` base class constructor. Previously this field was only set on `HarvestEvent`, leaving it `undefined` on all other events. Now every event has a well-defined value. `HarvestEvent` still overrides it to `true` in its own constructor.
+
+### Fixed (this session) — playtest fixes round 2
+
+- **`character.js` `ChoiceComponent` dropdown tooltips**: The `extensive` prop is now passed through to `ChoiceComponent` instances rendered inside MUI `MenuItem` elements (the dropdown options). Previously, trait tooltips only appeared after a culture/religion was selected; now they also appear when hovering over options in the dropdown.
+
+- **`market.js` + `settlement.js` trading UI storage display**: `MarketResourceComponent` now accepts a `resourceStorage` prop. When `resourceStorage.cumulates` is true, a `CumulatorComponent` is rendered showing the current storage amount and expected daily change — the same display as the resources section. `SettlementComponent.renderTradingTab()` finds and passes the matching `ResourceStorage` for each market resource.
+
+- **`events.js` `HarvestEvent.excludeFromEventBan`**: Added `this.excludeFromEventBan = true` flag to `HarvestEvent` constructor. The harvest is already excluded from the event ban by architecture (it is a global event in `game.globalEvents`, not in `settlement.settlementEvents`; the ban code only iterates `settlementEvents`). The flag documents this intent and provides a safety check if the ban logic is ever refactored.
+
+- **`events.js` `WarmSpell` coal reduction**: Changed from flat `-0.4` addition to `×0.7` multiplication on `popDemands.coal.idealAmount`. Added `getText()` override to include `'Coal demand reduced by 30% (×0.7) for the duration.'` in the event description (the coal modifier is applied directly, not via a `SettlementBonus`, so it doesn't appear in the standard bonus effect list).
+
+- **`utils.js` `HTMLTooltip` manual placement**: Replaced MUI `flip` modifier (which caused recalculate loops) with manual placement detection. On `onOpen`, the anchor element's `getBoundingClientRect().right` is compared to `window.innerWidth * 0.5`. If the anchor is in the right half of the viewport, `placement` is set to `"left-start"`; otherwise `"right-start"` (nested) or `"bottom-start"` (top-level). All MUI repositioning modifiers remain disabled. Children are wrapped in a `<span style={{ display: 'contents' }}>` with a `ref` for measurement. Applies at all depths (not just top-level).
+
+- **`research.js` Bowyer research bug**: "Bowyery and Fletching" research now correctly unlocks `Bowyer` (the bow-making building) instead of `WeaponMaker` (stone weapon maker). Added `Bowyer` to the imports.
+
+- **`resource.js` stone swords removed**: Removed `stoneSwords` from `Resources`, `'stone swords': '⚔️'` from `RESOURCE_ICONS`, `'stone swords': 0.9` from `UNIT_ATTACK_VALUES`, `'stone swords': { resourceName: 'stoneWeaponry', amount: 2 }` from `UNIT_WEAPON_COSTS`, and `'stone swords'` from `MELEE_UNIT_NAMES`. Only stone spears remain as the stone-tier melee unit.
+
+- **`settlement.js` military tab stone swords removed**: Removed `Resources.stoneSwords` from the `unitGroups` array in `renderMilitaryTab()`. The "Stone Weapon Soldiers" group now only contains `Resources.stoneSpears`.
+
+- **`settlement.js` army strength grouped display**: Added a grouped summary line below the `VariableComponent` for `armyStrength`. Groups units with the same attack value together and displays as e.g. `"10×1.5 from iron spearmen, 3×0.7 from bowmen"`. Computed from unit storages and `UNIT_ATTACK_VALUES` at render time.
+
+- **`scenarios.js` + `ScenarioSelectUI.js` + `game.js` starting labour time slider**: Added `startingLabourTime` field to `DIFFICULTY_PRESETS` (intended=500, easy=1000), `DIFFICULTY_SLIDER_LIMITS` (min=500, max=1000, step=50), and `SCENARIOS.newGame` (default=500). `ScenarioSelectUI` `difficultyFromScenario()` and `buildFinalConfig()` now include `startingLabourTime`. `DifficultyPanel` renders a new `DifficultySlider` for it. `game.js` `_applyScenario()` applies it as step 13 by setting the labour time `ResourceStorage` base value.
 
 ### Fixed (this session) — UI polish round 4 & culture rename
 

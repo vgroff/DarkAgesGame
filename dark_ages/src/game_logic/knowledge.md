@@ -101,6 +101,7 @@ Called at the end of the constructor when a scenario is provided. All game syste
 10. **General productivity bonus** — adds a multiplication modifier to `playerSettlement.generalProductivity`
 11. **Legitimacy bonus** — adds an addition modifier to `playerCharacter.legitimacy`
 12. **Event ban until day N** — sets `event.bannedUntil = scenario.eventBanUntilDay` on all player settlement events where the new ban is longer than the existing one
+13. **Starting labour time** — if `scenario.startingLabourTime != null`, sets the labour time `ResourceStorage` base value to the specified amount (500 = intended, 1000 = easy)
 
 After `_applyScenario` returns, the constructor immediately calls `this.settlements[0].adjustJobs()` to auto-staff any pre-built buildings before the player hits Play. This only runs when a scenario is provided (i.e. never for the bare default new game).
 
@@ -183,6 +184,18 @@ React class component shown before the game starts.
 - Skip trait selection: checkbox; disabled if scenario already sets it
 - Bandit raid ban period: slider 0–48 days + Reset button
 - Starting treasury: slider 0–2000 gold (step 10) + Reset button
+
+### Difficulty Panel (New Game only)
+Sliders and checkboxes for difficulty options. All values stored in `difficulty` state object:
+- **Starting gold**: 10–30 (step 5)
+- **Event grace period**: 12–24 days (step 1)
+- **Starting labour time**: 500–1000 (step 50) — 500 = intended, 1000 = easy. Applied in `_applyScenario` step 13.
+- **Research rate bonus**: 1.0–1.15 (step 0.01)
+- **Productivity bonus**: 1.0–1.05 (step 0.01)
+- **Legitimacy bonus**: 0.0–0.05 (step 0.01)
+- **Decent first year harvest**: checkbox
+- **Auto-fill traits**: checkbox
+- **Settlement Terrain**: radio-style terrain selector
 
 ### `ScenarioTag` helper
 Small coloured pill badge shown in scenario cards for quick summary info.
@@ -404,6 +417,7 @@ Both flags are now correctly set to `false`. Set them to `true` temporarily when
 - `eventDuration`: Variable for how long the event lasts
 - `forcePause`: if true, pauses game clock on fire (player must make a choice)
 - `pause`: if true, stops (but doesn't force-stop) timer on fire
+- `excludeFromEventBan`: boolean, **default `false`** (set in base class constructor). Set to `true` on events that should always fire regardless of any active event ban (e.g. `HarvestEvent`). Every event has this field defined — never leave it undefined on a subclass.
 
 `triggerChecks()` logic:
 1. Call `endIfShouldEnd()` — ends event if `daysLeft() <= 0`
@@ -422,7 +436,7 @@ Adds variance to `checkEvery` on each check: `checkEvery = checkEveryAvg * rando
 
 ### Concrete Events (all active as of MVP)
 - `CropBlight`, `LocalMiracle`, `MineShaftCollapse`, `Fire`, `Pestilence` (severity system), `WolfAttack`, `CourtIntrigue` — original events, now all uncommented
-- `WarmSpell` — happiness boost + coal demand reduction (fire_/end_ override)
+- `WarmSpell` — happiness boost + coal demand reduction (fire_/end_ override). Coal reduction is ×0.7 multiplication (not flat addition). `getText()` override adds `'Coal demand reduced by 30% (×0.7) for the duration.'` since the coal modifier is applied directly (not via a `SettlementBonus`).
 - `MerchantBoom` — tradeFactor boost via `SimpleSettlementModifier`
 - `HuntingGameSurplus` / `DryHuntingLands` — HuntingCabin productivity modifier
 - `Blizzard` — farm + general productivity penalty, coal demand increase, trade penalty (fire_/end_ override); only fires in winter
@@ -501,6 +515,7 @@ Happiness/legitimacy/health bonuses/penalties applied on battle end.
 - Applies `SpecificBuildingProductivityBonus` to Farm and `ChangePriceBonus` to food (inverse of harvest modifier)
 - `forceGoodNextHarvest` flag: if true, the next `getBonuses()` call forces `harvestSuccess = successText` and `harvestModifier = 1.0` (decent, not amazing). Flag is cleared after one use. Set via `props.forceGoodNextHarvest` at construction time (used by `goodFirstYearHarvest` scenario field).
 - **Harvest pop-up**: accepts `addGameMessage` callback prop (passed from `game.js` as `this.addGameMessage.bind(this)`). After rolling in `getBonuses()`, calls it with a formatted message: `🌾 Harvest: <Quality> (farm productivity <±N%>)`. Quality labels: Excellent / Good / Poor / Very Poor.
+- `excludeFromEventBan = true` flag: overrides the base-class default of `false`. Documents that `HarvestEvent` is a **global event** (stored in `game.globalEvents`, not `settlement.settlementEvents`). The `eventBanUntilDay` scenario field only iterates `settlement.settlementEvents`, so the harvest is already excluded from the event ban by architecture. The flag is a safety marker in case the ban logic is ever refactored. All other events inherit `excludeFromEventBan = false` from the `Event` base class constructor.
 
 ### `EventEffect` subclasses
 - `ChangeEventDuration`: multiplies `eventDuration` by `amount`
@@ -716,8 +731,12 @@ Uppercases first character only. Does not handle multi-word strings.
 ### `HTMLTooltip`
 Depth-aware MUI `Tooltip` function component (converted from `styled` component). Reads `TooltipDepthContext`:
 
-- **Depth 0 (top-level)**: No explicit placement (MUI defaults to bottom). Flip and preventOverflow **disabled** — identical to the original `HTMLTooltip` behaviour. Prevents the outer tooltip from jumping when inner tooltip content changes height. `disablePortal: true` prevents flash-to-(0,0).
-- **Depth ≥ 1 (nested)**: `placement="right-start"`. **All repositioning disabled** (flip off, preventOverflow off, adaptive off). The tooltip opens to the right and clips at the viewport edge rather than stuttering. Any enabled repositioning modifier (flip or preventOverflow) causes a recalculate loop near the viewport edge. `disablePortal: true`.
+**Placement strategy (all depths)**: Placement is chosen manually at open time by measuring the anchor element's position. If the anchor's right edge is past 50% of `window.innerWidth`, the tooltip opens to `"left-start"`; otherwise it opens to `"right-start"` (nested) or `"bottom-start"` (top-level). **All MUI repositioning modifiers are disabled** (flip off, preventOverflow off, adaptive off) — we handle placement ourselves to avoid the recalculate loop that `flip` causes near viewport edges.
+
+- **Depth 0 (top-level)**: Default `"bottom-start"`, switches to `"left-start"` when anchor is in the right half. Renders via portal (no `disablePortal`) for correct z-index above all containers.
+- **Depth ≥ 1 (nested)**: Default `"right-start"`, switches to `"left-start"` when anchor is in the right half. `disablePortal: true` keeps it inline (no flash-to-origin).
+
+**Implementation**: Children are wrapped in a `<span ref={anchorRef} style={{ display: 'contents' }}>` so the anchor position can be measured in `onOpen`. `display: contents` makes the span invisible to layout. `openLeft` state is set in `handleOpen` and drives the `placement` prop. Props are destructured (`children`, `title`, `onOpen`, `PopperProps`) to avoid conflicts with the explicit JSX children.
 
 The `title` content is always wrapped in `<TooltipDepthContext.Provider value={depth+1}>` so any `HTMLTooltip` rendered inside the title (e.g. a `VariableComponent`'s own tooltip) automatically knows it is nested and opens rightward.
 

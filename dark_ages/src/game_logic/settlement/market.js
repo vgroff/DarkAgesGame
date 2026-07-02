@@ -1,9 +1,8 @@
-import { Variable, VariableModifier, addition, subtraction, scaledMultiplication, scaledAddition, multiplication, VariableComponent } from "../UIUtils";
+import { Variable, VariableModifier, addition, subtraction, scaledMultiplication, scaledAddition, multiplication, VariableComponent, CumulatorComponent } from "../UIUtils";
 import { Button } from "@mui/material";
 import UIBase from "../UIBase";
 import { roundNumber } from "../utils";
 import { ThemeContext } from "../theme";
-import { RESOURCE_ICONS } from "./resource";
 
 
 export class Market {
@@ -127,6 +126,8 @@ export class MarketResourceComponent extends UIBase {
         const buying = mr.buyProp.currentValue > 0;
         const theme = this.context;
         const c = theme ? theme.colors : null;
+        // resourceStorage is passed from SettlementComponent so we can show amount + delta
+        const resourceStorage = this.props.resourceStorage;
 
         const btnSx = c ? {
             minHeight: '100%', maxHeight: '100%', minWidth: '120px', maxWidth: '120px',
@@ -135,13 +136,20 @@ export class MarketResourceComponent extends UIBase {
             '&:hover': { borderColor: c.accentHover, backgroundColor: c.contentBgHover },
         } : { minHeight: '100%', maxHeight: '100%', minWidth: '120px', maxWidth: '120px' };
 
-        const icon = RESOURCE_ICONS[mr.resource.name] || '';
+        const icon = mr.resource.icon || '';
 
         return <span style={{alignItems: "center", justifyContent: "center", fontSize: 14}}>
             <div>
             {icon && <span style={{ fontSize: '16px', marginRight: '4px' }}>{icon}</span>}
             <VariableComponent variable={mr.marketSellPrice} /><br/>
             <VariableComponent variable={mr.marketBuyPrice} /><br/>
+            {/* Storage amount + delta — same display as the resources section */}
+            {resourceStorage && resourceStorage.cumulates && (
+                <span>
+                    <CumulatorComponent variable={resourceStorage.amount} showName={false}
+                        description={`Current ${mr.resource.name} in storage and expected daily change.`} /><br/>
+                </span>
+            )}
             {selling && <span>
                 <VariableComponent variable={mr.desiredSellProp} description="Proportion of population output you want to sell each day." /><br/>
                 <VariableComponent variable={mr.actualSellProp} description="Actual proportion sold (may be less if storage is low)." /><br/>

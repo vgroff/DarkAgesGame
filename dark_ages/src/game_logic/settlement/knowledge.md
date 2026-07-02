@@ -21,6 +21,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `settlement.js` | `Settlement` class + `SettlementComponent` (tabbed UI) |
 | `building.js` | `Building`, `ResourceBuilding`, all concrete building classes |
 | `resource.js` | `Resource`, `ResourceStorage`, `Resources` constants |
+| `military.js` | `MilitaryUnits` static class — attack values, weapon costs, unit name lists |
 | `bonus.js` | `Bonus` hierarchy: settlement bonuses, character bonuses, temporary bonuses |
 | `market.js` | `Market` class + `MarketResourceComponent` |
 | `rationing.js` | `getBasePopDemands()`, `applyRationingModifiers()`, `RationingComponent` |
@@ -366,17 +367,23 @@ Adds/removes a `VariableModifier` to `supply.variable`.
 Finds demand by `idealDesiredProp` reference, removes the modifier from `demand.variable`, unsubscribes callbacks.
 
 ### Military Unit Resources
-10 unit resources added (§4.1): `stoneSpears`, `stoneSwords`, `ironSpears`, `ironSwords`, `steelSpears`, `steelShortSwords`, `steelLongSwords`, `shortbowmen`, `warbowmen`, `longbowmen`. All have `cumulates: true`.
+10 unit resources in `Resources`: `stoneSpears`, `ironSpears`, `ironSwords`, `steelSpears`, `steelShortSwords`, `steelLongSwords`, `shortbowmen`, `warbowmen`, `longbowmen`. All have `cumulates: true`.
 
-**Note on bow unit naming**: The JS object keys in `Resources` remain `shortbowmen`, `warbowmen`, `longbowmen` (unchanged), but their `.name` string properties (used for display and all lookup tables) are `"short bows"`, `"war bows"`, `"long bows"`. All lookup tables (`UNIT_ATTACK_VALUES`, `UNIT_WEAPON_COSTS`, `BOW_UNIT_NAMES`, `BOW_UNITS` in events.js, `militaryNames` in events.js, `startingArmy` in scenarios.js) use the `.name` string.
-
-Exported constants:
-- `UNIT_ATTACK_VALUES` — `{ 'stone spears': 0.6, ..., 'short bows': ..., 'war bows': ..., 'long bows': ... }` attack value per unit
-- `UNIT_WEAPON_COSTS` — `{ 'stone spears': { resourceName: 'stoneWeaponry', amount: 1 }, ... }` weapon cost per unit
-- `MELEE_UNIT_NAMES` — array of melee unit resource names
-- `BOW_UNIT_NAMES` — `['short bows', 'war bows', 'long bows']`
+**Note on bow unit naming**: The JS object keys in `Resources` remain `shortbowmen`, `warbowmen`, `longbowmen` (unchanged), but their `.name` string properties (used for display and all lookup tables) are `"short bows"`, `"war bows"`, `"long bows"`. All lookup tables in `MilitaryUnits` and `BOW_UNITS` in events.js use the `.name` string.
 
 `ironWeaponry.startingAmount = 5` (player starts with 5 iron weapons).
+
+### `MilitaryUnits` class (`military.js`)
+
+All military unit data lives in `MilitaryUnits` as static class members. Import from `./military.js`.
+
+- `MilitaryUnits.attackValues` — `{ 'stone spears': 0.6, ..., 'long bows': 4.0 }` — attack value per unit type, keyed by resource `.name`
+- `MilitaryUnits.weaponCosts` — `{ 'stone spears': { resourceName: 'stoneWeaponry', amount: 1 }, ... }` — weapon resource cost per unit
+- `MilitaryUnits.meleeUnitNames` — ordered array of melee unit `.name` strings
+- `MilitaryUnits.bowUnitNames` — `['short bows', 'war bows', 'long bows']`
+- `MilitaryUnits.allUnitNames` — all melee + bow names combined
+
+**Do not add military unit data back to `resource.js`** — that file is for resource storage mechanics only. `military.js` is the single source of truth for unit stats.
 
 ### `Resources` Constants
 
@@ -398,12 +405,12 @@ Exported constants:
 
 **Military**: `stoneWeaponry` (×50), `bows` (×50), `ironWeaponry` (×50), `steelWeaponry` (×50)
 
-### `RESOURCE_ICONS`
+### `Resource.icon`
 
-- Exported constant from `resource.js`: `{ [resourceName: string]: string }` mapping lowercase resource names to emoji icons
-- Used by `ResourceStorageComponent`, `RationingComponent`, and `MarketResourceComponent` to prefix resource names with an icon
-- Also used by `BuildingComponent` via a local `BUILDING_ICONS` map (keyed by `titleCase(displayName)`)
-- To add a new resource icon, add an entry to `RESOURCE_ICONS` in `resource.js`
+- Each `Resource` instance now carries an `icon` string property (emoji) set via the `icon` prop in the `Resources` object.
+- All UI components (`ResourceStorageComponent`, `RationingComponent`, `MarketResourceComponent`, `BuildingComponent`) read `resource.icon` directly — there is no longer a separate `RESOURCE_ICONS` dictionary.
+- `RationingComponent` receives the `Resource` object as a `resource` prop (passed from `SettlementComponent`) so it can access `resource.icon` without string-parsing the variable name.
+- To add or change a resource icon, update the `icon` field on the relevant entry in the `Resources` object in `resource.js`.
 
 ### `BUILDING_ICONS` (in `BuildingComponent.childRender()`)
 
@@ -793,6 +800,11 @@ All three use `scaledAddition` with `exp=0.75` on `tradeFactor` — diminishing 
 ### `setNewIdealPrices(idealPrices)`
 
 Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
+
+### `MarketResourceComponent` (updated)
+- Now accepts a `resourceStorage` prop (passed from `SettlementComponent.renderTradingTab()`).
+- When `resourceStorage.cumulates` is true, renders a `CumulatorComponent` showing the current storage amount and expected daily change — the same display as the resources section in the Distribution tab.
+- `SettlementComponent.renderTradingTab()` finds the matching `ResourceStorage` for each market resource via `s.resourceStorages.find(rs => rs.resource === mr.resource)` and passes it as `resourceStorage` prop.
 
 ### `MarketResourceComponent`
 

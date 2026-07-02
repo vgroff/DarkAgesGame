@@ -110,6 +110,7 @@ export const DIFFICULTY_PRESETS = {
         eventBanUntilDay: 12,   // 1 year = 12 days
         skipTraitSelection: false,
         goodFirstYearHarvest: true,  // Force a decent (not amazing) first harvest
+        startingLabourTime: 500,    // Intended difficulty: standard labour time
     },
     easy: {
         id: 'easy',
@@ -122,6 +123,7 @@ export const DIFFICULTY_PRESETS = {
         eventBanUntilDay: 24,   // 2 years = 24 days
         skipTraitSelection: false,
         goodFirstYearHarvest: true,  // Force a decent (not amazing) first harvest
+        startingLabourTime: 1000,   // Easy difficulty: double labour time
     },
 };
 
@@ -136,6 +138,7 @@ export const DIFFICULTY_SLIDER_LIMITS = {
     generalProductivityBonus:  { min: 1.0,  max: 1.05, step: 0.01, default: 1.0,  nullMeaning: 1.0 },
     legitimacyBonus:           { min: 0.0,  max: 0.05, step: 0.01, default: 0.0,  nullMeaning: 0.0 },
     eventBanUntilDay:          { min: 12,   max: 24,   step: 1,    default: 12 },
+    startingLabourTime:        { min: 500,  max: 1000, step: 50,   default: 500 },
 };
 
 export const SCENARIOS = {
@@ -162,6 +165,7 @@ export const SCENARIOS = {
         legitimacyBonus: null,
         eventBanUntilDay: 12,   // 1 year grace period (Intended default)
         goodFirstYearHarvest: true,  // Force a decent (not amazing) first harvest
+        startingLabourTime: 500,    // Intended default: 500 labour time
     },
 
     banditRaid: {
@@ -213,7 +217,6 @@ export const SCENARIOS = {
         },
         startingArmy: {
             'iron spears': 10,
-            'stone swords': 5,
             'short bows': 8,
         },
         preResearched: [

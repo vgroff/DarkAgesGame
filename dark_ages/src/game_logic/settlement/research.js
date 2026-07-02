@@ -1,5 +1,5 @@
 import React from "react";
-import { Apothecary, Brewery, Farm, LumberjacksHut, Quarry, Stonecutters, Roads, CharcoalKiln, IronMine, BogIronPit, Toolmaker, Housing, Church, Tavern, CoalMine, CoalPit, WeaponMaker } from "./building";
+import { Apothecary, Bowyer, Brewery, Farm, LumberjacksHut, Quarry, Stonecutters, Roads, CharcoalKiln, IronMine, BogIronPit, Toolmaker, Housing, Church, Tavern, CoalMine, CoalPit, WeaponMaker } from "./building";
 import {Grid, Button} from '@mui/material';
 import { titleCase, CustomTooltip } from '../utils.js';
 import { GeneralProductivityBonus, SpecificBuildingProductivityBonus, SpecificBuildingEfficiencyBonus, UnlockBuildingBonus, UnlockBuildingUpgradeBonus, SpecificBuildingMaxSizeBonus } from "./bonus";
@@ -223,7 +223,7 @@ export function createResearchTree() {
             new Research({
                 name: "Bowyery and Fletching",
                 researchCost: 100,
-                researchBonuses: [new UnlockBuildingBonus({building: WeaponMaker.name})],
+                researchBonuses: [new UnlockBuildingBonus({building: Bowyer.name})],
             }),
             new Research({
                 name: "Iron Weaponry",

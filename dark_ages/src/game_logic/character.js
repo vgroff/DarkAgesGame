@@ -1094,7 +1094,7 @@ export class ChoiceComponent extends React.Component {
                     onChange={(e) => {this.props.handleChange(e.target.value, this.chosen); this.setState({edit: false});}}
                 >
                     {this.choices.map((choice,i) => {
-                        return <MenuItem key={choice.name+i} value={choice}><ChoiceComponent chosen={choice} edit={false}/></MenuItem>
+                        return <MenuItem key={choice.name+i} value={choice}><ChoiceComponent chosen={choice} edit={false} extensive={extensive}/></MenuItem>
                     })}
                 </Select>
             </FormControl>}

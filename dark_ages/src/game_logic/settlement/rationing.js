@@ -1,5 +1,5 @@
 import { Variable, VariableComponent, VariableModifier, addition, division, invLogit, roundTo, multiplication, exponentiation } from "../UIUtils";
-import { Resources, RESOURCE_ICONS } from "./resource";
+import { Resources } from "./resource";
 import UIBase from '../UIBase';
 import Button from '@mui/material/Button';
 import { priority } from "../variable/modifier";
@@ -162,7 +162,7 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
             effects: [{
                 type:addition,
                 on: "productivity",
-                coefficient: new Variable({name: "Additive Road Productivity Coeff", startingValue: 0.125}),
+                coefficient: new Variable({name: "Additive Road Productivity Coeff", startingValue: 0.13}),
                 exponent: new Variable({name: "Additive Road Productivity  Exp", startingValue: 0.75})
             },{
                 type:addition,
@@ -194,7 +194,7 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
             effects: [{
                 type:addition,
                 on: "productivity",
-                coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.2}),
+                coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.15}),
                 exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8})
             }] 
         },
@@ -205,7 +205,7 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
             effects: [{
                 type:addition,
                 on: "productivity",
-                coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.3}),
+                coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.25}),
                 exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8})
             }] 
         },
@@ -216,7 +216,7 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
             effects: [{
                 type:addition,
                 on: "productivity",
-                coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.4}),
+                coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.35}),
                 exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8})
             }] 
         }
@@ -312,10 +312,7 @@ export class RationingComponent extends UIBase {
             '&:hover': { borderColor: c.accentHover, backgroundColor: c.contentBgHover },
         } : { minHeight: '100%', maxHeight: '100%', minWidth: '6px', maxWidth: '6px' };
 
-        // Extract resource name from variable name (e.g. "food ration (% of ideal)" → "food")
-        const rationName = this.demandedRation.name || '';
-        const resourceName = rationName.replace(/ ration.*$/i, '').toLowerCase();
-        const icon = RESOURCE_ICONS[resourceName] || '';
+        const icon = (this.props.resource && this.props.resource.icon) || '';
 
         return <span style={{alignItems: "center", justifyContent: "center"}}>
             <div>

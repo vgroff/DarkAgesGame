@@ -62,76 +62,104 @@ const StyledTooltipBase = styled(({ className, ...props }) => (
 /**
  * HTMLTooltip — depth-aware tooltip component.
  *
- * Depth 0 (top-level): identical behaviour to the original HTMLTooltip —
- * no explicit placement (MUI defaults to bottom), flip and preventOverflow
- * disabled so the outer tooltip doesn't jump when inner tooltips open/close.
+ * All depths: placement is chosen manually at open time by measuring the
+ * anchor element's position. If the anchor's right edge is in the right half
+ * of the viewport (> 50% of window.innerWidth), the tooltip opens to the
+ * left ("left-start"); otherwise it opens to the right ("right-start") for
+ * nested tooltips, or bottom (default) for top-level. All MUI repositioning
+ * modifiers (flip, preventOverflow) are disabled — we handle placement
+ * ourselves to avoid the recalculate loop that flip causes near viewport edges.
  *
- * Depth ≥ 1 (nested): placement="right-start". All repositioning disabled
- * (flip off, preventOverflow off, adaptive off) — the tooltip simply opens
- * to the right and clips if it goes off-screen. This is the only way to
- * guarantee no stutter: any enabled repositioning modifier can cause a
- * recalculate loop when the tooltip is near the viewport edge.
+ * Depth 0 (top-level): default placement "bottom-start", switches to
+ * "left-start" when anchor is in the right half of the viewport.
+ * Renders via portal (no disablePortal) for correct z-index.
+ *
+ * Depth ≥ 1 (nested): default placement "right-start", switches to
+ * "left-start" when anchor is in the right half of the viewport.
+ * disablePortal keeps it inline (no flash-to-origin).
  *
  * The tooltip's `title` content is automatically wrapped in a
  * TooltipDepthContext.Provider that increments the depth, so any HTMLTooltip
  * rendered inside the title will know it is nested.
  */
 export const HTMLTooltip = (props) => {
+    const { children: propChildren, title, onOpen: propOnOpen, PopperProps: propPopperProps, ...restProps } = props;
     const depth = React.useContext(TooltipDepthContext);
     const isNested = depth > 0;
+    const anchorRef = React.useRef(null);
+    const [openLeft, setOpenLeft] = React.useState(false);
 
     // Wrap the title content in a depth-incrementing provider so nested
     // tooltips know they are inside another tooltip.
-    const wrappedTitle = props.title
-        ? <TooltipDepthContext.Provider value={depth + 1}>{props.title}</TooltipDepthContext.Provider>
-        : props.title;
+    const wrappedTitle = title
+        ? <TooltipDepthContext.Provider value={depth + 1}>{title}</TooltipDepthContext.Provider>
+        : title;
+
+    // On open, measure the anchor element and decide whether to open left.
+    // We check if the anchor's right edge is past 50% of the viewport width.
+    const handleOpen = React.useCallback((e) => {
+        if (anchorRef.current) {
+            const rect = anchorRef.current.getBoundingClientRect();
+            setOpenLeft(rect.right > window.innerWidth * 0.5);
+        }
+        if (propOnOpen) propOnOpen(e);
+    }, [propOnOpen]);
+
+    // Choose placement: left-start when anchor is in right half, otherwise
+    // right-start (nested) or bottom-start (top-level).
+    const placement = openLeft ? 'left-start' : (isNested ? 'right-start' : 'bottom-start');
+
+    const popperModifiers = [
+        { name: 'computeStyles', options: { adaptive: false } },
+        { name: 'flip', enabled: false },
+        { name: 'preventOverflow', enabled: false },
+    ];
+
+    // Wrap children in a span with a ref so we can measure the anchor position.
+    // display:contents makes the span invisible to layout — it acts as if it
+    // isn't there, so the child's own layout is unaffected.
+    const wrappedChildren = propChildren
+        ? <span ref={anchorRef} style={{ display: 'contents' }}>{propChildren}</span>
+        : propChildren;
 
     if (isNested) {
-        // Nested tooltip: opens rightward, all repositioning disabled.
-        // No flip, no preventOverflow — clips at viewport edge rather than
-        // stuttering. disablePortal keeps it inline (no flash-to-origin).
         return (
             <StyledTooltipBase
-                placement="right-start"
-                {...props}
+                placement={placement}
+                {...restProps}
                 title={wrappedTitle}
+                onOpen={handleOpen}
                 PopperProps={{
                     disablePortal: true,
-                    modifiers: [
-                        { name: 'computeStyles', options: { adaptive: false } },
-                        { name: 'flip', enabled: false },
-                        { name: 'preventOverflow', enabled: false },
-                    ],
-                    ...props.PopperProps,
+                    modifiers: popperModifiers,
+                    ...propPopperProps,
                 }}
                 TransitionProps={{ timeout: 0 }}
                 enterDelay={0}
                 enterNextDelay={0}
                 leaveDelay={0}
-            />
+            >
+                {wrappedChildren}
+            </StyledTooltipBase>
         );
     } else {
-        // Top-level tooltip: renders via portal (default MUI behaviour — no disablePortal)
-        // so it always appears above all parent containers regardless of overflow/z-index.
-        // Flip and preventOverflow disabled so the outer tooltip doesn't jump when
-        // inner content changes height.
         return (
             <StyledTooltipBase
-                {...props}
+                placement={placement}
+                {...restProps}
                 title={wrappedTitle}
+                onOpen={handleOpen}
                 PopperProps={{
-                    modifiers: [
-                        { name: 'computeStyles', options: { adaptive: false } },
-                        { name: 'flip', enabled: false },
-                        { name: 'preventOverflow', enabled: false },
-                    ],
-                    ...props.PopperProps,
+                    modifiers: popperModifiers,
+                    ...propPopperProps,
                 }}
                 TransitionProps={{ timeout: 0 }}
                 enterDelay={0}
                 enterNextDelay={0}
                 leaveDelay={0}
-            />
+            >
+                {wrappedChildren}
+            </StyledTooltipBase>
         );
     }
 };
