@@ -146,6 +146,7 @@ Loop: repeatedly assigns/removes 1 worker to highest-priority building until une
 - `this._unitModifiers` — dict mapping unit resource name → array of `{ modifier, count }` entries for disarming
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers, adds attack modifier to `armyStrength`
 - `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons, removes/shrinks modifier
+- `props.battleCasualtyDeathRate` — passed from `Game` constructor (from `scenario.battleCasualtyDeathRate`); forwarded to `BanditRaid` constructor. Controls what fraction of battle casualties are permanent deaths (default 0.4).
 
 ### Coal Demand Adjustment
 

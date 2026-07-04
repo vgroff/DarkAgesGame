@@ -1170,6 +1170,9 @@ export class BanditRaid extends RegularSettlementEvent {
         // Don't fire for first 2 years
         this.bannedUntil = daysInYear * 2;
         this.addToTreasury = props.addToTreasury || null;
+        // Fraction of battle casualties that are permanent deaths (rest recover as injured).
+        // Default 0.4 (40% die). Set by difficulty slider via scenario → settlement → here.
+        this.battleCasualtyDeathRate = props.battleCasualtyDeathRate ?? 0.4;
         this._battleState = null;
         this._banditArmy = null;
     }
@@ -1221,7 +1224,10 @@ export class BanditRaid extends RegularSettlementEvent {
                 enemyBowCasualties: 0,
                 playerMeleeCasualties: 0,
                 enemyMeleeCasualties: 0,
-                startingEnemyStrength: this._banditArmy.totalStrength.currentValue
+                startingEnemyStrength: this._banditArmy.totalStrength.currentValue,
+                // Cumulative integer casualties for the end-of-battle report
+                totalPlayerBowDead: 0,
+                totalPlayerMeleeDead: 0,
             };
             this.choiceApplied = true;
             this.appliedChoice = eventChoice;
@@ -1318,6 +1324,14 @@ export class BanditRaid extends RegularSettlementEvent {
             };
             resolveMeleeRound(state, false);
         } else if (choice === 'flee') {
+            // Compute casualties before clearing state
+            const totalCasualties = (state.totalPlayerBowDead || 0) + (state.totalPlayerMeleeDead || 0);
+            const deathRate = this.battleCasualtyDeathRate;
+            const totalDead    = Math.round(totalCasualties * deathRate);
+            const totalInjured = totalCasualties - totalDead;
+            state.totalCasualties = totalCasualties;
+            state.totalDead       = totalDead;
+            state.totalInjured    = totalInjured;
             this._applyRaid(settlement, true, false);
             this.timer.unforceStopTimer("Event: " + this.name);
             this._battleState = null;
@@ -1332,8 +1346,15 @@ export class BanditRaid extends RegularSettlementEvent {
 
         if (enemyTotal <= 0 || enemyFled) {
             // Player wins — mark ended but keep modal open for battle report
-            Logger.info('Battle won vs bandits', { round: state.round, playerStrength: playerTotal, day: this.timer.currentValue });
-            applyBattleAftermath(settlement, true, false, 0, this.timer);
+            const totalCasualties = (state.totalPlayerBowDead || 0) + (state.totalPlayerMeleeDead || 0);
+            const deathRate = this.battleCasualtyDeathRate;
+            const totalDead    = Math.round(totalCasualties * deathRate);
+            const totalInjured = totalCasualties - totalDead;
+            state.totalCasualties = totalCasualties;
+            state.totalDead       = totalDead;
+            state.totalInjured    = totalInjured;
+            Logger.info('Battle won vs bandits', { round: state.round, playerStrength: playerTotal, totalCasualties, totalDead, totalInjured, day: this.timer.currentValue });
+            applyBattleAftermath(settlement, true, false, totalDead, this.timer);
             state.log.push({ text: enemyFled ? "⚔ The bandits flee! Victory!" : "⚔ The bandits are defeated! Victory!", vars: {} });
             state.ended = true;
             state.playerWon = true;
@@ -1341,7 +1362,14 @@ export class BanditRaid extends RegularSettlementEvent {
             this._endEventCallback = () => this.timer.unforceStopTimer("Event: " + this.name);
         } else if (playerTotal <= 0 || state.round > maxRounds) {
             // Player loses — mark ended but keep modal open for battle report
-            Logger.info('Battle lost vs bandits', { round: state.round, playerStrength: playerTotal, enemyStrength: enemyTotal, day: this.timer.currentValue });
+            const totalCasualties = (state.totalPlayerBowDead || 0) + (state.totalPlayerMeleeDead || 0);
+            const deathRate = this.battleCasualtyDeathRate;
+            const totalDead    = Math.round(totalCasualties * deathRate);
+            const totalInjured = totalCasualties - totalDead;
+            state.totalCasualties = totalCasualties;
+            state.totalDead       = totalDead;
+            state.totalInjured    = totalInjured;
+            Logger.info('Battle lost vs bandits', { round: state.round, playerStrength: playerTotal, enemyStrength: enemyTotal, totalCasualties, totalDead, totalInjured, day: this.timer.currentValue });
             this._applyRaid(settlement, false, true);
             state.log.push({ text: playerTotal <= 0 ? "💀 Your forces are overwhelmed!" : "💀 The battle drags on — your forces are exhausted and retreat.", vars: {} });
             state.ended = true;
@@ -1500,17 +1528,21 @@ function buildPlayerArmy(settlement) {
         }
     });
 
-    // Mobilised civilians
-    const pop = settlement.populationSizeExternal.currentValue;
-    const legitimacyMod = 0.7 + 0.3 * Math.min(1, settlement.localLegitimacy ? settlement.localLegitimacy.currentValue : 0);
-    const mobilised = Math.floor(pop * 0.30 * legitimacyMod);
-    if (mobilised > 0) {
-        army.meleeStrength.addModifier(new VariableModifier({
-            name: `${mobilised} mobilised civilians (×0.5 each, legitimacy ${Math.round(legitimacyMod * 100)}%)`,
-            startingValue: mobilised * 0.5,
-            type: addition
-        }));
-        army.meleeCount += mobilised;
+    // Mobilised civilians — only contribute if the settlement has melee weapons.
+    // Unarmed civilians have no combat value and should not be counted.
+    const hasMeleeWeapons = army.meleeCount > 0;
+    if (hasMeleeWeapons) {
+        const pop = settlement.populationSizeExternal.currentValue;
+        const legitimacyMod = 0.7 + 0.3 * Math.min(1, settlement.localLegitimacy ? settlement.localLegitimacy.currentValue : 0);
+        const mobilised = Math.floor(pop * 0.30 * legitimacyMod);
+        if (mobilised > 0) {
+            army.meleeStrength.addModifier(new VariableModifier({
+                name: `${mobilised} mobilised civilians (×0.5 each, legitimacy ${Math.round(legitimacyMod * 100)}%)`,
+                startingValue: mobilised * 0.5,
+                type: addition
+            }));
+            army.meleeCount += mobilised;
+        }
     }
 
     // Strategy: use the leader's actual strategy Variable directly so the tooltip
@@ -1609,6 +1641,7 @@ function resolveSkirmishRound(state) {
 
     playerArmy.applyBowCasualties(playerBowDead);
     enemyArmy.applyBowCasualties(enemyBowDead);
+    state.totalPlayerBowDead = (state.totalPlayerBowDead || 0) + playerBowDead;
 
     const groundText = groundDelta > 0.05 ? "Your general seized the high ground." :
                        groundDelta < -0.05 ? "The enemy took the better position." :
@@ -1671,6 +1704,7 @@ function resolveMeleeRound(state, firstRoundPenalty) {
 
     playerArmy.applyMeleeCasualties(playerMeleeDead);
     enemyArmy.applyMeleeCasualties(enemyMeleeDead);
+    state.totalPlayerMeleeDead = (state.totalPlayerMeleeDead || 0) + playerMeleeDead;
 
     const advantage = playerTotalAttack > enemyTotalAttack ? "Your forces have the upper hand." :
                       playerTotalAttack < enemyTotalAttack ? "The enemy is pressing hard." :
@@ -1991,11 +2025,34 @@ class BattleUI extends React.Component {
         // ── Choices ────────────────────────────────────────────────────────────
         const renderChoices = () => {
             if (ended) {
+                const { totalCasualties, totalDead, totalInjured } = state;
+                const hasCasualties = totalCasualties > 0;
                 return (
                     <div>
                         <Typography sx={{ color: playerWon ? 'green' : 'red', fontWeight: 'bold', mb: 1 }}>
                             {playerWon ? '⚔ Victory!' : '💀 Defeat'}
                         </Typography>
+                        {hasCasualties && (
+                            <div style={{ backgroundColor: '#fff8f0', border: '1px solid #e0c8a0',
+                                          borderRadius: '4px', padding: '8px 12px', marginBottom: '10px',
+                                          fontSize: '13px' }}>
+                                <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#5a3e00' }}>
+                                    Your casualties
+                                </div>
+                                <div>
+                                    <span style={{ color: '#c62828' }}>⚰ {totalDead} killed</span>
+                                    <span style={{ color: '#888', margin: '0 8px' }}>·</span>
+                                    <span style={{ color: '#b26a00' }}>🩹 {totalInjured} injured (will recover)</span>
+                                    <span style={{ color: '#888', margin: '0 8px' }}>·</span>
+                                    <span style={{ color: '#555' }}>{totalCasualties} total casualties</span>
+                                </div>
+                            </div>
+                        )}
+                        {!hasCasualties && (
+                            <div style={{ fontSize: '13px', color: '#2e7d32', marginBottom: '10px' }}>
+                                No casualties — your forces emerged unscathed!
+                            </div>
+                        )}
                         <Button variant='outlined' onClick={() => {
                             if (event._endEventCallback) event._endEventCallback();
                             event._battleState = null;

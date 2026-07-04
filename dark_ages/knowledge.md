@@ -147,6 +147,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 | `eventBanUntilDay` | number \| null | Ban all settlement events until this day (grace period) |
 | `goodFirstYearHarvest` | boolean | If true (default), forces the first harvest to be a "success" outcome (modifier=1.0, "Good" quality). Prevents a terrible first harvest ruining the start. |
 | `startingLabourTime` | number \| null | Override the starting labour time resource amount. 500 = intended, 1000 = easy. Controlled by the difficulty slider in ScenarioSelectUI. |
+| `battleCasualtyDeathRate` | number | Fraction of battle casualties that are permanent deaths (rest recover as injured). Default 0.4 (40% die). Easy = 0.2. Controlled by difficulty slider. |
 
 **`_applyScenario(scenario)` steps (in order):**
 1. Starting resources — `rs.amount.setNewBaseValue(baseValue + amount)`
@@ -464,6 +465,16 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 ### Minor
 *(all minor bugs fixed — see below)*
 
+### Fixed (this session) — playtest fixes round 3
+
+- **`utils.js` `HTMLTooltip` tooltip-at-top-left regression fixed + pin feature**: The `display: contents` span wrapper approach broke tooltips — a span with `display: contents` has no layout box, so `getBoundingClientRect()` returns all zeros and Popper.js positions the tooltip at (0,0) = top-left of window. Fixed by removing the wrapper span entirely. Placement is now computed in `onMouseEnter` (fires before MUI opens the tooltip) using `e.currentTarget.getBoundingClientRect()`. Result stored in `openLeftRef` (not state, not `forceRender`) — no React re-render triggered, so no jump. `isOpenRef` hysteresis: placement only updated while tooltip is closed, preventing side-to-side jitter near the threshold. Threshold for flipping to `"left-start"` is **2/3 of viewport width** (rightmost third only). **Pin feature**: 📌 button in top-right of every tooltip; when clicked, tooltip stays open after mousing away (`open={true}`, all MUI listeners disabled). Document `mousedown` listener (capture phase) unpins on outside click.
+
+- **`events.js` `buildPlayerArmy` mobilised civilians**: Mobilised civilians are now only added to the player army if the settlement already has melee weapons (`army.meleeCount > 0` after processing weapon storages). Unarmed civilians have no combat value and should not contribute to battle strength.
+
+- **`events.js` battle casualties display**: End-of-battle report now shows a casualty summary: killed vs injured (will recover) vs total casualties. Casualty tracking added to `_battleState` (`totalPlayerBowDead`, `totalPlayerMeleeDead` accumulated in `resolveSkirmishRound` and `resolveMeleeRound`). On battle end, `totalCasualties`, `totalDead`, and `totalInjured` are computed and stored on `state`. `BattleUI.renderChoices()` renders a styled casualty panel when `state.ended`.
+
+- **`events.js` + `scenarios.js` + `ScenarioSelectUI.js` + `game.js` + `settlement.js` `battleCasualtyDeathRate` difficulty slider**: New scenario field controlling what fraction of battle casualties are permanent deaths (rest recover as injured). Intended = 0.4 (40% die), Easy = 0.2 (20% die). Added to `DIFFICULTY_PRESETS`, `DIFFICULTY_SLIDER_LIMITS` (min=0.2, max=0.4, step=0.05), `SCENARIOS.newGame`, `difficultyFromScenario`, `buildFinalConfig`, and `DifficultyPanel` (new slider). Passed from `Game` → `Settlement` → `BanditRaid` constructor. `BanditRaid` stores it as `this.battleCasualtyDeathRate` and uses it in `advanceBattle` to split casualties into dead/injured.
+
 ### Fixed (this session) — code quality refactors
 
 - **`resource.js` `RESOURCE_ICONS` dict removed**: Emoji icons are now stored directly on each `Resource` instance as an `icon` property (set via the `icon` prop in the `Resources` object). All UI components (`ResourceStorageComponent`, `BuildingComponent`, `MarketResourceComponent`, `RationingComponent`) now read `resource.icon` directly. `RationingComponent` receives the `Resource` object as a new `resource` prop (passed from `SettlementComponent`) so it no longer needs to parse the variable name string to look up an icon.
@@ -482,7 +493,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 - **`events.js` `WarmSpell` coal reduction**: Changed from flat `-0.4` addition to `×0.7` multiplication on `popDemands.coal.idealAmount`. Added `getText()` override to include `'Coal demand reduced by 30% (×0.7) for the duration.'` in the event description (the coal modifier is applied directly, not via a `SettlementBonus`, so it doesn't appear in the standard bonus effect list).
 
-- **`utils.js` `HTMLTooltip` manual placement**: Replaced MUI `flip` modifier (which caused recalculate loops) with manual placement detection. On `onOpen`, the anchor element's `getBoundingClientRect().right` is compared to `window.innerWidth * 0.5`. If the anchor is in the right half of the viewport, `placement` is set to `"left-start"`; otherwise `"right-start"` (nested) or `"bottom-start"` (top-level). All MUI repositioning modifiers remain disabled. Children are wrapped in a `<span style={{ display: 'contents' }}>` with a `ref` for measurement. Applies at all depths (not just top-level).
+- **`utils.js` `HTMLTooltip` manual placement**: Replaced MUI `flip` modifier (which caused recalculate loops) with manual placement detection. Placement is computed in `onMouseEnter` using `e.currentTarget.getBoundingClientRect().right` compared to `window.innerWidth * (2/3)`. If the anchor is in the rightmost third of the viewport, `placement` is set to `"left-start"`; otherwise `"right-start"` (nested) or `"bottom-start"` (top-level). All MUI repositioning modifiers remain disabled. Result stored in `openLeftRef` (no state, no re-render). Hysteresis via `isOpenRef`: placement is only updated while the tooltip is closed — prevents side-to-side jitter when the anchor is near the threshold. Applies at all depths.
 
 - **`research.js` Bowyer research bug**: "Bowyery and Fletching" research now correctly unlocks `Bowyer` (the bow-making building) instead of `WeaponMaker` (stone weapon maker). Added `Bowyer` to the imports.
 

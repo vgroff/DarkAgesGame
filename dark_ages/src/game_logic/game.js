@@ -75,8 +75,12 @@ class Game {
         const npcReligion = getDefaultReligion(npcCulture);
         const npcName = getRandomCharacterName(npcCulture);
         this.npcCharacter = new Character({name: npcName, culture: npcCulture, religion: npcReligion, gameClock: this.gameClock, randomizeTraits: true});
+        // battleCasualtyDeathRate: fraction of battle casualties that are permanent deaths.
+        // Default 0.4 (40% die, 60% injured). Controlled by difficulty slider.
+        this.battleCasualtyDeathRate = scenario?.battleCasualtyDeathRate ?? 0.4;
+
         this.settlements = [
-            new Settlement({name: 'Village 1', gameClock: this.gameClock, leader: this.playerCharacter, startingPopulation: startingPop, terrain: new TerrainClass(), bankrupt: this.bankrupt, handleRebellion: this.handleRebellion.bind(this), addToTreasury: this.addToTreasury.bind(this)}),
+            new Settlement({name: 'Village 1', gameClock: this.gameClock, leader: this.playerCharacter, startingPopulation: startingPop, terrain: new TerrainClass(), bankrupt: this.bankrupt, handleRebellion: this.handleRebellion.bind(this), addToTreasury: this.addToTreasury.bind(this), battleCasualtyDeathRate: this.battleCasualtyDeathRate}),
             new Settlement({name: 'Village 2', gameClock: this.gameClock, leader: this.npcCharacter, startingPopulation: 35, terrain: new Farmlands(), bankrupt: this.bankrupt, handleRebellion: () => {}})
         ];
         this.totalMarketIncome = new SumAggModifier(

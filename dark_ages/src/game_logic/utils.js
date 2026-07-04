@@ -62,52 +62,118 @@ const StyledTooltipBase = styled(({ className, ...props }) => (
 /**
  * HTMLTooltip — depth-aware tooltip component.
  *
- * All depths: placement is chosen manually at open time by measuring the
- * anchor element's position. If the anchor's right edge is in the right half
- * of the viewport (> 50% of window.innerWidth), the tooltip opens to the
- * left ("left-start"); otherwise it opens to the right ("right-start") for
- * nested tooltips, or bottom (default) for top-level. All MUI repositioning
- * modifiers (flip, preventOverflow) are disabled — we handle placement
- * ourselves to avoid the recalculate loop that flip causes near viewport edges.
+ * All depths: placement is chosen manually on mouseenter (before MUI opens the
+ * tooltip) by measuring the anchor element's position. If the anchor's right
+ * edge is past 2/3 of window.innerWidth (rightmost third of screen), the
+ * tooltip opens to "left-start"; otherwise "right-start" (nested) or
+ * "bottom-start" (top-level). All MUI repositioning modifiers (flip,
+ * preventOverflow, adaptive) are disabled — we handle placement ourselves.
  *
- * Depth 0 (top-level): default placement "bottom-start", switches to
- * "left-start" when anchor is in the right half of the viewport.
- * Renders via portal (no disablePortal) for correct z-index.
+ * Hysteresis: placement is only updated while the tooltip is closed. Once open,
+ * the placement is locked until the tooltip closes — prevents side-to-side
+ * jitter when the anchor is near the threshold.
  *
- * Depth ≥ 1 (nested): default placement "right-start", switches to
- * "left-start" when anchor is in the right half of the viewport.
- * disablePortal keeps it inline (no flash-to-origin).
+ * Pin feature: a 📌 icon in the top-right of the tooltip content lets the
+ * player pin the tooltip open. When pinned, the tooltip stays visible even
+ * after mousing away. Clicking the pin again, or clicking anywhere outside
+ * the tooltip, unpins it.
  *
- * The tooltip's `title` content is automatically wrapped in a
- * TooltipDepthContext.Provider that increments the depth, so any HTMLTooltip
- * rendered inside the title will know it is nested.
+ * Depth 0 (top-level): default "bottom-start". Renders via portal for z-index.
+ * Depth ≥ 1 (nested): default "right-start". disablePortal keeps it inline.
+ *
+ * The title content is wrapped in TooltipDepthContext.Provider(depth+1) so
+ * nested tooltips know their depth automatically.
  */
 export const HTMLTooltip = (props) => {
-    const { children: propChildren, title, onOpen: propOnOpen, PopperProps: propPopperProps, ...restProps } = props;
+    const { children: propChildren, title, onOpen: propOnOpen, onClose: propOnClose, PopperProps: propPopperProps, ...restProps } = props;
     const depth = React.useContext(TooltipDepthContext);
     const isNested = depth > 0;
-    const anchorRef = React.useRef(null);
-    const [openLeft, setOpenLeft] = React.useState(false);
 
-    // Wrap the title content in a depth-incrementing provider so nested
-    // tooltips know they are inside another tooltip.
-    const wrappedTitle = title
-        ? <TooltipDepthContext.Provider value={depth + 1}>{title}</TooltipDepthContext.Provider>
-        : title;
+    // openLeftRef: placement decision. isOpenRef: true while tooltip is visible.
+    // Placement only updated while closed (hysteresis — prevents threshold jitter).
+    const openLeftRef = React.useRef(false);
+    const isOpenRef   = React.useRef(false);
 
-    // On open, measure the anchor element and decide whether to open left.
-    // We check if the anchor's right edge is past 50% of the viewport width.
-    const handleOpen = React.useCallback((e) => {
-        if (anchorRef.current) {
-            const rect = anchorRef.current.getBoundingClientRect();
-            setOpenLeft(rect.right > window.innerWidth * 0.5);
+    // pinned: when true, tooltip stays open regardless of hover state.
+    const [pinned, setPinned] = React.useState(false);
+    const tooltipContentRef = React.useRef(null);
+
+    // When pinned, listen for clicks outside the tooltip to unpin.
+    React.useEffect(() => {
+        if (!pinned) return;
+        const handleDocClick = (e) => {
+            // If the click is inside the tooltip content, don't unpin.
+            if (tooltipContentRef.current && tooltipContentRef.current.contains(e.target)) return;
+            setPinned(false);
+        };
+        // Use capture phase so we catch clicks before they bubble up.
+        document.addEventListener('mousedown', handleDocClick, true);
+        return () => document.removeEventListener('mousedown', handleDocClick, true);
+    }, [pinned]);
+
+    // Wrap the title content in a depth-incrementing provider + pin button.
+    const wrappedTitle = title ? (
+        <TooltipDepthContext.Provider value={depth + 1}>
+            <div ref={tooltipContentRef} style={{ position: 'relative' }}>
+                {/* Pin button — top-right corner of tooltip */}
+                <button
+                    onMouseDown={(e) => {
+                        // Stop propagation so the document mousedown listener
+                        // (which unpins on outside clicks) doesn't fire.
+                        e.stopPropagation();
+                    }}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setPinned(p => !p);
+                    }}
+                    title={pinned ? 'Unpin tooltip' : 'Pin tooltip open'}
+                    style={{
+                        position: 'absolute',
+                        top: '-4px',
+                        right: '-8px',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        lineHeight: 1,
+                        padding: '2px 3px',
+                        opacity: pinned ? 1 : 0.35,
+                        color: pinned ? '#8b6914' : '#888',
+                        transition: 'opacity 0.15s',
+                        userSelect: 'none',
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.opacity = '1'; }}
+                    onMouseLeave={e => { e.currentTarget.style.opacity = pinned ? '1' : '0.35'; }}
+                >
+                    📌
+                </button>
+                {title}
+            </div>
+        </TooltipDepthContext.Provider>
+    ) : title;
+
+    // On mouseenter, measure anchor and decide placement (only while closed).
+    const handleMouseEnter = React.useCallback((e) => {
+        if (!isOpenRef.current && e && e.currentTarget) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            openLeftRef.current = rect.right > window.innerWidth * (2 / 3);
         }
+    }, []);
+
+    const handleOpen = React.useCallback((e) => {
+        isOpenRef.current = true;
         if (propOnOpen) propOnOpen(e);
     }, [propOnOpen]);
 
-    // Choose placement: left-start when anchor is in right half, otherwise
-    // right-start (nested) or bottom-start (top-level).
-    const placement = openLeft ? 'left-start' : (isNested ? 'right-start' : 'bottom-start');
+    const handleClose = React.useCallback((e) => {
+        // Don't close if pinned — MUI calls onClose on mouseleave, but we
+        // override open={true} when pinned so the tooltip stays visible.
+        isOpenRef.current = pinned; // stays "open" in our tracking if pinned
+        if (!pinned && propOnClose) propOnClose(e);
+    }, [pinned, propOnClose]);
+
+    // Choose placement.
+    const placement = openLeftRef.current ? 'left-start' : (isNested ? 'right-start' : 'bottom-start');
 
     const popperModifiers = [
         { name: 'computeStyles', options: { adaptive: false } },
@@ -115,20 +181,33 @@ export const HTMLTooltip = (props) => {
         { name: 'preventOverflow', enabled: false },
     ];
 
-    // Wrap children in a span with a ref so we can measure the anchor position.
-    // display:contents makes the span invisible to layout — it acts as if it
-    // isn't there, so the child's own layout is unaffected.
+    // Clone children to inject onMouseEnter for placement measurement.
     const wrappedChildren = propChildren
-        ? <span ref={anchorRef} style={{ display: 'contents' }}>{propChildren}</span>
+        ? React.cloneElement(React.Children.only(propChildren), {
+            onMouseEnter: (e) => {
+                handleMouseEnter(e);
+                if (propChildren.props.onMouseEnter) propChildren.props.onMouseEnter(e);
+            }
+          })
         : propChildren;
+
+    // Shared extra props when pinned: take full control of open state.
+    const pinnedProps = pinned ? {
+        open: true,
+        disableHoverListener: true,
+        disableFocusListener: true,
+        disableTouchListener: true,
+    } : {};
 
     if (isNested) {
         return (
             <StyledTooltipBase
                 placement={placement}
                 {...restProps}
+                {...pinnedProps}
                 title={wrappedTitle}
                 onOpen={handleOpen}
+                onClose={handleClose}
                 PopperProps={{
                     disablePortal: true,
                     modifiers: popperModifiers,
@@ -147,8 +226,10 @@ export const HTMLTooltip = (props) => {
             <StyledTooltipBase
                 placement={placement}
                 {...restProps}
+                {...pinnedProps}
                 title={wrappedTitle}
                 onOpen={handleOpen}
+                onClose={handleClose}
                 PopperProps={{
                     modifiers: popperModifiers,
                     ...propPopperProps,

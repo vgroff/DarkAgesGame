@@ -465,12 +465,22 @@ Holds `bowStrength`, `meleeStrength`, `totalStrength`, `strategySkill` Variables
 **`strategySkill`**: for player army, set to `settlement.leader.strategy` directly (the same Variable shown on the character page, so the tooltip shows the full trait/culture breakdown). For enemy army, a plain Variable.
 
 #### Build functions
-- `buildPlayerArmy(settlement)` — unit resource storages + mobilised civilians; sets `army.strategySkill = settlement.leader.strategy`
+- `buildPlayerArmy(settlement)` — unit resource storages + mobilised civilians (only if `army.meleeCount > 0` after weapons — unarmed civilians are excluded); sets `army.strategySkill = settlement.leader.strategy`
 - `buildBanditArmy(settlement)` — scaled to player unit count / population; creates plain `strategySkill` Variable
 
 #### Round resolution
-- `resolveSkirmishRound(state)` — strategy check → ground advantage → bow casualties using **cost-per-casualty model** (`bowCostPerCasualty = 3.0`): `dead = effectiveBowStrength / costPerCasualty`. Stronger side always kills more in absolute terms. Pushes `{text, vars}` log entry with per-round Variables for effective bow strengths and casualty counts.
-- `resolveMeleeRound(state, firstRoundPenalty)` — bow support + melee → casualties using **cost-per-casualty model** (`meleeCostPerCasualty = 4.0`): `dead = totalAttack / costPerCasualty`. Pushes `{text, vars}` log entry with per-round Variables for attack values and casualty counts.
+- `resolveSkirmishRound(state)` — strategy check → ground advantage → bow casualties using **cost-per-casualty model** (`bowCostPerCasualty = 3.0`): `dead = effectiveBowStrength / costPerCasualty`. Stronger side always kills more in absolute terms. Pushes `{text, vars}` log entry with per-round Variables for effective bow strengths and casualty counts. Accumulates `state.totalPlayerBowDead`.
+- `resolveMeleeRound(state, firstRoundPenalty)` — bow support + melee → casualties using **cost-per-casualty model** (`meleeCostPerCasualty = 4.0`): `dead = totalAttack / costPerCasualty`. Pushes `{text, vars}` log entry with per-round Variables for attack values and casualty counts. Accumulates `state.totalPlayerMeleeDead`.
+
+#### Casualty tracking
+`_battleState` tracks `totalPlayerBowDead` and `totalPlayerMeleeDead` (integer counts accumulated across all rounds). On battle end (win, loss, or flee), `advanceBattle` computes:
+- `totalCasualties = totalPlayerBowDead + totalPlayerMeleeDead`
+- `totalDead = Math.round(totalCasualties * battleCasualtyDeathRate)` — permanent deaths
+- `totalInjured = totalCasualties - totalDead` — recover after battle
+
+These are stored on `state` and displayed in `BattleUI.renderChoices()` when `state.ended`.
+
+`battleCasualtyDeathRate` is a `BanditRaid` instance property (default 0.4). Set via `props.battleCasualtyDeathRate` passed from `Settlement` constructor (which gets it from `Game` constructor, which reads it from `scenario.battleCasualtyDeathRate`). Controlled by the "Battle casualty death rate" difficulty slider in `ScenarioSelectUI`.
 
 #### Log format
 `state.log` entries are `{ text: string, vars: { [key]: Variable } }`. The `text` contains `{key}` tokens that `BattleUI.renderLogEntry(entry)` replaces with inline `VariableComponent`s. This lets the player hover any number in the log for a full breakdown.
@@ -479,14 +489,14 @@ Holds `bowStrength`, `meleeStrength`, `totalStrength`, `strategySkill` Variables
 - Draggable via title bar (`data-drag-handle`), resizable via CSS `resize: both` on the `Box`.
 - `renderLogEntry(entry)` splits `{key}` tokens and renders inline `VariableComponent`s.
 - All numeric values use `VariableComponent` with `description` prop — **no `CustomTooltip` wrappers**.
-- End-of-battle: when `state.ended`, shows "Close battle report" button. Clicking it calls `event._endEventCallback()` (which unforces the timer stop) and sets `event._battleState = null`.
+- End-of-battle: when `state.ended`, shows casualty summary panel (killed / injured / total) and "Close battle report" button. Clicking it calls `event._endEventCallback()` (which unforces the timer stop) and sets `event._battleState = null`.
 - `EventComponent` shows `BattleUI` whenever `event._battleState` is non-null (including after `ended`). Once `_battleState` is null, falls through to normal event modal.
 
 #### `BanditRaid.advanceBattle(choice)`
 Drives battle phase transitions. Enemy flees when `enemyTotal <= startingEnemyStrength * 0.25` (25% threshold). On battle end, sets `state.ended = true` and stores `this._endEventCallback = () => this.timer.unforceStopTimer(...)` — timer is NOT unforced until player clicks "Close battle report".
 
 #### `applyBattleAftermath`
-Happiness/legitimacy/health bonuses/penalties applied on battle end.
+Happiness/legitimacy/health bonuses/penalties applied on battle end. Receives `totalPlayerDead` (permanent deaths only, after applying `battleCasualtyDeathRate`). The `deathRate` used for penalty scaling is `totalDead / population`.
 
 #### `EventComponent` (updated)
 - Modal is now **draggable** (mouse events on `data-drag-handle` title bar) and **resizable** (`resize: both` CSS).
@@ -731,12 +741,14 @@ Uppercases first character only. Does not handle multi-word strings.
 ### `HTMLTooltip`
 Depth-aware MUI `Tooltip` function component (converted from `styled` component). Reads `TooltipDepthContext`:
 
-**Placement strategy (all depths)**: Placement is chosen manually at open time by measuring the anchor element's position. If the anchor's right edge is past 50% of `window.innerWidth`, the tooltip opens to `"left-start"`; otherwise it opens to `"right-start"` (nested) or `"bottom-start"` (top-level). **All MUI repositioning modifiers are disabled** (flip off, preventOverflow off, adaptive off) — we handle placement ourselves to avoid the recalculate loop that `flip` causes near viewport edges.
+**Placement strategy (all depths)**: Placement is chosen manually on `mouseenter` (before MUI opens the tooltip) by measuring the anchor element's position. If the anchor's right edge is past **2/3 of `window.innerWidth`** (i.e. in the rightmost third of the screen), the tooltip opens to `"left-start"`; otherwise it opens to `"right-start"` (nested) or `"bottom-start"` (top-level). **All MUI repositioning modifiers are disabled** (flip off, preventOverflow off, adaptive off) — we handle placement ourselves to avoid the recalculate loop that `flip` causes near viewport edges.
 
-- **Depth 0 (top-level)**: Default `"bottom-start"`, switches to `"left-start"` when anchor is in the right half. Renders via portal (no `disablePortal`) for correct z-index above all containers.
-- **Depth ≥ 1 (nested)**: Default `"right-start"`, switches to `"left-start"` when anchor is in the right half. `disablePortal: true` keeps it inline (no flash-to-origin).
+- **Depth 0 (top-level)**: Default `"bottom-start"`, switches to `"left-start"` when anchor is in the rightmost third. Renders via portal (no `disablePortal`) for correct z-index above all containers.
+- **Depth ≥ 1 (nested)**: Default `"right-start"`, switches to `"left-start"` when anchor is in the rightmost third. `disablePortal: true` keeps it inline (no flash-to-origin).
 
-**Implementation**: Children are wrapped in a `<span ref={anchorRef} style={{ display: 'contents' }}>` so the anchor position can be measured in `onOpen`. `display: contents` makes the span invisible to layout. `openLeft` state is set in `handleOpen` and drives the `placement` prop. Props are destructured (`children`, `title`, `onOpen`, `PopperProps`) to avoid conflicts with the explicit JSX children.
+**Implementation**: Placement is computed in `onMouseEnter` (fires before MUI opens the tooltip) using `e.currentTarget.getBoundingClientRect()`. The result is stored in `openLeftRef` (a `useRef`, not state) — **no `setState` or `forceRender`**. MUI's own render cycle picks up the correct placement from the ref when it opens the tooltip. A second ref `isOpenRef` tracks whether the tooltip is currently visible; placement is only updated while the tooltip is **closed** (hysteresis) — this prevents side-to-side jitter when the anchor is near the threshold (opening on the left shifts layout, which could move the anchor across the threshold and flip placement back). `onOpen` sets `isOpenRef.current = true`; `onClose` sets it back to `false`. Children are cloned via `React.cloneElement(React.Children.only(propChildren), { onMouseEnter })` to inject the handler without adding any DOM element. **Do NOT use `display: contents` span wrappers** — a span with `display: contents` has no layout box, so `getBoundingClientRect()` returns all zeros and Popper.js positions the tooltip at (0,0) = top-left of window.
+
+**Pin feature**: A 📌 button in the top-right corner of every tooltip lets the player pin it open. When pinned, `open={true}` + all MUI listeners disabled (`disableHoverListener`, `disableFocusListener`, `disableTouchListener`) keep the tooltip visible after mousing away. A `useEffect` adds a `document mousedown` listener (capture phase) that unpins when clicking outside the tooltip content (`tooltipContentRef`). The pin button uses `e.stopPropagation()` on `mousedown` and `click` to prevent the document listener from immediately unpinning. `pinned` is React state (triggers re-render to switch between controlled/uncontrolled open). The pin button is injected into the title wrapper div alongside the `TooltipDepthContext.Provider`.
 
 The `title` content is always wrapped in `<TooltipDepthContext.Provider value={depth+1}>` so any `HTMLTooltip` rendered inside the title (e.g. a `VariableComponent`'s own tooltip) automatically knows it is nested and opens rightward.
 

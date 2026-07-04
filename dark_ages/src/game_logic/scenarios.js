@@ -111,6 +111,7 @@ export const DIFFICULTY_PRESETS = {
         skipTraitSelection: false,
         goodFirstYearHarvest: true,  // Force a decent (not amazing) first harvest
         startingLabourTime: 500,    // Intended difficulty: standard labour time
+        battleCasualtyDeathRate: 0.4, // 40% of battle casualties die; 60% are only injured
     },
     easy: {
         id: 'easy',
@@ -124,6 +125,7 @@ export const DIFFICULTY_PRESETS = {
         skipTraitSelection: false,
         goodFirstYearHarvest: true,  // Force a decent (not amazing) first harvest
         startingLabourTime: 1000,   // Easy difficulty: double labour time
+        battleCasualtyDeathRate: 0.2, // 20% of battle casualties die on easy; 80% are only injured
     },
 };
 
@@ -139,6 +141,9 @@ export const DIFFICULTY_SLIDER_LIMITS = {
     legitimacyBonus:           { min: 0.0,  max: 0.05, step: 0.01, default: 0.0,  nullMeaning: 0.0 },
     eventBanUntilDay:          { min: 12,   max: 24,   step: 1,    default: 12 },
     startingLabourTime:        { min: 500,  max: 1000, step: 50,   default: 500 },
+    // Fraction of battle casualties that are permanent deaths (rest are injured and recover).
+    // Intended = 0.4 (40% die), Easy = 0.2 (20% die). Slider goes from hard (0.4) to easy (0.2).
+    battleCasualtyDeathRate:   { min: 0.2,  max: 0.4,  step: 0.05, default: 0.4 },
 };
 
 export const SCENARIOS = {
@@ -166,6 +171,7 @@ export const SCENARIOS = {
         eventBanUntilDay: 12,   // 1 year grace period (Intended default)
         goodFirstYearHarvest: true,  // Force a decent (not amazing) first harvest
         startingLabourTime: 500,    // Intended default: 500 labour time
+        battleCasualtyDeathRate: 0.4, // Intended default: 40% of casualties die
     },
 
     banditRaid: {

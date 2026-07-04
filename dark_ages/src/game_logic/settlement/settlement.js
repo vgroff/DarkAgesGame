@@ -272,7 +272,7 @@ export class Settlement {
             new Blizzard({settlements: [this], timer: this.gameClock}),
             new RatsInStorage({settlements: [this], timer: this.gameClock}),
             new NomadsArrive({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury}),
-            new BanditRaid({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury}),
+            new BanditRaid({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
         ] : [];
         this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
 

@@ -71,6 +71,7 @@ function difficultyFromScenario(scenario, currentTerrain) {
         skipTraitSelection:       scenario.skipTraitSelection ?? false,
         goodFirstYearHarvest:     scenario.goodFirstYearHarvest ?? true,
         startingLabourTime:       scenario.startingLabourTime ?? DIFFICULTY_SLIDER_LIMITS.startingLabourTime.default,
+        battleCasualtyDeathRate:  scenario.battleCasualtyDeathRate ?? DIFFICULTY_SLIDER_LIMITS.battleCasualtyDeathRate.default,
         // Terrain is not part of difficulty presets — preserve current selection or use scenario default
         playerTerrain:            currentTerrain ?? scenario.playerTerrain ?? 'Marshlands',
     };
@@ -171,6 +172,7 @@ class ScenarioSelectUI extends React.Component {
             merged.skipTraitSelection       = difficulty.skipTraitSelection;
             merged.goodFirstYearHarvest     = difficulty.goodFirstYearHarvest;
             merged.startingLabourTime       = difficulty.startingLabourTime;
+            merged.battleCasualtyDeathRate  = difficulty.battleCasualtyDeathRate;
             merged.playerTerrain            = difficulty.playerTerrain;
         }
 
@@ -534,6 +536,18 @@ function DifficultyPanel({ difficulty, activePreset, onApplyPreset, onSetField }
                 formatValue={v => `${v}`}
                 onChange={v => onSetField('startingLabourTime', v)}
                 hint="Labour time is used for building and upkeep. 500 = intended, 1000 = easy."
+            />
+
+            {/* Battle casualty death rate */}
+            <DifficultySlider
+                label="Battle casualty death rate"
+                value={difficulty.battleCasualtyDeathRate ?? lim.battleCasualtyDeathRate.default}
+                min={lim.battleCasualtyDeathRate.min}
+                max={lim.battleCasualtyDeathRate.max}
+                step={lim.battleCasualtyDeathRate.step}
+                formatValue={v => `${Math.round(v * 100)}% die (${Math.round((1 - v) * 100)}% injured)`}
+                onChange={v => onSetField('battleCasualtyDeathRate', v)}
+                hint="Fraction of battle casualties that are permanent deaths. The rest recover as injured."
             />
 
             {/* Research rate */}
