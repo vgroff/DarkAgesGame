@@ -25,6 +25,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `sumAgg.js` | `SumAggModifier` — sums a list of variables |
 | `cumulator.js` | `Cumulator` — Variable that banks its value each timer tick |
 | `trendingVariable.js` | `TrendingVariable` — Variable that smoothly trends toward a target |
+| `variable.test.js` | Unit tests for all variable system files (132 tests) |
 
 ---
 
@@ -613,66 +614,35 @@ This is a design idea — the implementation approach is not specified. Ask befo
 
 10. **`VariableComponent.ingestProps()`**: if `wasSubscribed` is true and `forceSubscribe` is false, it unsubscribes but does not re-subscribe. This means if `props.variable` changes while the component is mounted, it will unsubscribe from the old variable but not subscribe to the new one until `componentDidUpdate` calls `ingestProps` with `forceSubscribe` defaulting to false — actually `componentDidUpdate` calls `ingestProps(this.props)` without the second argument, so `forceSubscribe=false`. The component will stop updating after a variable prop change. **This is the UIBase bug noted in the handwritten notes.**
 
+11. **`SumAggModifier` with `useModifiers=false`** (known bug, discovered during unit testing): the `aggregatorCallback` returns `{ value, text }` but `AggregatorModifier.aggregate()` reads `result.explanation` (undefined), causing a "Need explanation" throw. The `useModifiers=false` path is therefore broken. `useModifiers=true` (the default) works correctly. Documented in `variable.test.js` `SumAggModifier — extended` suite.
+
+12. **`Cumulator.excessAmount` uses clamped `expectedChange`** (design limitation, discovered during unit testing): `aggregate()` computes `excessAmount = max(0, baseValue + expectedChange - max)`. Since `expectedChange = currentValue - baseValue` and `currentValue` is already clamped to `max`, the formula gives `uncapped = baseValue + (max - baseValue) = max`, so `excessAmount` is always 0 when computed immediately after construction. `excessAmount` only becomes non-zero when `baseValue + expectedChange > max`, which requires `baseValue` to already be at or near `max` from a previous tick. In practice this works correctly in the game loop (two ticks), but cannot be tested with a single `aggregate()` call on a freshly constructed `Cumulator` that starts below `max`. The test in `variable.test.js` verifies the formula by setting `expectedChange` directly.
+
 ---
 
-## Unit Testing Ideas
+## Unit Tests
 
-### `Variable`
-- `setNewBaseValue` updates `baseValue` and triggers `recalculate`
-- `setNewBaseValue` throws when `explanations` is undefined
-- `setNewBaseValue` clamps to `min`/`max` bounds
-- `recalculate` applies modifiers in priority order
-- `recalculate` does not call subscribers when change is below epsilon
-- `recalculate` depth guard prevents infinite recursion (depth ≥ 2 stops propagation)
-- `addModifier` subscribes to modifier and triggers recalculate
-- `removeModifier` unsubscribes from modifier and triggers recalculate
-- `removeModifier` throws when modifier not found
-- `subscribe` returns subscription object; `unsubscribe` removes it
-- `callSubscribers` removes subscriptions that return `false`
-- `init()` re-establishes subscriptions after deserialization
-- `visualAlerts` function is called during render; alerts appear in explanations
+Tests are in `variable/variable.test.js` (132 tests). Run from `dark_ages/`:
 
-### `VariableModifier`
-- `addition`: `result = value + variable.currentValue`
-- `subtraction`: `result = value - variable.currentValue`
-- `multiplication`: `result = value × variable.currentValue`
-- `division`: `result = value / variable.currentValue`; throws when variable = 0
-- `exponentiation`: `result = value ^ variable.currentValue`
-- `min`: `result = Math.min(value, variable.currentValue)`
-- `max`: `result = Math.max(value, variable.currentValue)`
-- `minBase`: uses `variable.baseValue` not `currentValue`
-- `roundTo`: rounds to `variable.currentValue` decimal places
-- `scaledAddition` with scale, bias, offset, exponent: correct formula
-- `scaledMultiplication` with scale, bias, offset, exponent: correct formula
-- `invLogit`: S-curve at midpoint=0.5 returns 0.5; at 0 returns 0; at 1 returns 1
-- `customPriority` overrides default priority
-- `object`/`keys` lookup resolves correct Variable
-- `resubscribeToVariable` re-subscribes when variable changes
+```sh
+PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --testPathPattern="variable/variable" --watchAll=false --no-coverage
+```
 
-### `UnaryModifier`
-- `castInt` truncates decimal values correctly
+### Coverage
 
-### `Cumulator`
-- On timer tick: `baseValue` is set to `currentValue`
-- `expectedChange` = `currentValue - baseValue` (net modifier effect)
-- `valueAtTurnStart` is updated on each tick
-
-### `TrendingVariable`
-- Trends toward target at `trendingUpSpeed` when increasing
-- Trends toward target at `trendingDownSpeed` when decreasing
-- Snaps to target when within `smallestTrend`
-- `forceResetTrend` immediately sets `trendingValueAtTurnStart` to current target
-- `trendingChange` is positive when trending up, negative when trending down
-- `TrendingVariableComponent` shows green when trending up, red when trending down
-
-### `SumAggModifier` / `ListAggModifier`
-- Correctly sums Variables accessed via key path
-- Updates when any source Variable changes
-- Handles empty list (sum = 0)
-- `getVariables` throws when key path leads to non-Variable
-
-### `AggregatorModifier`
-- `aggregate()` calls `aggregatorCallback` with correct variables
-- `aggregate()` calls `setModifiers` when result has `modifiers`
-- `aggregate()` calls `setNewBaseValue` when result has `value`
-- **Test the subscription leak bug**: verify that `resubscribeToVariables` called N times results in N subscriptions (current buggy behaviour) vs 1 subscription (correct behaviour)
+| Suite | What is tested |
+|-------|---------------|
+| `Variable — basic behaviour` | `currentValue`, `baseValue`, `setNewBaseValue`, epsilon guard, depth guard |
+| `Variable — subscribe / unsubscribe` | subscription objects, self-removing subscriptions, priority ordering |
+| `Variable — addModifier / removeModifier` | throws, cleanup, recalculate |
+| `VariableModifier — all modifier types` | all 13 types including `invLogit`, `scaledAddition`, `scaledMultiplication` |
+| `VariableModifier — priority ordering` | addition before multiplication, `customPriority` override |
+| `VariableModifier — reactive updates` | changing inner variable propagates to parent |
+| `UnaryModifier — castInt` | truncation, negative values, missing `customPriority` throws |
+| `Cumulator` | timer required, `aggregate()` banks value, `expectedChange`, `excessAmount` formula, `valueAtTurnStart` |
+| `TrendingVariable` | required props, trends up/down, snaps, `forceResetTrend`, `trendingChange`, `storeCurrentValue` |
+| `SumAggModifier` | key path navigation, empty list, reactive updates |
+| `Variable — min/max bounds react to changes` | clamping at construction, lowering max, raising min |
+| `AggregatorModifier` | throws on missing props, `aggregate()` callback, reactive updates, `modifiers` result |
+| `ListAggModifier` | throws on wrong keys length / aggregatorList size, key path navigation, non-Variable throws, undefined throws, empty list |
+| `SumAggModifier — extended` | `useModifiers=true` default, reactive updates, `useModifiers=false` known bug documented |

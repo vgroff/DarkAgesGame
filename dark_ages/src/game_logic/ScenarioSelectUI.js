@@ -31,6 +31,10 @@ import {
     Typography,
 } from '@mui/material';
 import { SCENARIO_LIST, SCENARIOS, DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, TERRAIN_OPTIONS } from './scenarios';
+import {
+    BanditRaid, CropBlight, Pestilence, WarmSpell, Blizzard,
+    NomadsArrive, MerchantBoom, CourtIntrigue,
+} from './events';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -199,14 +203,14 @@ class ScenarioSelectUI extends React.Component {
         const debugForced = debugOverrides.forceEventsOnDayOne || [];
 
         const FORCEABLE_EVENTS = [
-            { name: 'BanditRaid',     label: 'Bandit Raid' },
-            { name: 'CropBlight',     label: 'Crop Blight' },
-            { name: 'Pestilence',     label: 'Pestilence' },
-            { name: 'WarmSpell',      label: 'Warm Spell' },
-            { name: 'Blizzard',       label: 'Blizzard' },
-            { name: 'NomadsArrive',   label: 'Nomads Arrive' },
-            { name: 'MerchantBoom',   label: 'Merchant Boom' },
-            { name: 'CourtIntrigue',  label: 'Court Intrigue' },
+            { name: BanditRaid.name,     label: 'Bandit Raid' },
+            { name: CropBlight.name,     label: 'Crop Blight' },
+            { name: Pestilence.name,     label: 'Pestilence' },
+            { name: WarmSpell.name,      label: 'Warm Spell' },
+            { name: Blizzard.name,       label: 'Blizzard' },
+            { name: NomadsArrive.name,   label: 'Nomads Arrive' },
+            { name: MerchantBoom.name,   label: 'Merchant Boom' },
+            { name: CourtIntrigue.name,  label: 'Court Intrigue' },
         ];
 
         return (

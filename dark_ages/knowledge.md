@@ -30,22 +30,32 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 
 ## Running Tests
 
-Tests use Jest via `react-scripts`. Because `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, you must prefix the command with the nvm node bin path:
+Tests use Jest via `react-scripts`. Because `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, use the nvm dot-source form (works in both `sh` and `zsh`):
+
+```sh
+export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && npm test -- --watchAll=false
+```
+
+Alternatively, prefix with the nvm node bin path directly:
 
 ```sh
 PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --watchAll=false --no-coverage
-```
-
-To run only specific test files (e.g. the game logic and culture tests):
-
-```sh
-PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --testPathPattern="character_culture|game_logic|scenario_debug" --watchAll=false --no-coverage
 ```
 
 Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `scenario_debug.test.js` — smoke test: constructs all scenarios, checks no ERROR logs
 - `character_culture.test.js` — culture/religion trait activation, name lists, compatibility
 - `game_logic.test.js` — broader game logic: variables, rebellion, save/load round-trip
+- `variable/variable.test.js` — comprehensive unit tests for the entire variable system: `Variable`, `VariableModifier`, `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`
+- `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
+
+To run only specific test files:
+
+```sh
+export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && npm test -- --testPathPattern="character_culture|game_logic|scenario_debug" --watchAll=false
+export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && npm test -- --testPathPattern="variable/variable" --watchAll=false
+export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && npm test -- --testPathPattern="settlement/settlement" --watchAll=false
+```
 
 ## Repository Structure
 
@@ -464,6 +474,16 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 ### Minor
 *(all minor bugs fixed — see below)*
+
+### Fixed (this session) — unit tests & tutorial
+
+- **`variable/variable.test.js` (new file)**: Comprehensive unit tests for the entire variable system — 135 tests covering `Variable`, `VariableModifier` (all 13 types), `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`. Known bugs documented in tests: `SumAggModifier` with `useModifiers=false` throws "Need explanation" (returns `{value, text}` but `AggregatorModifier.aggregate()` reads `result.explanation`); `Cumulator.excessAmount` uses clamped `expectedChange` so it is always 0 when computed immediately after construction (requires two ticks to show non-zero excess).
+
+- **`settlement/settlement.test.js` (new file)**: Unit tests for the settlement subsystem — 75 tests covering `ResourceStorage` supply/demand/updateDemands/oneOffDemand, `Building` canBuild/build/demolish/forceNewSize, `ResourceBuilding` workerProduction/filledJobs/productivity, `Settlement` adjustJobs/generalProductivity/happiness/health/rebellion/setLeader/population/army/activateBonus/tradeFactor/resourceStorages/support/legitimacy. Also verifies no WARN/ERROR logs on construction for default and easy scenarios.
+
+- **`TutorialUI.js` pin feature callout**: Added a `Callout` component after the tooltip demo section explaining the 📌 pin feature — every tooltip has a pin button in its top-right corner; clicking it keeps the tooltip open after mousing away; clicking again or clicking outside unpins it.
+
+- **`App.test.js` placeholder test**: The file previously contained only a comment (boilerplate removed in a prior session), causing Jest to fail the suite with "Your test suite must contain at least one test." Added a trivial placeholder test so the suite passes.
 
 ### Fixed (this session) — playtest fixes round 3
 

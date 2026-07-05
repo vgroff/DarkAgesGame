@@ -29,6 +29,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `terrain.js` | `Terrain` subclasses + `TerrainComponent` |
 | `default_buildings.js` | Dummy building instances for price calculation |
 | `faction.js` | *(empty / unused — Faction is in `character.js`)* |
+| `settlement.test.js` | Unit tests for the settlement subsystem (75 tests) |
 
 ---
 
@@ -622,69 +623,45 @@ After construction, sets `resource.defaultBuilding` for each resource that has a
 
 ---
 
-## Unit Testing Ideas
+## Unit Tests
+
+Tests are in `settlement/settlement.test.js` (75 tests). Run from `dark_ages/`:
+
+```sh
+PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --testPathPattern="settlement/settlement" --watchAll=false --no-coverage
+```
+
+All tests use `new Game(scenario)` as the entry point to get a fully-wired `Settlement`. The `banditRaid` scenario is used for tests that need a pre-built settlement with workers and army.
+
+### Coverage
+
+| Suite | What is tested |
+|-------|---------------|
+| `ResourceStorage — supply and demand` | `addSupply`/`removeSupply` direction, `addDemand` return values, `updateDemands` full/partial/priority fulfillment, `oneOffDemand` deduction and floor |
+| `Building — canBuild / build / demolish` | `canBuild` false at max size, false when resources insufficient, `build` increments size and deducts resources, `demolish` decrements size, `forceNewSize` |
+| `ResourceBuilding — production` | `workerProduction` increases with jobs, 0 when no workers, `filledJobs` clamped by `totalJobs`, `productivity > 0` |
+| `Settlement — adjustJobs` | `unemployed=0` after banditRaid scenario, total assigned ≤ population |
+| `Settlement — generalProductivity` | between 0 and 2, has modifiers |
+| `Settlement — happiness and health` | between 0 and 1, `trendingChange` defined |
+| `Settlement — rebellion system` | `rebellionSupport ≥ 0`, `totalRebellionSupport ≥ 0`, `rebel()` replaces leader, new leader has culture/religion/name, `rebellionOngoing=false` |
+| `Settlement — setLeader` | creates new `rebellionSupport`, wires `localLegitimacy` |
+| `Settlement — population` | positive integer, `populationSizeChange` is Variable, close to 1 at start |
+| `Settlement — army system` | `armyStrength=0` with no soldiers, increases with banditRaid, `armSoldiers`/`disarmSoldiers` inverse |
+| `Settlement — activateBonus` | `GeneralProductivityBonus` increases `generalProductivity`, `deactivateBonus` restores it |
+| `Settlement — tradeFactor` | is a Variable, is non-negative |
+| `Settlement — resource storages` | all have `amount`, food/wood/stone starting amounts |
+| `Settlement — support and legitimacy` | `support` is numeric, `localLegitimacy` reflects leader, support formula |
+| `Settlement — construction produces no WARN/ERROR logs` | default and easy scenarios |
+
+### Notes on test design
+
+- **`addSupply`/`removeSupply`**: `supply.variable` is a reactive `VariableModifier`. Adding a `+10` modifier increases supply by at least 10 (the reactive demand chain may cause a slightly larger change). Tests check direction only, not exact delta.
+- **`tradeFactor`**: the default scenario has a small `tradeFactor` (~0.156) from dirt path terrain access even with no Roads built. The test checks `>= 0`, not `== 0`.
+- **`deactivateBonus` precision**: the reactive chain introduces tiny floating-point drift after activate/deactivate. Test uses 1dp tolerance.
+- **`workerProduction`**: `filledJobs` is clamped by `totalJobs`. Tests force farm to size 1 and start from 0 workers to ensure room to add one.
 
 ### `Settlement`
-- Population grows at correct rate with full health/happiness
-- Population declines with poor health
-- Rebellion fires when `totalRebellionSupport >= 1`
-- `adjustJobs()` correctly assigns workers to highest-priority buildings
-- `adjustJobs()` removes workers when population drops below total jobs
-- `setLeader()` correctly wires `localLegitimacy` to new leader's `legitimacy`
-- `activateBonus(AddNewBuildingBonus)` adds building to `resourceBuildings`
-- `activateBonus(SettlementBonus)` calls `bonus.activate(settlement)`
-- `recalculatePrices()` updates market ideal prices
 - **`_nameIsDefault`**: boolean flag initialized to `true` in the `Settlement` constructor. Set to `false` when the player manually edits the settlement name (via the side panel inline edit). Used by `Character.changeCulture()` to decide whether to auto-rename the settlement when the player changes culture.
-
-### `ResourceStorage`
-- `updateDemands()` distributes supply correctly in priority order
-- `updateDemands()` correctly handles partial supply (proportional fulfillment)
-- `addDemand()` / `removeDemand()` correctly wire/unwire modifiers
-- `oneOffDemand()` reduces `baseValue` by correct amount
-- `addSupply()` / `removeSupply()` correctly modify supply variable
-- Storage max is respected (amount never exceeds `storageMultiplier × size`)
-
-### `Building`
-- `canBuild()` returns false when resources insufficient
-- `canBuild()` returns false when at max size
-- `build()` deducts correct resources and increments size
-- `demolish()` decrements size
-- `upgrade()` deducts resources and activates changes
-- `downgrade()` deactivates changes and restores build cost
-- `BuildingUpgrade.canUpgrade()` returns false when not unlocked
-- `BuildingUpgrade.canUpgrade()` returns false when already upgraded
-
-### `ResourceBuilding`
-- `workerProduction` = `productionRatio × filledJobs × productivity`
-- `totalProduction` = `theoreticalProduction × minPropDemandSatisfied`
-- `minPropDemandSatisfied` = min of all input demand fulfillments
-- `filledJobs` clamped to `totalJobs` when size decreases
-- `changeOutputResource()` correctly moves supply registration
-- `changeInputResources()` correctly re-registers demands
-
-### `Market`
-- `netMarketIncome` = sell income - buy costs
-- `buyProp` zeroed when `bankrupt = 1`
-- `marketSellPriceFactor` increases with `tradeFactor`
-- `marketBuyPriceFactor` decreases with `tradeFactor`
-- `setNewIdealPrices()` updates all price base values
-
-### `Rationing`
-- `applyRationingModifiers()` adds correct modifiers to happiness/health/productivity
-- Additive effect: correct value at 0%, 50%, 100% ration
-- Multiplicative S-curve effect: correct value at 0%, 50%, 100% ration
-- `RationingComponent` shows correct ideal/demanded/received values
-
-### `Research`
-- `canResearch()` returns false when insufficient research points
-- `canResearch()` returns false when already researched
-- `activateResearch()` deducts research cost and activates bonuses
-- Research tree sequential unlock: item N+1 only visible after item N researched
-
-### `Terrain`
-- Each terrain applies correct bonuses on `activateTerrain()`
-- `AddNewBuildingBonus` adds building to settlement
-- `SpecificBuildingProductivityBonus` modifies correct building's productivity
 
 ---
 

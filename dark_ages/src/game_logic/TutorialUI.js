@@ -251,6 +251,12 @@ export class TutorialUI extends React.Component {
                 <Para c={c}>
                     (Almost) everything is transparent to you via the tooltips
                 </Para>
+                <Callout c={c} type="info">
+                    <strong>📌 Pin tooltips open</strong> — every tooltip has a small 📌 pin button
+                    in its top-right corner. Click it to keep the tooltip visible after you move
+                    your mouse away. This is useful when you want to explore a long tree of variables easily. 
+                    Click the pin again or click anywhere outside the tooltip, to unpin it.
+                </Callout>
 
                 <SubHeader title="Connections and Loops" c={c} />
                 <Para c={c}>

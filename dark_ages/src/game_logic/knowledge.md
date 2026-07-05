@@ -39,6 +39,9 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `mainUI.js` | Main panel: renders Settlement or Character view |
 | `sidePanelUI.js` | Side panel: navigation list |
 | `TutorialUI.js` | In-game tutorial / how-to-play page (📖 How to Play in side panel) |
+| `game_logic.test.js` | Broader game logic tests: variables, rebellion, save/load round-trip |
+| `scenario_debug.test.js` | Smoke test: constructs all scenarios, checks no ERROR logs |
+| `character_culture.test.js` | Culture/religion trait activation, name lists, compatibility |
 
 ---
 
@@ -135,29 +138,34 @@ Calls `addGameMessage()` with rebellion text. If `playerCharacter.settlements.le
 
 ## `scenarios.js` — Scenario Definitions
 
-Plain data objects only — no game class imports. All interpretation happens in `game.js`.
+Imports building, resource, terrain, trait, event, and research classes so all string literals are replaced with class-based references. Renames are caught at import time rather than silently breaking at runtime.
 
 ### Exports
-- `SCENARIOS` — object keyed by scenario id (`default`, `intended`, `easy`, `banditRaid`)
+- `SCENARIOS` — object keyed by scenario id (`newGame`, `banditRaid`)
 - `SCENARIO_LIST` — `Object.values(SCENARIOS)` array (used by `ScenarioSelectUI`)
+- `TERRAIN_OPTIONS` — array of `{ id, label, description }` for the terrain picker
+- `DIFFICULTY_PRESETS` — `intended` and `easy` preset objects
+- `DIFFICULTY_SLIDER_LIMITS` — min/max/step/default for each difficulty slider
 
 ### Scenario Shape
 See the top-level `knowledge.md` Scenario System section for the full field reference.
 
-### Building Name Strings
-Building names in `startingBuildingSizes` and `startingBuildingUpgrades` must match the static `.name` property on each building class:
-- `'farm'` (Farm)
-- `'Mud Huts'` (Housing)
-- `"lumberjack's hut"` (LumberjacksHut)
-- `'charcoal kiln'` (CharcoalKiln)
-- `'storage'` (Storage)
-- `'construction site'` (ConstructionSite)
-- `'Stone Weapon Maker'` (WeaponMaker)
-- `'bowyer'` (Bowyer)
-- `'brewery'` (Brewery)
-- `'apothecary'` (Apothecary)
-- `'Roads'` (Roads)
-- `'library'` (Library)
+### Class-Based References (no raw strings)
+All name strings in scenario data are derived from class static properties:
+
+- **Buildings**: `Farm.name`, `Housing.name`, `LumberjacksHut.name`, etc. (imported from `settlement/building`)
+- **Resources**: `Resources.wood.name`, `Resources.ironSpears.name`, etc. (imported from `settlement/resource`)
+- **Terrain**: `Marshlands.name`, `Farmlands.name`, etc. — JS class `.name` property (imported from `settlement/terrain`)
+- **Traits**: `new MilitaryUpbringing().name`, `new Strategic().name`, etc. — names set in constructor (imported from `character`)
+- **Research**: `Research.tree.military[0].name`, `Research.tree.housing[0].name`, etc. — index into the reference tree (see below)
+- **Events**: `BanditRaid.name` — JS class `.name` property (imported from `events`)
+
+### `Research.tree` — Reference Tree for Name Lookups
+`Research.tree` is a module-level constant assigned in `research.js` after `createResearchTree()` is defined:
+```js
+Research.tree = createResearchTree();
+```
+It is used **only for name lookups** (e.g. `Research.tree.tools[1].name === "Iron Tools"`). Never mutate it — each game creates its own fresh tree via `createResearchTree()` so that `researched` state is independent per game.
 
 ---
 

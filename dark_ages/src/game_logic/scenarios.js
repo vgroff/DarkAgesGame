@@ -1,11 +1,30 @@
+import {
+    Farm, Housing, LumberjacksHut, CharcoalKiln, Storage, ConstructionSite,
+    Toolmaker, WeaponMaker, Bowyer, Brewery, Apothecary, Roads,
+} from './settlement/building';
+import { Resources } from './settlement/resource';
+import { Research } from './settlement/research';
+import { Farmlands, Marshlands, Woodlands, Mountains, NoTerrain } from './settlement/terrain';
+import {
+    MilitaryUpbringing, NobleUpbringing, MerchantUpbringing, PeasantUpbringing,
+    SmoothTalker, Intelligent, Strategic, Witty, Careful, Brave,
+    Regalia, Ledger, Sword, JoustingChampion,
+    Orator, Officer, PoliticalVeteran, SuccesfulMerchant,
+} from './character';
+import {
+    BanditRaid, CropBlight, Pestilence, WarmSpell, Blizzard,
+    NomadsArrive, MerchantBoom, CourtIntrigue,
+} from './events';
+
 /**
  * scenarios.js
  *
  * Scenario definitions for the Dark Ages game.
  *
  * A scenario is a plain object that the Game constructor reads to customise
- * the starting state. It does NOT import any game classes — all interpretation
- * happens in game.js.
+ * the starting state. Building names and resource names are referenced via
+ * their class static properties (e.g. Farm.name, Resources.wood.name) so
+ * that renames are caught at import time rather than silently breaking.
  *
  * Shape of a scenario object:
  * {
@@ -65,26 +84,26 @@
 
 /**
  * Available terrain options for the player settlement in a New Game.
- * The id must match the class name in terrain.js so game.js can look it up.
+ * The id is the terrain class name — game.js resolves it via TERRAIN_CLASS_MAP.
  */
 export const TERRAIN_OPTIONS = [
     {
-        id: 'Marshlands',
+        id: Marshlands.name,
         label: 'Marshlands',
         description: 'Bog iron pit and peat bog available. Good for apothecary and lumber. Weaker farming and construction.',
     },
     {
-        id: 'Farmlands',
+        id: Farmlands.name,
         label: 'Farmlands',
         description: 'Strong farming. Weaker apothecary and lumber. Coal pit available.',
     },
     {
-        id: 'Woodlands',
+        id: Woodlands.name,
         label: 'Woodlands',
         description: 'Excellent lumber and apothecary. Hunting cabin bonus and extra max size. Weaker farming and construction.',
     },
     {
-        id: 'Mountains',
+        id: Mountains.name,
         label: 'Mountains',
         description: 'Coal mine and iron mine bonuses. Weaker farming and construction.',
     },
@@ -163,7 +182,7 @@ export const SCENARIOS = {
         forceEventsOnDayOne: [],
         banditRaidBanDays: null, // null = use default (2 years)
         // Terrain for the player settlement (class name string, matched in game.js)
-        playerTerrain: 'Marshlands',
+        playerTerrain: Marshlands.name,
         // Difficulty modifiers — set to Intended defaults
         researchRateMultiplier: null,
         generalProductivityBonus: null,
@@ -185,69 +204,68 @@ export const SCENARIOS = {
         startingPopulation: 80,
         startingTreasury: 500,
         startingResources: {
-            wood: 500,
-            stone: 300,
-            iron: 100,
-            food: 800,
-            coal: 300,
-            'stone weaponry': 30,
-            'iron weaponry': 25,
-            bows: 15,
+            [Resources.wood.name]:           500,
+            [Resources.stone.name]:          300,
+            [Resources.iron.name]:           100,
+            [Resources.food.name]:           800,
+            [Resources.coal.name]:           300,
+            [Resources.stoneWeaponry.name]:  30,
+            [Resources.ironWeaponry.name]:   25,
+            [Resources.bows.name]:           15,
         },
         startingBuildingSizes: {
-            // Building names must match the static `name` property on each building class.
             // Scaled for 80 population.
             // Core production
-            'farm': 7,
-            'Mud Huts': 8,       // upgraded to wooden huts → 10 housing/size → 80 housing for 80 pop
-            "lumberjack's hut": 3,
-            'charcoal kiln': 3,
-            'storage': 5,
-            'construction site': 3,
+            [Farm.name]:             7,
+            [Housing.name]:          8,  // upgraded to wooden huts → 10 housing/size → 80 housing for 80 pop
+            [LumberjacksHut.name]:   3,
+            [CharcoalKiln.name]:     3,
+            [Storage.name]:          5,
+            [ConstructionSite.name]: 3,
+            // Tools
+            [Toolmaker.name]:        2,  // upgraded to iron blacksmith → produces iron tools
             // Military
-            'Stone Weapon Maker': 3,
-            'bowyer': 2,
+            [WeaponMaker.name]:      3,
+            [Bowyer.name]:           2,
             // Quality of life
-            'brewery': 2,
-            'apothecary': 1,
-            'Roads': 2,
+            [Brewery.name]:          2,
+            [Apothecary.name]:       1,
+            [Roads.name]:            2,
         },
         startingBuildingUpgrades: {
-            // Building names must match the static `name` property on each building class.
-            // Housing upgraded to wooden huts (upgrade index 0 = first upgrade)
-            'Mud Huts': 0,
-            // Roads upgraded to gravel paths (upgrade index 0)
-            'Roads': 0,
-            // WeaponMaker upgraded to iron weaponry (upgrade index 0)
-            'Stone Weapon Maker': 0,
+            [Housing.name]:    0,  // Wooden Huts (upgrade index 0)
+            [Roads.name]:      0,  // Gravel Paths (upgrade index 0)
+            [WeaponMaker.name]: 0, // Military Blacksmith (Iron) (upgrade index 0)
+            [Toolmaker.name]:  0,  // Blacksmith (Iron) (upgrade index 0)
         },
         startingArmy: {
-            'iron spears': 10,
-            'short bows': 8,
+            [Resources.ironSpears.name]:   10,
+            [Resources.shortbowmen.name]:  8,
         },
         preResearched: [
             // Military (needed for iron weaponry upgrade)
-            'Stone Weaponry',
-            'Bowyery and Fletching',
-            'Iron Weaponry',
+            Research.tree.military[0].name,   // Stone Weaponry
+            Research.tree.military[1].name,   // Bowyery and Fletching
+            Research.tree.military[2].name,   // Iron Weaponry
             // Housing
-            'Wooden Huts',
+            Research.tree.housing[0].name,    // Wooden Huts
             // Roads
-            'Gravel Paths',
+            Research.tree.roads[0].name,      // Gravel Paths
             // Agriculture
-            'Larger Plough',
+            Research.tree.agriculture[0].name, // Larger Plough
             // Tools
-            'Stone Tools',
+            Research.tree.tools[0].name,      // Stone Tools
+            Research.tree.tools[1].name,      // Iron Tools — unlocks iron blacksmith upgrade on toolmaker
         ],
         skipTraitSelection: true,
         playerTraits: {
-            childhoodTrait: 'Military Upbringing',
-            abilityTrait: 'Strategic',
-            personalityTrait: 'Brave',
-            fameTrait: 'Officer',
-            trinketTrait: 'Sword',
+            childhoodTrait: new MilitaryUpbringing().name,
+            abilityTrait: new Strategic().name,
+            personalityTrait: new Brave().name,
+            fameTrait: new Officer().name,
+            trinketTrait: new Sword().name,
         },
-        forceEventsOnDayOne: ['BanditRaid'],
+        forceEventsOnDayOne: [BanditRaid.name],
         banditRaidBanDays: 0, // Allow bandit raid immediately
         researchRateMultiplier: null,
         generalProductivityBonus: null,

@@ -7,6 +7,18 @@ import { GeneralProductivityBonus, SpecificBuildingProductivityBonus, SpecificBu
 
 
 export class Research {
+    /**
+     * Research.tree is a module-level reference tree used for name lookups only.
+     * e.g. Research.tree.housing[0].name === "Wooden Huts"
+     *
+     * Each game creates its own fresh tree via createResearchTree() so that
+     * the `researched` state is independent per game. This reference tree
+     * must never be mutated (never call .researched = true on it).
+     *
+     * Assigned below after createResearchTree() is defined.
+     */
+    static tree = null;
+
     constructor(props) {
         this.name = props.name;
         this.researchBonuses = props.researchBonuses;
@@ -255,3 +267,7 @@ export function createResearchTree() {
         ],
     };
 };
+
+// Module-level reference tree for name lookups (e.g. Research.tree.housing[0].name).
+// Never mutate this — each game creates its own fresh tree via createResearchTree().
+Research.tree = createResearchTree();
