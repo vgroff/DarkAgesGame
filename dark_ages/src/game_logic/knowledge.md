@@ -66,9 +66,10 @@ Constructor signature: `constructor(scenario)` — `scenario` is an optional pla
 3. Creates `playerCharacter` (Celtic culture, `isPlayer: true`)
 4. Creates NPC character with randomized traits
 5. Creates two `Settlement` instances (Village 1 = Marshlands, Village 2 = Farmlands)
-   - Village 1 (player) receives `addToTreasury` callback for auto-sell excess goods income
+   - Village 1 (player) receives `addToTreasury` callback for one-off irregular income (bandit tribute, nomad robbery)
 6. Creates `totalMarketIncome` as a `SumAggModifier` over all settlements' `market.netMarketIncome`
-7. Creates `treasury` as a `Cumulator` with `totalMarketIncome` as modifier; starting value from scenario
+6b. Creates `totalAutoSellIncome` as a `SumAggModifier` over all settlements' `market.totalAutoSellIncome` — auto-sell overflow income flows through the Variable system, not via `addToTreasury()`
+7. Creates `treasury` as a `Cumulator` with `totalMarketIncome` and `totalAutoSellIncome` as modifiers; starting value from scenario
 8. Subscribes to treasury to set `bankrupt` Variable (0 or 1) when `baseValue` crosses zero
 9. Creates `HarvestEvent` as the only global event
 10. Calls `initEvents()` to fire any events that should fire immediately
@@ -125,7 +126,9 @@ Called every tick. Iterates `globalEvents` and calls `event.fire()` if `eventSho
 Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
 
 ### `addToTreasury(amount, reason)`
-Adds `amount` directly to `treasury.baseValue`. Used by settlements to credit auto-sold excess goods income. Only acts if `amount > 0`.
+Adds `amount` directly to `treasury.baseValue`. Used for **one-off, irregular income** that cannot be modelled as a standing Variable modifier — specifically: bandit tribute payments (negative), nomad robbery gold (positive). Only acts if `amount > 0` (negative amounts are handled by callers directly). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
+
+Auto-sell overflow income no longer uses `addToTreasury()` — it flows through `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` → `treasury` modifier chain.
 
 ### `handleRebellion(settlement)`
 Calls `addGameMessage()` with rebellion text. If `playerCharacter.settlements.length === 0`, calls `addGameMessage()` with game-over text, calls `gameClock.forceStopTimer("game over")`, and sets `isGameOver = true`.

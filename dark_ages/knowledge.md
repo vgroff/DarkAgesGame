@@ -285,11 +285,14 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 **Rule: any number shown to the player should be a `VariableComponent` (or subclass) unless there is a specific reason it cannot be.**
 
+**Rule: any numeric game-state value that can be a `Variable` MUST be a `Variable`.** Do not use plain JS numbers, plain object fields, or dicts to track game state that the player might want to inspect or that feeds into other calculations. If you find yourself writing `this.someNumber = 0` for a value that represents income, a rate, a count, or any other game quantity, stop and ask whether it should be a `Variable` instead. The answer is almost always yes.
+
 - If a value is already a `Variable`, always render it with `VariableComponent` / `CumulatorComponent` / `TrendingVariableComponent`. Never extract `.currentValue` and display it as plain text.
 - If a value is derived from Variables but is not itself a Variable, consider wrapping it in a `Variable` with appropriate modifiers so it can be displayed with a tooltip.
 - Plain text numbers (e.g. `{someVar.currentValue}`) are only acceptable for ephemeral UI state that has no meaningful breakdown (e.g. a button label showing a count that the player already understands).
 - `CumulatorComponent` additionally shows the expected change per tick (`(+N)` / `(-N)`) — always prefer it over `VariableComponent` for `Cumulator` instances.
 - **Never wrap a `VariableComponent` in a `CustomTooltip`.** This creates two overlapping tooltips. Instead, pass a `description` prop to `VariableComponent` — it is prepended (in italic) to the Variable's own tooltip.
+- **Income and rate values must be Variables.** If a settlement earns gold from some mechanism (auto-sell overflow, tribute, trade), that income should be tracked as a `Variable` so it appears in the treasury tooltip breakdown and can be inspected by the player. Use `SumAggModifier` / `VariableModifier` chains to wire per-resource or per-settlement values up into the treasury `Cumulator`. Only use `addToTreasury()` (direct `baseValue` mutation) for genuinely one-off, irregular events (e.g. bandit tribute, nomad robbery) that cannot be modelled as a standing modifier.
 
 ### UI Style
 - Use grey color for supporting text on white backgrounds
@@ -347,7 +350,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - **Move to character screen on first day**: ✅ **Implemented**. `Character` constructor calls `gameClock.forceStopTimer(reason)` when `isPlayer=true`. `checkTraitsComplete()` is called after every `addTrait`/`removeTrait`; releases the stop once all 5 trait groups are filled, re-applies if a trait is removed leaving a group empty.
 - **Nomad events for population growth**: Add events where nomads arrive and can be taken in to boost immigration. (See Events section below for detail.)
 - **Permanent game message log**: ✅ **Implemented**. `game.messageLog` is a permanent array of `{text, day}` entries. All messages go through `game.addGameMessage()`. A collapsible `MessageLogPanel` is shown below the 3-column layout in `GameUI`, toggled by a button.
-- **Auto-sell excess goods to market**: ✅ **Implemented**. `Cumulator.excessAmount` tracks overflow each tick. `Settlement.autoSellExcessGoods()` runs each tick and sells excess at market sell price for resources where `desiredSellProp > 0`. Income credited via `game.addToTreasury()`.
+- **Auto-sell excess goods to market**: ✅ **Implemented**. `Cumulator.excessAmount` tracks overflow each tick. `Settlement.autoSellExcessGoods()` runs each tick and sells excess at market sell price for **all** tradeable resources (no opt-in required). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. Visible in treasury tooltip and per-resource in the Trading tab.
 - **UIBase subscription bug**: ✅ **Fixed**. `UIBase` now supports a `addVariableGetters([{key, get}])` dynamic subscription mechanism. Getters are re-evaluated on every `componentDidUpdate`; if any variable identity changes, subscriptions are re-wired. `CharacterComponent` updated to use this pattern.
 
 ### Optimisation Notes
@@ -484,6 +487,16 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - **`TutorialUI.js` pin feature callout**: Added a `Callout` component after the tooltip demo section explaining the 📌 pin feature — every tooltip has a pin button in its top-right corner; clicking it keeps the tooltip open after mousing away; clicking again or clicking outside unpins it.
 
 - **`App.test.js` placeholder test**: The file previously contained only a comment (boilerplate removed in a prior session), causing Jest to fail the suite with "Your test suite must contain at least one test." Added a trivial placeholder test so the suite passes.
+
+### Fixed (this session) — auto-sell Variable refactor
+
+- **`market.js` + `settlement.js` + `game.js` auto-sell excess goods redesigned as Variable chain**: Auto-sell overflow income is now fully modelled in the Variable system instead of using a direct `addToTreasury()` mutation. Each `marketResource` object now has an `autoSellIncome` Variable (updated each tick by `Settlement.autoSellExcessGoods()`). These aggregate into `market.totalAutoSellIncome`, which aggregates into `game.totalAutoSellIncome` (a `SumAggModifier`), which is wired as a second modifier on `treasury` alongside `totalMarketIncome`. This means auto-sell income is now visible in the treasury tooltip breakdown. The `autoSellIncome` Variable is also shown per-resource in the Trading tab (as a `VariableComponent`) when non-zero.
+
+- **`settlement.js` `autoSellExcessGoods()` opt-in gate removed**: Previously, auto-sell only fired for resources where the player had set `desiredSellProp > 0`. This was obscure and unintuitive. Now all overflow is sold automatically for any tradeable resource, regardless of the player's sell proportion setting.
+
+- **`knowledge.md` Variable-first rule strengthened**: Added explicit rules: (1) any numeric game-state value that can be a `Variable` MUST be a `Variable`; (2) income and rate values must be Variables so they appear in treasury tooltip breakdowns; (3) only use `addToTreasury()` for genuinely one-off irregular events (bandit tribute, nomad robbery) that cannot be modelled as standing modifiers.
+
+- **`settlement/settlement.test.js` 7 new auto-sell tests**: Covers `autoSellIncome` Variable existence and initial value, `totalAutoSellIncome` existence, `game.totalAutoSellIncome` existence, zero-income case, overflow income calculation, total aggregation, and confirmation that `addToTreasury` is NOT called (income flows via modifier chain). All 214 tests pass.
 
 ### Fixed (this session) — playtest fixes round 3
 

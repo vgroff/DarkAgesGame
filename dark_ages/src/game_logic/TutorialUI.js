@@ -246,17 +246,16 @@ export class TutorialUI extends React.Component {
                     Crucially, <strong>tooltips nest</strong> — the numbers inside a tooltip are
                     themselves hoverable, revealing their own calculation chains.
                 </Para>
-                <Para c={c}>Try hovering the value below, then hover the inner numbers:</Para>
+                <Para c={c}>
+                    Click the 📌 to keep the tooltip open.
+                    Useful when you want to explore a long tree of variables. 
+                    Click anywhere outside the tooltip to unpin.
+                </Para>
+                <Para c={c}>Try hovering the value below, pin it, then hover the inner numbers:</Para>
                 <div style={{ marginBottom: '16px' }}><TooltipDemo c={c} /></div>
                 <Para c={c}>
                     (Almost) everything is transparent to you via the tooltips
                 </Para>
-                <Callout c={c} type="info">
-                    <strong>📌 Pin tooltips open</strong> — every tooltip has a small 📌 pin button
-                    in its top-right corner. Click it to keep the tooltip visible after you move
-                    your mouse away. This is useful when you want to explore a long tree of variables easily. 
-                    Click the pin again or click anywhere outside the tooltip, to unpin it.
-                </Callout>
 
                 <SubHeader title="Connections and Loops" c={c} />
                 <Para c={c}>

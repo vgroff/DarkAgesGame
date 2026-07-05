@@ -629,3 +629,87 @@ describe('Settlement — construction produces no WARN/ERROR logs', () => {
         expect(problems).toHaveLength(0);
     });
 });
+
+// ─── Auto-sell excess goods ───────────────────────────────────────────────────
+
+describe('Settlement — auto-sell excess goods', () => {
+    test('each marketResource has an autoSellIncome Variable starting at 0', () => {
+        const game = freshGame(SCENARIOS.banditRaid);
+        const s = playerSettlement(game);
+        expect(s.market.marketResources.length).toBeGreaterThan(0);
+        for (const mr of s.market.marketResources) {
+            expect(mr.autoSellIncome).toBeDefined();
+            expect(typeof mr.autoSellIncome.currentValue).toBe('number');
+            expect(mr.autoSellIncome.currentValue).toBe(0);
+        }
+    });
+
+    test('market.totalAutoSellIncome Variable exists and starts at 0', () => {
+        const game = freshGame(SCENARIOS.banditRaid);
+        const s = playerSettlement(game);
+        expect(s.market.totalAutoSellIncome).toBeDefined();
+        expect(s.market.totalAutoSellIncome.currentValue).toBe(0);
+    });
+
+    test('game.totalAutoSellIncome SumAggModifier exists', () => {
+        const game = freshGame(SCENARIOS.banditRaid);
+        expect(game.totalAutoSellIncome).toBeDefined();
+    });
+
+    test('autoSellExcessGoods sets autoSellIncome to 0 when no overflow', () => {
+        const game = freshGame(SCENARIOS.banditRaid);
+        const s = playerSettlement(game);
+        // Ensure no overflow by clearing excessAmount on all storages
+        for (const rs of s.resourceStorages) {
+            if (rs.amount && rs.cumulates) rs.amount.excessAmount = 0;
+        }
+        s.autoSellExcessGoods();
+        for (const mr of s.market.marketResources) {
+            expect(mr.autoSellIncome.currentValue).toBe(0);
+        }
+    });
+
+    test('autoSellExcessGoods sets autoSellIncome to excess × price when overflow occurs', () => {
+        const game = freshGame(SCENARIOS.banditRaid);
+        const s = playerSettlement(game);
+        // Pick the first tradeable resource that has a market resource
+        const mr = s.market.marketResources[0];
+        const rs = s.resourceStorages.find(r => r.resource === mr.resource);
+        expect(rs).toBeDefined();
+        // Simulate overflow: set excessAmount directly (normally set by Cumulator.aggregate())
+        const fakeExcess = 5.0;
+        rs.amount.excessAmount = fakeExcess;
+        s.autoSellExcessGoods();
+        const expectedIncome = fakeExcess * mr.marketSellPrice.currentValue;
+        expect(mr.autoSellIncome.currentValue).toBeCloseTo(expectedIncome, 4);
+    });
+
+    test('totalAutoSellIncome reflects sum of per-resource autoSellIncome', () => {
+        const game = freshGame(SCENARIOS.banditRaid);
+        const s = playerSettlement(game);
+        // Set overflow on first two market resources
+        const mrs = s.market.marketResources.slice(0, 2);
+        for (const mr of mrs) {
+            const rs = s.resourceStorages.find(r => r.resource === mr.resource);
+            if (rs && rs.cumulates) rs.amount.excessAmount = 3.0;
+        }
+        s.autoSellExcessGoods();
+        const expectedTotal = s.market.marketResources.reduce(
+            (sum, mr) => sum + mr.autoSellIncome.currentValue, 0
+        );
+        expect(s.market.totalAutoSellIncome.currentValue).toBeCloseTo(expectedTotal, 4);
+    });
+
+    test('autoSellExcessGoods does not call addToTreasury (income flows via Variable modifier)', () => {
+        const game = freshGame(SCENARIOS.banditRaid);
+        const s = playerSettlement(game);
+        // Spy on addToTreasury — it should NOT be called by autoSellExcessGoods
+        const spy = jest.fn();
+        s.addToTreasury = spy;
+        const mr = s.market.marketResources[0];
+        const rs = s.resourceStorages.find(r => r.resource === mr.resource);
+        rs.amount.excessAmount = 5.0;
+        s.autoSellExcessGoods();
+        expect(spy).not.toHaveBeenCalled();
+    });
+});

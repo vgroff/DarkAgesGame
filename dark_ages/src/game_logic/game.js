@@ -94,10 +94,25 @@ class Game {
                 type: addition
             }
         );
+        // Auto-sell overflow income: sum of all settlements' market.totalAutoSellIncome.
+        // Each tick, Settlement.autoSellExcessGoods() updates per-resource autoSellIncome Variables,
+        // which aggregate into market.totalAutoSellIncome, which aggregates here.
+        // This makes auto-sell income visible in the treasury expectedChange tooltip.
+        this.totalAutoSellIncome = new SumAggModifier(
+            {
+                name: "Total auto-sell overflow income",
+                aggregate: this,
+                keys: [
+                    ["settlements"],
+                    ["market", "totalAutoSellIncome"],
+                ],
+                type: addition
+            }
+        );
 
         const startingTreasury = scenario?.startingTreasury ?? 10;
         Logger.debug('Starting treasury', { amount: startingTreasury });
-        this.treasury = new Cumulator({name: 'Treasury', startingValue: startingTreasury, timer:this.gameClock, modifiers:[this.totalMarketIncome]});
+        this.treasury = new Cumulator({name: 'Treasury', startingValue: startingTreasury, timer:this.gameClock, modifiers:[this.totalMarketIncome, this.totalAutoSellIncome]});
         this.treasury.subscribe(() => {
             if (this.treasury.baseValue < 0 && this.bankrupt.currentValue === 0) {
                 Logger.warn('Player went bankrupt', { treasury: this.treasury.baseValue });

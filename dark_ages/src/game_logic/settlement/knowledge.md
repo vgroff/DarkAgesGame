@@ -61,7 +61,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 
 ### Constructor Props
 
-- `addToTreasury`: optional callback `(amount, reason) => void`. If provided, `autoSellExcessGoods()` will call it when excess goods are sold. Pass `game.addToTreasury.bind(game)` for player settlements; omit for NPC settlements.
+- `addToTreasury`: optional callback `(amount, reason) => void`. Used for one-off irregular income/costs (bandit tribute, nomad robbery). Pass `game.addToTreasury.bind(game)` for player settlements; omit for NPC settlements. **Not used by `autoSellExcessGoods()`** — auto-sell income flows through the Variable modifier chain instead.
 
 ### Population System
 
@@ -759,6 +759,11 @@ Per resource (only resources with `storageMultiplier` are tradeable):
 - `marketSellPrice` = idealPrice × marketSellPriceFactor
 - `marketBuyPrice` = idealPrice × marketBuyPriceFactor
 - `netIncome` = actualSellAmount × marketSellPrice - buyAmount × marketBuyPrice
+- `autoSellIncome`: Variable (startingValue 0) — updated each tick by `Settlement.autoSellExcessGoods()`. Set to `excessAmount × marketSellPrice` when storage overflows; 0 otherwise. Shown in Trading tab when non-zero.
+
+After all per-resource objects are built:
+- `netMarketIncome`: Variable summing all `netIncome` Variables via addition modifiers
+- `totalAutoSellIncome`: Variable summing all `autoSellIncome` Variables via addition modifiers. Wired into `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier so auto-sell income appears in the treasury tooltip breakdown.
 
 ### Price Factors
 
@@ -788,6 +793,7 @@ Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
 
 - Subscribes to `buyProp`, `desiredSellProp`, `marketSellPrice`
 - Shows sell price, buy price, sell/buy proportions (only if non-zero), net income (only if trading)
+- Shows `autoSellIncome` as a `VariableComponent` when `autoSellIncome.currentValue > 0` (i.e. overflow occurred last tick)
 - Buy/Sell buttons call `buyFromMarket` prop
 
 ### `SettlementComponent` market interaction
@@ -807,7 +813,7 @@ Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
 
 > From `handwritten_notes.md`. Do not implement without confirmation.
 
-- **Auto-sell excess goods**: ✅ **Implemented**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price, but only for resources where the player has set `desiredSellProp > 0`. Income is credited to the treasury via `game.addToTreasury()`. See `Settlement.autoSellExcessGoods()` and `Cumulator.excessAmount`.
+- **Auto-sell excess goods**: ✅ **Implemented**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price for **all** tradeable resources (no opt-in required). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` Variable → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. This makes auto-sell income visible in the treasury tooltip breakdown. The `autoSellIncome` Variable is also shown per-resource in the Trading tab when non-zero. See `Settlement.autoSellExcessGoods()`, `Market.totalAutoSellIncome`, `Cumulator.excessAmount`, and `game.totalAutoSellIncome`.
 - **Buy inputs without producing them**: The developer wants settlements to be able to buy resources on the market even if they don't produce them (e.g. buy iron without an iron mine). Currently market resources are only registered for resources the settlement produces. This would require registering market entries for all tradeable resources regardless of whether a building produces them.
 - **Tavern/entertainment should improve trade modifier**: Currently `entertainment` has no effect on `tradeFactor`. The developer intends to add this connection.
 - **"Buy/sell now" button**: Allow buying/selling as much as possible immediately from storage. Developer notes this may be unbalanced.

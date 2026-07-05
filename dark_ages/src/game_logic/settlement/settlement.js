@@ -402,35 +402,39 @@ export class Settlement {
     }
     /**
      * Auto-sell excess goods to the market.
-     * Called each tick. For each resource storage whose Cumulator recorded excess this tick
-     * (i.e. production overflowed storage), if the player has set a desiredSellProp > 0 for
-     * that resource in the market, the excess is sold at the current market sell price and
-     * the income is added to the treasury via the addToTreasury callback.
-     * Only fires if addToTreasury callback was provided (i.e. player-owned settlement).
+     * Called each tick. For each market resource, updates the autoSellIncome Variable:
+     * - If storage overflowed this tick (excessAmount > 0): income = excess × marketSellPrice
+     * - Otherwise: income = 0
+     *
+     * The income flows into the treasury automatically via the Variable modifier chain:
+     *   autoSellIncome → market.totalAutoSellIncome → totalAutoSellIncomeModifier on treasury
+     * No opt-in required — any overflow is always sold automatically.
+     * No direct addToTreasury() call needed here; the Cumulator handles it via modifiers.
      */
     autoSellExcessGoods() {
-        if (!this.addToTreasury) return;
-        for (const resourceStorage of this.resourceStorages) {
-            if (!resourceStorage.cumulates) continue;
-            const excess = resourceStorage.amount.excessAmount;
-            if (!excess || excess <= 0) continue;
-            // Find the corresponding market resource
-            const marketResource = this.market.marketResources.find(
-                mr => mr.resource === resourceStorage.resource
+        for (const marketResource of this.market.marketResources) {
+            const resourceStorage = this.resourceStorages.find(
+                rs => rs.resource === marketResource.resource
             );
-            if (!marketResource) continue;
-            // Only auto-sell if the player has opted into selling this resource
-            if (marketResource.desiredSellProp.currentValue <= 0) continue;
-            // Sell at the current market sell price
-            const income = excess * marketResource.marketSellPrice.currentValue;
+            if (!resourceStorage || !resourceStorage.cumulates) continue;
+            const excess = resourceStorage.amount.excessAmount;
+            const income = (excess && excess > 0)
+                ? excess * marketResource.marketSellPrice.currentValue
+                : 0;
+            // Always update the Variable (to 0 when no overflow) so the tooltip stays accurate
+            marketResource.autoSellIncome.setNewBaseValue(
+                income,
+                income > 0
+                    ? `${excess.toFixed(2)} units overflowed × sell price ${marketResource.marketSellPrice.currentValue.toFixed(2)}`
+                    : 'no overflow this tick'
+            );
             if (income > 0) {
-                Logger.debug(`Auto-sold excess ${resourceStorage.resource.name}`, {
+                Logger.debug(`Auto-sold excess ${marketResource.resource.name}`, {
                     settlement: this.name,
                     excess,
                     income,
                     day: this.gameClock?.currentValue,
                 });
-                this.addToTreasury(income, `auto-sold excess ${resourceStorage.resource.name}`);
             }
         }
     }

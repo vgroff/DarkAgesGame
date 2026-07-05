@@ -93,13 +93,21 @@ export class Market {
                 netIncome: new Variable({name: `net income from ${resource.name}`, startingValue: 0, modifiers: [
                     new VariableModifier({variable: marketSellIncome, type: addition}),
                     new VariableModifier({variable: marketBuyCosts, type: subtraction}),
-                ]})
+                ]}),
+                // Auto-sell overflow income: updated each tick by Settlement.autoSellExcessGoods().
+                // Starts at 0; set to (excessAmount × marketSellPrice) when storage overflows.
+                autoSellIncome: new Variable({name: `auto-sell overflow income from ${resource.name}`, startingValue: 0}),
             }
         }).filter(v => v);
         this.netMarketIncome = new Variable({name: `net daily cost of current market trading`, startingValue: 0, modifiers:[]})
         this.netMarketIncome.setModifiers(this.marketResources.map(marketResource => {
             return new VariableModifier({variable: marketResource.netIncome, type:addition});
         }));
+        // Sum of all per-resource auto-sell overflow income this tick.
+        // Wired into totalMarketIncome in game.js so it appears in treasury expectedChange.
+        this.totalAutoSellIncome = new Variable({name: `total auto-sell overflow income`, startingValue: 0, modifiers:
+            this.marketResources.map(mr => new VariableModifier({variable: mr.autoSellIncome, type: addition}))
+        });
     }
     setNewIdealPrices(idealPrices) {
         this.idealPrices = idealPrices;
@@ -160,6 +168,7 @@ export class MarketResourceComponent extends UIBase {
                 <VariableComponent variable={mr.buyAmount} description="Units bought per day." /><br/>
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}
+            {mr.autoSellIncome.currentValue > 0 && <span><br/><VariableComponent variable={mr.autoSellIncome} description="Gold earned last tick from auto-selling overflow (production that exceeded storage capacity)." /></span>}
             </div>
             <Button variant={"outlined"} onClick={(e) => this.props.buyFromMarket(e, 1)} sx={btnSx}>Buy</Button>
             <Button variant={"outlined"} onClick={(e) => this.props.buyFromMarket(e, -1)} sx={btnSx}>Sell</Button>
