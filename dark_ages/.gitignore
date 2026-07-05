@@ -8,6 +8,9 @@
 # testing
 /coverage
 
+# AI GA results (generated files, not committed)
+/src/ai/ga_results
+
 # production
 /build
 

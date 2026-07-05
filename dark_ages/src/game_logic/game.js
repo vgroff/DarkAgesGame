@@ -380,12 +380,13 @@ class Game {
                 const rs = playerSettlement.resourceStorages.find(
                     s => s.resource.name === resourceName
                 );
-                if (rs && rs.amount && amount > 0) {
+                if (rs && rs.amount) {
+                    // Always set to the specified amount (not additive) — allows zeroing defaults
                     rs.amount.setNewBaseValue(
-                        rs.amount.baseValue + amount,
+                        Math.max(0, amount),
                         `scenario starting resource: ${resourceName}`
                     );
-                    Logger.debug('Scenario: added starting resource', { resource: resourceName, amount });
+                    Logger.debug('Scenario: set starting resource', { resource: resourceName, amount });
                 } else if (!rs) {
                     Logger.warn(`Scenario: unknown resource name "${resourceName}"`);
                     console.warn(`[Scenario] Unknown resource name: "${resourceName}"`);

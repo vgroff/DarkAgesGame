@@ -18,7 +18,6 @@ export function makeTextFile(text){
     textFile = window.URL.createObjectURL(data);
 
     // returns a URL you can use as a href
-    console.log(textFile);
     return textFile;
 };
 

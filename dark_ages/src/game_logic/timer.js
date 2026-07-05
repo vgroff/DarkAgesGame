@@ -13,7 +13,6 @@ export class Timer extends Variable {
         this.unit = props.unit || 'time units';
         this.meaning = props.meaning || 'no timer meaning set';
         Timer.timerNumber += 1;
-        console.log(`New timer created ${this.name}, timer number: ${this.timerNumber}`);
         this.timeTranslator = props.timeTranslator;
         this.translatedTime =  this.timeTranslator ? this.timeTranslator(this.currentValue) : {text:`${this.currentValue} ${this.unit}`};
         this.forceStops = [];

@@ -89,6 +89,15 @@ dark_ages/
   src/
     App.js                        # Root React component; owns game instance, save/load UI, scenario select
     index.js                      # ReactDOM entry point
+    ai/                           # AI module — headless runner, job allocator, GA trainer
+      aiParams.js                 # Parameter schema + defaults (idealProductionPerCapita, resourceImportance)
+      rewardFunctions.js          # Named reward functions ("moods"): balanced, survivalist, etc.
+      jobAllocator.js             # Core AI: allocateJobs() + scoreBuildingForWorker()
+      headlessRunner.js           # HeadlessRunner class + evaluateParams() — no React/DOM required
+      trainingScenarios.js        # 36 training scenarios (4 terrains × 3 research × 3 populations)
+      geneticAlgorithm.js         # runGA() — tunes AI params via genetic algorithm
+      index.js                    # Re-export barrel
+      knowledge.md                # AI assistant notes for the AI module
     game_logic/
       config.js                   # Global UI config (buttonVariant)
       game.js                     # Game class: top-level orchestrator; accepts scenario config
@@ -368,6 +377,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - All settlement events are now active (previously commented out)
 - Military system, battle system, and diplomacy are implemented
 - Warning banner, game over, NPC AI all in place
+- **AI job allocator** (`src/ai/`): Phase 1 of a piece-by-piece AI system. Stateless job allocator with configurable reward functions and a genetic algorithm trainer. See `src/ai/knowledge.md` and `plans/AI_planning/design.md` for details.
 
 ## Developer Notes & Planned Work
 
@@ -472,13 +482,22 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Building upkeep costs
 - Food decay
 
-### AI / Reinforcement Learning Ideas
+### AI System (`src/ai/`)
 
-> Speculative long-term ideas. Do not implement.
+Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.md` for full details.
 
-- **Job setting NN**: one network per building; inputs: demand, stockpile, productivity, unemployed, happiness, health, strategy. Output: % of unemployed to assign.
-- **Ration setting NN**: one network per ration; inputs: happiness, health, demand. Output: ration %. Could be trained via simulation.
-- **Building/upgrading NN**: decides what to build/upgrade and passes to job-setting NN.
+**Implemented (Phase 1 — job allocation):**
+- `HeadlessRunner` — constructs `Game` headlessly (no React/DOM), advances ticks via `forceTick()`, reads reward metrics
+- `allocateJobs(settlement, params)` — stateless greedy job allocator using a scoring formula with two tunable params per resource (`idealProductionPerCapita`, `resourceImportance`)
+- Named reward functions ("moods"): `balanced`, `survivalist`, `expansionist`, `warlord`, plus individual metrics
+- 36 training scenarios (4 terrains × 3 research levels × 3 populations)
+- `runGA(options)` — genetic algorithm to tune params via fitness evaluation across training scenarios
+
+**Planned (future phases):**
+- Building construction AI (`buildingAllocator.js`)
+- Research decision AI (`researchAllocator.js`)
+- Event response AI (`eventResponder.js`)
+- Live NPC AI hook in `settlement.js` (`aiController` property)
 
 ### Variable History / Plotting
 
