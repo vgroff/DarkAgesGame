@@ -511,11 +511,6 @@ Amount per click: 0.01, Ctrl=0.05, Shift=0.10.
 1. **`recievedRation`** is misspelled throughout (should be `receivedRation`)
 2. **`getBasePopDemands()` must be called per settlement**: it creates new Variable instances each call. If called once and shared, all settlements would share the same `idealAmount` Variables — the function comment correctly notes this
 
-### Fixed
-
-- **Coal demand set twice** (`settlement.js`): the rationing loop previously subscribed to `gameClock` to set `coal.idealAmount` on every tick, duplicating the work already done by `adjustCoalDemand()`. The redundant subscription in the rationing loop has been removed; `adjustCoalDemand()` is the sole owner of this logic.
-- **Rationing index misalignment bug** (`settlement.js`): `rationsDemanded.filter(...).map((ration, i) => ...)` — after filtering, index `i` no longer matched the original `rationsAchieved[i]`, `idealRations[i]`, `rationResources[i]` arrays. This caused the Apothecary (medicinalHerbs) to display as "beer" in the rationing UI. Fixed by replacing `.filter().map()` with `.map()` + conditional return to preserve original indices.
-
 ---
 
 ## `research.js` — Research Tree
@@ -615,11 +610,7 @@ After construction, sets `resource.defaultBuilding` for each resource that has a
 
 ### Known Issues
 
-*(none — module-level side effects and timer leak fixed; see Fixed section below)*
-
-### Fixed
-
-- **Dummy timer leak + module-level side effects** (`default_buildings.js`): `DefaultBuildings` was constructed at module import time, creating live `Timer` instances (with `setInterval`) and `ResourceStorage` instances as side effects. Replaced with a `createDefaultBuildings()` factory and a `getDefaultBuildings()` lazy singleton. `settlement.js` updated to call `getDefaultBuildings()` instead of importing `DefaultBuildings` directly. `resource.defaultBuilding` is still set as a side effect of the first call, but this now happens at game construction time rather than at module import time.
+*(none)*
 
 ---
 
@@ -736,11 +727,6 @@ Called on all bonuses when they are added to a `Trait` or `Event`. Appends `" fr
 
 1. **`SpecificBuildingEfficiencyBonus`**: adds modifier to `building.productivity` instead of `building.efficiency` — efficiency system is not functional
 2. **`TemporaryCharacterBonus`**: identical implementation to `TemporaryModifierBonus` but for characters — code duplication that could be unified
-
-### Fixed
-
-- **`TemporaryModifierBonus.deactivate()`**: was a no-op — if an event ended before the timer fired, the modifier persisted. Fixed by adding `_activeSettlement` and `_modifierRemoved` tracking fields in `activate()`, a `_removeModifier(settlement)` helper with a try/catch and double-removal guard (`_modifierRemoved` flag), and making `deactivate(settlement)` call `_removeModifier`. The timer callback also now calls `_removeModifier` instead of directly removing.
-- **`SettlementComponent.renderHeader()` events div**: now only renders the events section when `activeEvents.length > 0`. Removed the unconditional `<br />` that caused empty space when no events were active. Added an "Active Events" group label (`<div>` with 10px, bold, uppercase, `textMuted` color, `letterSpacing: '0.07em'`) matching the style of "Population" / "Jobs & Homes" labels in the production tab.
 
 ---
 

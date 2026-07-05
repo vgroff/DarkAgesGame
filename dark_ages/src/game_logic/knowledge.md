@@ -556,10 +556,6 @@ Happiness/legitimacy/health bonuses/penalties applied on battle end. Receives `t
 ### Known Issues
 - `TemporaryEventDisabled.deactivate()` is a no-op — the ban is set but never cleared on deactivate
 
-### Fixed
-- **`forceLastCheckedDebug` and `forceFireEvents`** set to `false` — were hardcoded `true`, causing all events to fire on day 2 regardless of `eventShouldFire_()` logic
-- `MineShaftCollapse.getEventChoices()` uses `Farm.name` instead of `IronMine.name` when calculating the size change amount (line 460)
-
 ### Developer Notes on Events
 
 > These are intentions from `handwritten_notes.md`. Do not implement without confirmation.
@@ -715,9 +711,6 @@ constructor(props) {
 - `addVariables` uses array index as the state key — so `this.state[0]`, `this.state[1]`, etc. This means state keys are numbers, not meaningful names
 - `variablesSet` flag prevents calling `addVariables` twice, but subclasses that call `super(props)` and then `addVariables` in the same constructor are fine; the issue arises if a subclass tries to add more variables later
 
-### Fixed
-- **Prop-change subscription bug**: `UIBase` previously did not handle cases where a prop (e.g. `props.character` in `CharacterComponent`) changed after mount — subscriptions were not re-wired to the new prop's variables. Fixed by adding the `addVariableGetters` dynamic subscription mechanism. `CharacterComponent` now uses `addVariableGetters` instead of `addVariables`.
-
 ---
 
 ## `UIUtils.js` — Barrel Re-export
@@ -761,9 +754,11 @@ Depth-aware MUI `Tooltip` function component (converted from `styled` component)
 
 **Pin feature**: A 📌 button in the top-right corner of every tooltip lets the player pin it open. When pinned, `open={true}` + all MUI listeners disabled (`disableHoverListener`, `disableFocusListener`, `disableTouchListener`) keep the tooltip visible after mousing away. A `useEffect` adds a `document mousedown` listener (capture phase) that unpins when clicking outside the tooltip content (`tooltipContentRef`). The pin button uses `e.stopPropagation()` on `mousedown` and `click` to prevent the document listener from immediately unpinning. `pinned` is React state (triggers re-render to switch between controlled/uncontrolled open). The pin button is injected into the title wrapper div alongside the `TooltipDepthContext.Provider`.
 
-**`pinOnClick` prop**: When `pinOnClick={true}` is passed to `HTMLTooltip`, clicking the child element automatically pins the tooltip (calls `setPinned(true)`). This is done by injecting an `onClick` handler into the cloned child element alongside the existing `onMouseEnter`. `VariableComponent` passes `pinOnClick={true}` to its `HTMLTooltip` so clicking any variable value pins its tooltip open — useful for drilling into nested breakdowns without the tooltip closing.
+**`pinOnClick` prop**: When `pinOnClick={true}` is passed to `HTMLTooltip`, clicking the child element automatically pins the tooltip. Implemented by injecting an `onClick` handler into the cloned child element alongside the existing `onMouseEnter`. `VariableComponent` passes `pinOnClick={true}` to its `HTMLTooltip` so clicking any variable value pins its tooltip open — useful for drilling into nested breakdowns without the tooltip closing.
 
-**`forceClose` state (unpin fix)**: When unpinning (either via the 📌 button or an outside click), MUI's internal open state stays `true` because we had `open={true}` with all hover listeners disabled — MUI never received a close signal. Fixed by adding a `forceClose` boolean state. When unpinning, `setForceClose(true)` is called alongside `setPinned(false)`. While `forceClose` is true, `open={false}` is passed to MUI (overriding the uncontrolled mode), forcing it to close. A `useEffect` clears `forceClose` after one `setTimeout(..., 0)` tick, returning to uncontrolled mode. This ensures the tooltip disappears immediately on unpin.
+**`mountKey` unpin fix**: When unpinning, MUI's internal open state stays `true` because we had `open={true}` with all hover listeners disabled — MUI never received a close signal, so the tooltip lingered until the next hover cycle. Fixed by adding a `mountKey` counter state. On unpin (`doUnpin()`), `mountKey` is incremented, which changes the `key` prop on `StyledTooltipBase`, forcing React to unmount and remount the MUI Tooltip with fresh (closed) internal state.
+
+**`PinParentContext`**: New React context (exported from `utils.js`). Each `HTMLTooltip` reads `PinParentContext` to get its parent's `doPin` callback, and provides its own `doPin` to children via `PinParentContext.Provider` (wrapped around the title content alongside `TooltipDepthContext.Provider`). When a tooltip is pinned (via 📌 button, `pinOnClick`, or any other mechanism), it calls `doPin()` which: (1) sets `pinned=true` on itself, and (2) calls `pinParent()` to propagate the pin up to all ancestor tooltips. This ensures that pinning a deeply nested tooltip automatically pins the entire chain of parent tooltips, keeping them all visible.
 
 The `title` content is always wrapped in `<TooltipDepthContext.Provider value={depth+1}>` so any `HTMLTooltip` rendered inside the title (e.g. a `VariableComponent`'s own tooltip) automatically knows it is nested and opens rightward.
 
