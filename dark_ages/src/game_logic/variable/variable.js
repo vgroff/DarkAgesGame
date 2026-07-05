@@ -477,13 +477,23 @@ export class VariableComponent extends React.Component {
         };
         function mapExplanationToHTML(explanation, i) {
             if (explanation.variable && explanation.textPriority) {
+                // Complex modifier types (scaledAddition, scaledMultiplication, invLogit):
+                // show the full descriptive text AND a hoverable pill for the variable.
                 return (
                     <span style={{ textAlign: 'right', display: 'block', color: '#444' }} key={i}
                         onClick={() => { Logger.setInspect(explanation.variable); }}>
-                        {titleCase(explanation.text)}<br />
+                        {titleCase(explanation.text)}{' '}
+                        <span style={innerPillWrapStyle}>
+                            <span style={innerPillStyle}>
+                                <VariableComponent variable={explanation.variable} showName={true} showOwner={false} />
+                            </span>
+                        </span>
+                        <br />
                     </span>
                 );
             } else if (explanation.variable) {
+                // Simple modifier types (addition, subtraction, multiplication, etc.):
+                // show "{type} with [pill]" — the pill already shows name + value.
                 return (
                     <span style={{ textAlign: 'right', display: 'block', color: '#444' }} key={i}
                         onClick={() => { Logger.setInspect(explanation.variable); }}>
@@ -561,7 +571,7 @@ export class VariableComponent extends React.Component {
             abridgedExplanations = [...abridgedExplanations, footerSpan];
         }
         if (!this.props.expanded) {
-            return <HTMLTooltip title={abridgedExplanations} style={{textAlign: "right"}}>
+            return <HTMLTooltip title={abridgedExplanations} style={{textAlign: "right"}} pinOnClick={true}>
                 <span style={{"textAlign": "center", ...this.props.style, ...extraStyle, ...extraExtraStyle}}>
                     <span key={0} onClick={() => {Logger.setInspect(this.variable.owner)}}>{ownerText}</span>
                     <span key={1} onClick={() => {Logger.setInspect(this.variable)}}>{nameText}{preText}{displayValue}{maxText}{this.props.children}{extraChildren}</span>

@@ -159,9 +159,9 @@ export class VariableModifier extends AbstractModifier {
             const scaledValue = this.scaleValue(this.variable.currentValue);
             const result = value + scaledValue.value;
             return {
-                result: result, 
+                result: result,
                 textPriority: true,
-                text: `Added ${ownerText}${this.variable.name} scaled by ${scaledValue.text} ${roundNumber(value, displayRound)}+${roundNumber(scaledValue.value, this.displayRound)} -> ${roundNumber(result, displayRound + 1)}`, 
+                text: `Added ${ownerText}${this.variable.name} scaled by ${scaledValue.text} ${roundNumber(value, displayRound)}+${roundNumber(scaledValue.value, this.displayRound)} -> ${roundNumber(result, displayRound + 1)}`,
                 variable: this.variable
             };
         } else if (this.type === subtraction) {
@@ -180,9 +180,9 @@ export class VariableModifier extends AbstractModifier {
             const scaledValue = this.scaleValue(this.variable.currentValue);
             const result = value*scaledValue.value;
             return {
-                result: result, 
+                result: result,
                 textPriority: true,
-                text: `Multiplied by ${ownerText}${this.variable.name} scaled by ${scaledValue.text} ${roundNumber(value, this.displayRound)}x${roundNumber(scaledValue.value, this.displayRound)} -> ${roundNumber(result, displayRound + 1)}`, 
+                text: `Multiplied by ${ownerText}${this.variable.name} scaled by ${scaledValue.text} ${roundNumber(value, this.displayRound)}x${roundNumber(scaledValue.value, this.displayRound)} -> ${roundNumber(result, displayRound + 1)}`,
                 variable: this.variable
             };
         }  else if (this.type === division) {
@@ -216,9 +216,11 @@ export class VariableModifier extends AbstractModifier {
                 throw Error("nan");
             }
             return {
-                result: sCurveResult.value, 
+                result: sCurveResult.value,
+                textPriority: true,
                 text: `S curve with speed ${this.invLogitSpeed} and midpoint ${this.variable.name} and ${sCurveResult.text}: ${roundNumber(this.variable.currentValue, this.variable.displayRound)} -> ${roundNumber(sCurveResult.value, this.variable.displayRound)}`,
-            }; 
+                variable: this.variable
+            };
         }    else if (this.type === max) {
             return {
                 result: Math.max(value, this.variable.currentValue), 

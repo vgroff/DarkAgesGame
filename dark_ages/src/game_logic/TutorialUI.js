@@ -65,7 +65,7 @@ function TooltipDemo({ c }) {
                 <VariableComponent variable={tooltipDemoVariable} showName={true} showOwner={false} />
             </span>
             <span style={{ marginLeft: '10px', fontSize: '12px', color: c.textMuted, fontStyle: 'italic' }}>
-                ← hover me, then hover the inner values
+                ← click me, then hover the inner values
             </span>
         </div>
     );
@@ -247,14 +247,14 @@ export class TutorialUI extends React.Component {
                     themselves hoverable, revealing their own calculation chains.
                 </Para>
                 <Para c={c}>
-                    Click the 📌 to keep the tooltip open.
+                    Click the number or the 📌 button to pin the tooltip.
                     Useful when you want to explore a long tree of variables. 
                     Click anywhere outside the tooltip to unpin.
                 </Para>
                 <Para c={c}>Try hovering the value below, pin it, then hover the inner numbers:</Para>
                 <div style={{ marginBottom: '16px' }}><TooltipDemo c={c} /></div>
                 <Para c={c}>
-                    (Almost) everything is transparent to you via the tooltips
+                    <strong>(Almost) everything is transparent to you via the tooltips</strong>
                 </Para>
 
                 <SubHeader title="Connections and Loops" c={c} />

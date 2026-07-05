@@ -185,6 +185,10 @@ When `expanded=true`: renders explanation list inline instead of in tooltip.
 - All explanation spans use `display: block` for consistent line breaks.
 - **`= finalValue` footer**: when `abridgedExplanations` contains at least one modifier entry (detected by `typeof e === 'object' && e.type`), a bold `= {displayValue}` line is appended at the bottom, separated by `borderTop: '1px solid #e0e0e8'`. Matches the tutorial demo's `= 0.82` line. Not shown for variables with no modifiers (base value only).
 - **Depth-aware placement**: `VariableComponent` uses `HTMLTooltip` from `utils.js`. `HTMLTooltip` reads `TooltipDepthContext` — when a `VariableComponent` is rendered inside another tooltip's `title` (depth ≥ 1), its tooltip opens rightward instead of downward. This is automatic — no changes needed in `VariableComponent` itself.
+- **Variable pill rendering — two branches**: `mapExplanationToHTML` has two branches for explanations with a `variable` field:
+  - **`textPriority: true`** (complex types: `scaledAddition`, `scaledMultiplication`, `invLogit`): renders the full descriptive text (e.g. `"Added health scaled by ... 0.00035+0.00026 -> 0.00061"`) followed by a hoverable `VariableComponent` pill. The pill lets the player drill into the variable's own tooltip breakdown.
+  - **No `textPriority`** (simple types: `addition`, `subtraction`, `multiplication`, `division`, `exponentiation`, `min`, `max`, `minBase`, `roundTo`): renders `"{titleCase(type)} with [pill]"` — the pill already shows the variable name and value, so no separate text is needed.
+  - Previously, `scaledAddition` and `scaledMultiplication` used `textPriority: true` but the renderer showed only plain text (no pill). `invLogit` had no `variable` field at all. Both issues are now fixed: all three complex types produce a hoverable pill alongside their descriptive text.
 
 ---
 

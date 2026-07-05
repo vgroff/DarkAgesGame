@@ -29,6 +29,13 @@ export function randomRange(low, high) {
 // (opens rightward, no repositioning so it never stutters).
 export const TooltipDepthContext = React.createContext(0);
 
+// ── Pin parent context ─────────────────────────────────────────────────────────
+// Each HTMLTooltip provides a callback via this context. When a nested tooltip
+// is pinned, it calls this callback to pin its parent. The parent in turn calls
+// its own parent's callback, propagating the pin up the entire chain.
+// Default is a no-op (top-level tooltips have no parent to pin).
+export const PinParentContext = React.createContext(() => {});
+
 // ── Shared tooltip styles (applied at all depths) ─────────────────────────────
 const StyledTooltipBase = styled(({ className, ...props }) => (
     <Tooltip {...props} classes={{ popper: className }} />
@@ -85,9 +92,13 @@ const StyledTooltipBase = styled(({ className, ...props }) => (
  * nested tooltips know their depth automatically.
  */
 export const HTMLTooltip = (props) => {
-    const { children: propChildren, title, onOpen: propOnOpen, onClose: propOnClose, PopperProps: propPopperProps, ...restProps } = props;
+    const { children: propChildren, title, onOpen: propOnOpen, onClose: propOnClose, PopperProps: propPopperProps, pinOnClick, ...restProps } = props;
     const depth = React.useContext(TooltipDepthContext);
     const isNested = depth > 0;
+
+    // pinParent: callback provided by the parent HTMLTooltip. Calling it pins the parent
+    // (and transitively all ancestors). Used when a child tooltip is pinned.
+    const pinParent = React.useContext(PinParentContext);
 
     // openLeftRef: placement decision. isOpenRef: true while tooltip is visible.
     // Placement only updated while closed (hysteresis — prevents threshold jitter).
@@ -96,7 +107,22 @@ export const HTMLTooltip = (props) => {
 
     // pinned: when true, tooltip stays open regardless of hover state.
     const [pinned, setPinned] = React.useState(false);
+    // mountKey: incremented on unpin to remount the MUI Tooltip with fresh internal state.
+    // MUI's Tooltip tracks its own open state internally; when we remove open={true} after
+    // unpinning, MUI's internal state is still "open" and won't close until the next
+    // mouseleave. Remounting resets MUI's internal state to closed.
+    const [mountKey, setMountKey] = React.useState(0);
     const tooltipContentRef = React.useRef(null);
+
+    const doPin = React.useCallback(() => {
+        setPinned(true);
+        pinParent(); // propagate pin up to parent tooltips
+    }, [pinParent]);
+
+    const doUnpin = React.useCallback(() => {
+        setPinned(false);
+        setMountKey(k => k + 1); // remount MUI Tooltip to reset its internal open state
+    }, []);
 
     // When pinned, listen for clicks outside the tooltip to unpin.
     React.useEffect(() => {
@@ -104,15 +130,17 @@ export const HTMLTooltip = (props) => {
         const handleDocClick = (e) => {
             // If the click is inside the tooltip content, don't unpin.
             if (tooltipContentRef.current && tooltipContentRef.current.contains(e.target)) return;
-            setPinned(false);
+            doUnpin();
         };
         // Use capture phase so we catch clicks before they bubble up.
         document.addEventListener('mousedown', handleDocClick, true);
         return () => document.removeEventListener('mousedown', handleDocClick, true);
-    }, [pinned]);
+    }, [pinned, doUnpin]);
 
     // Wrap the title content in a depth-incrementing provider + pin button.
+    // Also provide PinParentContext so nested tooltips can call doPin to pin this tooltip.
     const wrappedTitle = title ? (
+        <PinParentContext.Provider value={doPin}>
         <TooltipDepthContext.Provider value={depth + 1}>
             <div ref={tooltipContentRef} style={{ position: 'relative' }}>
                 {/* Pin button — top-right corner of tooltip */}
@@ -124,7 +152,11 @@ export const HTMLTooltip = (props) => {
                     }}
                     onClick={(e) => {
                         e.stopPropagation();
-                        setPinned(p => !p);
+                        if (pinned) {
+                            doUnpin();
+                        } else {
+                            doPin();
+                        }
                     }}
                     title={pinned ? 'Unpin tooltip' : 'Pin tooltip open'}
                     style={{
@@ -150,6 +182,7 @@ export const HTMLTooltip = (props) => {
                 {title}
             </div>
         </TooltipDepthContext.Provider>
+        </PinParentContext.Provider>
     ) : title;
 
     // On mouseenter, measure anchor and decide placement (only while closed).
@@ -181,13 +214,20 @@ export const HTMLTooltip = (props) => {
         { name: 'preventOverflow', enabled: false },
     ];
 
-    // Clone children to inject onMouseEnter for placement measurement.
+    // Clone children to inject onMouseEnter for placement measurement,
+    // and onClick to pin the tooltip when pinOnClick prop is set.
     const wrappedChildren = propChildren
         ? React.cloneElement(React.Children.only(propChildren), {
             onMouseEnter: (e) => {
                 handleMouseEnter(e);
                 if (propChildren.props.onMouseEnter) propChildren.props.onMouseEnter(e);
-            }
+            },
+            ...(pinOnClick ? {
+                onClick: (e) => {
+                    doPin();
+                    if (propChildren.props.onClick) propChildren.props.onClick(e);
+                }
+            } : {})
           })
         : propChildren;
 
@@ -202,6 +242,7 @@ export const HTMLTooltip = (props) => {
     if (isNested) {
         return (
             <StyledTooltipBase
+                key={mountKey}
                 placement={placement}
                 {...restProps}
                 {...pinnedProps}
@@ -224,6 +265,7 @@ export const HTMLTooltip = (props) => {
     } else {
         return (
             <StyledTooltipBase
+                key={mountKey}
                 placement={placement}
                 {...restProps}
                 {...pinnedProps}

@@ -478,6 +478,24 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 ### Minor
 *(all minor bugs fixed — see below)*
 
+### Fixed (this session) — click-to-pin VariableComponent tooltips
+
+- **`utils.js` `HTMLTooltip` `pinOnClick` prop**: New optional boolean prop. When `pinOnClick={true}`, clicking the child element calls `setPinned(true)`, pinning the tooltip open immediately. Implemented by injecting an `onClick` handler into the cloned child element (alongside the existing `onMouseEnter` injection). Does not interfere with any existing `onClick` on the child — both are called.
+
+- **`variable.js` `VariableComponent`**: Now passes `pinOnClick={true}` to its `HTMLTooltip`. Clicking any variable value (the number display) pins the tooltip open, making it easy to drill into nested breakdowns without the tooltip closing on mouseleave.
+
+- **`utils.js` `HTMLTooltip` unpin-then-close fix**: When unpinning (outside click or 📌 button), MUI's internal open state stayed `true` because we had `open={true}` with all hover listeners disabled — MUI never received a close signal, so the tooltip lingered until the next hover cycle. Fixed with a `forceClose` boolean state: on unpin, `setForceClose(true)` is called, which passes `open={false}` to MUI for one render cycle (forcing it closed), then a `setTimeout(..., 0)` clears `forceClose` to return to uncontrolled mode.
+
+### Fixed (this session) — variable tooltip pill rendering
+
+- **`modifier.js` `invLogit` missing `variable` field**: The `invLogit` case in `VariableModifier.modify()` did not include `variable: this.variable` in its return object. This meant `invLogit` modifiers (used for health/happiness effects on `generalProductivity`, army strength strategy scaling, etc.) rendered as plain unhoverable text in tooltips instead of as a `VariableComponent` pill. Fixed by adding `variable: this.variable` and `textPriority: true` to the `invLogit` return.
+
+- **`modifier.js` `scaledAddition` / `scaledMultiplication` `textPriority` branch fixed**: These two modifier types already returned `textPriority: true` alongside `variable: this.variable`, but the `textPriority` branch in `VariableComponent.mapExplanationToHTML` rendered only plain text (no pill). Fixed by updating the `textPriority` branch to show both the full descriptive text AND a hoverable `VariableComponent` pill.
+
+- **`variable.js` `VariableComponent.mapExplanationToHTML` two-branch design**: The renderer now has two branches for variable-backed explanations:
+  - `textPriority: true` (complex types: `scaledAddition`, `scaledMultiplication`, `invLogit`): shows the full formula text (e.g. `"Added health scaled by ... 0.00035+0.00026 -> 0.00061"`) followed by a hoverable pill. The pill lets the player drill into the variable's own tooltip.
+  - No `textPriority` (simple types: `addition`, `subtraction`, `multiplication`, etc.): shows `"{type} with [pill]"` — the pill already shows name + value, no separate text needed.
+
 ### Fixed (this session) — unit tests & tutorial
 
 - **`variable/variable.test.js` (new file)**: Comprehensive unit tests for the entire variable system — 135 tests covering `Variable`, `VariableModifier` (all 13 types), `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`. Known bugs documented in tests: `SumAggModifier` with `useModifiers=false` throws "Need explanation" (returns `{value, text}` but `AggregatorModifier.aggregate()` reads `result.explanation`); `Cumulator.excessAmount` uses clamped `expectedChange` so it is always 0 when computed immediately after construction (requires two ticks to show non-zero excess).
