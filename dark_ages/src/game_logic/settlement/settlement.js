@@ -130,7 +130,7 @@ export class Settlement {
         let zero = new Variable({name: "zero", startingValue: 0});
         let one = new Variable({name: "one", startingValue: 1});
         this.happiness = new TrendingVariable({name: "happiness", startingValue: baseHappiness, trendingRoundTo: 3, timer: this.gameClock, min: zero, trendingUpSpeed: 0.1, trendingDownSpeed: 0.2, smallestTrend: 0.009});
-        this.health = new TrendingVariable({name: "health", timer: this.gameClock, trendingRoundTo: 3, startingValue: 1, trendingUpSpeed: 0.05, trendingDownSpeed: 0.15, smallestTrend: 0.009});
+        this.health = new TrendingVariable({name: "health", timer: this.gameClock, trendingRoundTo: 3, startingValue: 1, trendingUpSpeed: 0.05, trendingDownSpeed: 0.2, smallestTrend: 0.009});
         this.unhealth = new Variable({name: "unhealth", startingValue: 1, min: zero, max: one, modifiers: [
             new VariableModifier({variable: this.health, type: subtraction}),
             new VariableModifier({startingValue: 3, type: roundTo, customPriority: 99}),

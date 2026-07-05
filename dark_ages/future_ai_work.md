@@ -6,19 +6,14 @@ To the AI: do not read this file, or if you do, ignore it.
 For the following, I am giving you auto-approved edit perms. This means I will not be able to check any of your work. This is specified a few times but it is critical: if you want to check something with me, DO NOT do it through an edit. Instead, ask me in the chat, or if it's something long you can write a .md design document for me to edit. Make sure you keep these instructions (this enitre prompt) when you condense context, and make sure you re-read knowledge.md after condensing context
 - first off, read the top-level knowledge.md file in the repo
 - Then, read all other knowledge files (don't bother with handwritten_notes.md or other .md files)
-- We've made a python folder dark_ages/simulations where we can easily run simulations of some of the mathematics that are happening. 
-- Now, I want to simulate population growth, in particular in the year following a pestilence. First, study the population growth and tell me what it depends on. I think anything that isn't the Health variable, we will set to default values. Then I'd want a plot of population delta over the year, with different Health variables and different Pestilence Event outcomes (including no pestilence)
 
 ============================================================================
 
 
 Immediate fixes:
 - Population growth - check the maths
-    - Pestilence - does the behaviour make sense? I quarantined but nobody died
     - maths checked, you only lose population under health 0.5 basically. Either it needs nerfing or health needs nerfing or something else, it jsut seems a bit too easy to get decent health and tank the pestilence, but the effect can't be too aggresive either
-    - make a python folder for running quick simulations
-        - copy the variable folder exactly in python?
-    - make a dev tool that allows running a simulation on any variable in game?
+    - Pestilence has been strengthened, but health might still need a little nerfing
 - Does apothecary need nerfing?
     - How much excess does fully decked out place give on a certain terrain
     - Or how "good" is it a resource to the AI

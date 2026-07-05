@@ -485,7 +485,7 @@ Both flags are now correctly set to `false`. Set them to `true` temporarily when
 Adds variance to `checkEvery` on each check: `checkEvery = checkEveryAvg * randomRange(1-variance, 1+variance)`
 
 ### Concrete Events (all active as of MVP)
-- `CropBlight`, `LocalMiracle`, `MineShaftCollapse`, `Fire`, `Pestilence` (severity system), `WolfAttack`, `CourtIntrigue` — original events, now all uncommented
+- `CropBlight`, `LocalMiracle`, `MineShaftCollapse`, `Fire`, `Pestilence` (Variable-based severity system — see below), `WolfAttack`, `CourtIntrigue` — original events, now all uncommented
 - `WarmSpell` — happiness boost + coal demand reduction (fire_/end_ override). Coal reduction is ×0.7 multiplication (not flat addition). `getText()` override adds `'Coal demand reduced by 30% (×0.7) for the duration.'` since the coal modifier is applied directly (not via a `SettlementBonus`).
 - `MerchantBoom` — tradeFactor boost via `SimpleSettlementModifier`
 - `HuntingGameSurplus` / `DryHuntingLands` — HuntingCabin productivity modifier
@@ -561,12 +561,32 @@ Happiness/legitimacy/health bonuses/penalties applied on battle end. Receives `t
 | `LocalMiracle` | 4 years | 25% | 18 days | no | 25% |
 | `MineShaftCollapse` | 2 years | 50% | 1 day | yes | 20% (if mine exists) |
 | `Fire` | 3 years | 45% | 1 day | no (pause) | 25% |
-| `Pestilence` | 4 years | 35% | ~8 days | yes | 25% |
+| `Pestilence` | 4 years | 35% | 5–7 days (severity 1–3) | yes | 25% |
 | `WolfAttack` | 3 years | 35% | 1 day | yes | 25% |
 | `CourtIntrigue` | 3.5 years | 35% | 1 day | yes | 35% |
 | `HarvestEvent` | 1 year | 0 | permanent | no | always |
 
 **Note**: All settlement events are active. `NomadsArrive` freezes `nomadGroupSize` at fire time (in `fire_()` override) to prevent re-rolling on every render. Group size is capped at 10% of current population (minimum 3).
+
+### `Pestilence` — Variable-based severity system
+
+`getBonuses()` rolls severity (1–3) and a success roll, then builds a chain of named Variables so the full damage calculation is transparent in the UI:
+
+| Variable | Formula | Values |
+|---|---|---|
+| `severityScale` | `[0.6, 1.0, 1.6][severity-1]` | 0.6 / 1.0 / 1.6 |
+| `severityFloor` | `0.18 × severity` | 0.18 / 0.36 / 0.54 |
+| `rawHealthDamage` | `3 × 0.07 × (2 − 0.7 × successNumber) × severityScale` | varies |
+| `healthDamage` | `clamp(rawHealthDamage, severityFloor, 1.0)` | [floor, 1.0] |
+| `healthModifier` | `1 − healthDamage` | [0.0, 1−floor] |
+
+`healthModifier` is passed as a `Variable` to `HealthBonus({amount: this.healthModifier})`. `SimpleSettlementModifier.activate()` already handles `amount instanceof Variable` — it creates a `VariableModifier({variable: this.amount, ...})` so the tooltip shows the full breakdown.
+
+Duration: `[0.417, 0.5, 0.583][severity-1] × 12` → **[5, 6, 7] ticks** (was [6, 8, 10]).
+
+`bonusFlavourText` includes severity name, health modifier percentage, and duration.
+
+`successNumber` comes from `successToNumber(rollSuccess(0.5), majorModifier=2)` → {−3, −1, 1, 3}.
 
 ### `HarvestEvent`
 - Fires every year (not a `RegularSettlementEvent`)

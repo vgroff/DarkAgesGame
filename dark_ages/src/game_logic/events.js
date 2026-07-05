@@ -7,7 +7,7 @@ import { Resources } from "./settlement/resource";
 import UIBase from "./UIBase";
 import { CustomTooltip, HTMLTooltip, percentagize, randomRange, roundNumber, titleCase } from "./utils";
 import {Box, Button, Grid, Modal, Typography} from "@mui/material";
-import { Variable, VariableComponent, multiplication, VariableModifier, addition } from "./UIUtils";
+import { Variable, VariableComponent, multiplication, subtraction, VariableModifier, addition } from "./UIUtils";
 import { winter } from "./seasons";
 import React from "react";
 
@@ -587,31 +587,90 @@ export class Pestilence extends RegularSettlementEvent {
     getBonuses() {
         // Roll severity 1-3 (hidden from player — they just see the effects)
         this.severity = Math.ceil(Math.random() * 3); // 1=mild, 2=moderate, 3=severe
-        const severityScale = [0.6, 1.0, 1.6][this.severity - 1];
+        const severityName = ["mild", "moderate", "severe"][this.severity - 1];
+
+        // --- Severity scale: how much this severity amplifies the base damage ---
+        // Stored as a Variable so the UI can show it as a named modifier.
+        this.severityScale = new Variable({
+            name: "pestilence severity scale",
+            startingValue: [0.6, 1.0, 1.6][this.severity - 1],
+            displayRound: 2,
+        });
+
+        // --- Severity floor: minimum damage regardless of roll ---
+        // Ensures a lucky roll is still meaningfully worse at higher severity.
+        this.severityFloor = new Variable({
+            name: "pestilence severity floor",
+            startingValue: 0.18 * this.severity,  // 0.18 / 0.36 / 0.54
+            displayRound: 2,
+        });
+
+        // --- Roll outcome ---
         const success = rollSuccess(0.5);
         const successNumber = successToNumber(success, 2); // -3, -1, 1, 3
-        const healthDamage = Math.min(0.35, Math.max(0.05, 0.07 * (2 - 0.7 * successNumber) * severityScale));
 
-        // Duration scales with severity: 0.5, 0.65, 0.85 years
-        const durationScale = [0.5, 0.65, 0.85][this.severity - 1];
+        // --- Raw health damage: base formula × severity scale ---
+        // base = 3 × 0.07 × (2 − 0.7 × successNumber)
+        // Multiplied by severityScale via a Variable modifier so the breakdown is transparent.
+        this.rawHealthDamage = new Variable({
+            name: "pestilence raw health damage",
+            startingValue: 3 * 0.07 * (2 - 0.7 * successNumber),
+            displayRound: 3,
+            modifiers: [
+                new VariableModifier({variable: this.severityScale, type: multiplication}),
+            ],
+        });
+
+        // --- Final health damage: clamped to [severityFloor, 1.0] ---
+        // Cap at 1.0: damage > 1.0 makes the health modifier (1 − damage) negative, which is nonsensical.
+        // Floor ensures major successes are still punishing at higher severity.
+        this.healthDamage = new Variable({
+            name: "pestilence health damage",
+            startingValue: 0,
+            displayRound: 3,
+            min: this.severityFloor,
+            max: new Variable({name: "max health damage", startingValue: 1.0}),
+            modifiers: [
+                new VariableModifier({variable: this.rawHealthDamage, type: addition}),
+            ],
+        });
+
+        // --- Health modifier: 1 − damage, applied as a multiplication modifier on health ---
+        this.healthModifier = new Variable({
+            name: "pestilence health modifier",
+            startingValue: 1,
+            displayRound: 3,
+            modifiers: [
+                new VariableModifier({variable: this.healthDamage, type: subtraction}),
+            ],
+        });
+
+        // --- Duration scales with severity: [0.417, 0.5, 0.583] years → [5, 6, 7] ticks ---
+        const durationScale = [0.417, 0.5, 0.583][this.severity - 1];
         this.eventDuration.setNewBaseValue(
             Math.round(daysInYear * durationScale),
             'pestilence severity'
         );
 
-        // Flavour text based on severity
-        const severityTexts = [
+        // --- Flavour text: severity name, damage, and duration ---
+        const severityDescriptions = [
             "A mild illness is spreading through the settlement.",
             "A serious pestilence has broken out.",
-            "A devastating plague has struck the settlement."
+            "A devastating plague has struck the settlement.",
         ];
-        this.bonusFlavourText = severityTexts[this.severity - 1];
+        this.bonusFlavourText = [
+            severityDescriptions[this.severity - 1],
+            `Severity: ${severityName} (${this.severity}/3) — health reduced to ${Math.round(this.healthModifier.currentValue * 100)}% for ${this.eventDuration.currentValue} days.`,
+        ].join(" ");
 
-        Logger.info(`Pestilence: severity ${this.severity}, health damage ${healthDamage.toFixed(3)}, duration ${this.eventDuration.currentValue} days`, { day: this.timer.currentValue, severity: this.severity, healthDamage });
+        Logger.info(
+            `Pestilence: severity ${this.severity} (${severityName}), raw damage ${this.rawHealthDamage.currentValue.toFixed(3)}, clamped damage ${this.healthDamage.currentValue.toFixed(3)}, health modifier ${this.healthModifier.currentValue.toFixed(3)}, duration ${this.eventDuration.currentValue} days`,
+            { day: this.timer.currentValue, severity: this.severity, healthDamage: this.healthDamage.currentValue }
+        );
 
         return [new HealthBonus({
             name: "pestilence",
-            amount: 1 - healthDamage,
+            amount: this.healthModifier,  // Variable — SimpleSettlementModifier.activate() handles Variable amounts
         })];
     }
 }

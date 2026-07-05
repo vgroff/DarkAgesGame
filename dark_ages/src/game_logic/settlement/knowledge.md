@@ -80,7 +80,7 @@ populationSizeExternal = castInt(populationSizeInternal)
 
 Both are `TrendingVariable`s:
 - `happiness`: trendingRoundTo=3, trendingUpSpeed=0.1, trendingDownSpeed=0.2, smallestTrend=0.009, min=0
-- `health`: trendingRoundTo=3, trendingUpSpeed=0.05, trendingDownSpeed=0.15, smallestTrend=0.009
+- `health`: trendingRoundTo=3, trendingUpSpeed=0.05, trendingDownSpeed=0.2, smallestTrend=0.009
 
 Happiness modifiers (added via `applyRationingModifiers`):
 - Food, coal, beer, wooden huts, brick houses, religion, entertainment, dirt/gravel/brick roads → additive happiness bonuses
