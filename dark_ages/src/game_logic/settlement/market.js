@@ -80,6 +80,14 @@ export class Market {
                 new VariableModifier({variable: buyAmount, type: addition}),
                 new VariableModifier({variable: marketBuyPrice, type: multiplication}),
             ]}); 
+            // Auto-sell overflow income: reactive Variable = expectedExcess × marketSellPrice.
+            // expectedExcess is a reactive Variable on ResourceStorage that updates whenever
+            // supply, demand, or storage changes — so this updates immediately without waiting
+            // for the next tick's aggregate(). No imperative update needed.
+            const autoSellIncome = new Variable({name: `auto-sell overflow income from ${resource.name}`, startingValue: 0, modifiers: [
+                new VariableModifier({variable: resourceStorage.expectedExcess, type: addition}),
+                new VariableModifier({variable: marketSellPrice, type: multiplication}),
+            ]});
             return {
                 resource,
                 idealPrice: this.idealPrices[resource.name],
@@ -94,9 +102,7 @@ export class Market {
                     new VariableModifier({variable: marketSellIncome, type: addition}),
                     new VariableModifier({variable: marketBuyCosts, type: subtraction}),
                 ]}),
-                // Auto-sell overflow income: updated each tick by Settlement.autoSellExcessGoods().
-                // Starts at 0; set to (excessAmount × marketSellPrice) when storage overflows.
-                autoSellIncome: new Variable({name: `auto-sell overflow income from ${resource.name}`, startingValue: 0}),
+                autoSellIncome,
             }
         }).filter(v => v);
         this.netMarketIncome = new Variable({name: `net daily cost of current market trading`, startingValue: 0, modifiers:[]})

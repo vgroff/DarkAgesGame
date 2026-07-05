@@ -27,11 +27,16 @@ export class Cumulator extends Variable {
     }
     aggregate() {
         this.valueAtTurnStart = this.currentValue;
-        // Detect excess: if storage is full (max exists and currentValue == max),
-        // the uncapped value would have been baseValue + expectedChange.
-        // Excess = uncapped - max, clamped to >= 0.
+        // Detect excess: compute the uncapped value by applying all modifiers to baseValue
+        // WITHOUT the min/max clamp. We cannot use expectedChange here because
+        // expectedChange = currentValue - baseValue, and currentValue is already clamped to max,
+        // so baseValue + expectedChange == currentValue <= max, giving excessAmount = 0 always.
         if (this.max) {
-            let uncapped = this.baseValue + this.expectedChange;
+            let uncapped = this.baseValue;
+            for (const modifier of this.modifiers) {
+                const result = modifier.modify(uncapped, 0, this.displayRound);
+                uncapped = result.result;
+            }
             let maxVal = this.max.currentValue;
             this.excessAmount = Math.max(0, uncapped - maxVal);
         } else {

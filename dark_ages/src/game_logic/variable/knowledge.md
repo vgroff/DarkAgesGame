@@ -395,7 +395,7 @@ Extends `Variable`. Represents a value that accumulates over time (e.g. resource
 
 On each timer tick: `aggregate()` is called.
 - Sets `valueAtTurnStart = currentValue`
-- Computes `excessAmount`: if `max` is set and the uncapped value (`baseValue + expectedChange`) would exceed `max.currentValue`, `excessAmount = uncapped - max`. Otherwise `excessAmount = 0`.
+- Computes `excessAmount`: if `max` is set, applies all modifiers to `baseValue` directly (without clamping) to get the true uncapped value, then `excessAmount = max(0, uncapped - max.currentValue)`. Otherwise `excessAmount = 0`.
 - If `baseValue !== currentValue`: calls `setNewBaseValue(currentValue, ...)` — "banks" the accumulated change
 
 `recalculateLastChange()`: `expectedChange = currentValue - baseValue` — the net change from all modifiers for this tick.
@@ -404,7 +404,11 @@ Subscribes to itself (priority 1) to keep `expectedChange` up to date.
 
 ### `excessAmount`
 
-New field (added for auto-sell feature). After each `aggregate()` call, `excessAmount` holds the amount of production that could not be stored because storage was full. This is used by `Settlement.autoSellExcessGoods()` to auto-sell overflow to the market.
+Field set after each `aggregate()` call. Holds the amount of production that could not be stored because storage was full.
+
+**Bug fixed**: Previously `aggregate()` used `expectedChange = currentValue - baseValue` to compute the uncapped value. Since `currentValue` is already clamped to `max`, `baseValue + expectedChange = currentValue ≤ max`, so `excessAmount` was always 0. Fix: `aggregate()` now applies all modifiers to `baseValue` directly (without min/max clamping) to get the true uncapped value.
+
+**Note**: `excessAmount` is still set by `aggregate()` on each tick (for historical tracking). The reactive auto-sell system uses `ResourceStorage.expectedExcess` instead — a separate Variable that updates immediately without waiting for a tick.
 
 ### `CumulatorComponent`
 
@@ -616,7 +620,7 @@ This is a design idea — the implementation approach is not specified. Ask befo
 
 11. **`SumAggModifier` with `useModifiers=false`** (known bug, discovered during unit testing): the `aggregatorCallback` returns `{ value, text }` but `AggregatorModifier.aggregate()` reads `result.explanation` (undefined), causing a "Need explanation" throw. The `useModifiers=false` path is therefore broken. `useModifiers=true` (the default) works correctly. Documented in `variable.test.js` `SumAggModifier — extended` suite.
 
-12. **`Cumulator.excessAmount` uses clamped `expectedChange`** (design limitation, discovered during unit testing): `aggregate()` computes `excessAmount = max(0, baseValue + expectedChange - max)`. Since `expectedChange = currentValue - baseValue` and `currentValue` is already clamped to `max`, the formula gives `uncapped = baseValue + (max - baseValue) = max`, so `excessAmount` is always 0 when computed immediately after construction. `excessAmount` only becomes non-zero when `baseValue + expectedChange > max`, which requires `baseValue` to already be at or near `max` from a previous tick. In practice this works correctly in the game loop (two ticks), but cannot be tested with a single `aggregate()` call on a freshly constructed `Cumulator` that starts below `max`. The test in `variable.test.js` verifies the formula by setting `expectedChange` directly.
+12. ~~**`Cumulator.excessAmount` uses clamped `expectedChange`**~~ — **Fixed**. `aggregate()` previously computed `excessAmount = max(0, baseValue + expectedChange - max)`, but `expectedChange = currentValue - baseValue` and `currentValue` is already clamped to `max`, so `uncapped` always equalled `currentValue ≤ max`, giving `excessAmount = 0` always. Fix: `aggregate()` now applies all modifiers to `baseValue` directly (without the min/max clamp) to get the true uncapped value, then computes `excessAmount = max(0, uncapped - max)`. This is what makes auto-sell of excess goods work correctly. Regression test added in `settlement.test.js` (`'Cumulator.aggregate() sets excessAmount > 0 when storage is full and production overflows (end-to-end)'`).
 
 ---
 

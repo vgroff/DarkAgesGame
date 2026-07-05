@@ -323,6 +323,7 @@ Key Variables:
 - `demand`: `VariableModifier` (subtraction) — sum of all demand amounts
 - `change` = supply - demand (prospective change, not applied directly)
 - `amount`: `Cumulator` (if cumulates) or `Variable` (if not); min=0, max=totalStorage (if storageMultiplier set)
+- `expectedExcess`: reactive `Variable` — `max(0, baseValue + supply - demand - totalStorage)`. Updated immediately whenever `amount`, `supply`, `demand`, or `totalStorage` changes (via subscriptions). Used by `Market` to compute `autoSellIncome` reactively without waiting for a timer tick.
 
 On each timer tick: `updateDemands(0)` is called to redistribute supply.
 Also subscribes to `supply` and `demand` changes to call `updateDemands`.
@@ -616,13 +617,17 @@ After construction, sets `resource.defaultBuilding` for each resource that has a
 
 ## Unit Tests
 
-Tests are in `settlement/settlement.test.js` (75 tests). Run from `dark_ages/`:
+Tests are in `settlement/settlement.test.js` (66 tests). Run from `dark_ages/`:
 
 ```sh
 PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --testPathPattern="settlement/settlement" --watchAll=false --no-coverage
 ```
 
-All tests use `new Game(scenario)` as the entry point to get a fully-wired `Settlement`. The `banditRaid` scenario is used for tests that need a pre-built settlement with workers and army.
+All tests use `new Game(scenario)` as the entry point to get a fully-wired `Settlement`. Two test-only scenarios are defined at the top of the test file:
+- `SETTLEMENT_TEST_SCENARIO` — pre-built settlement with workers and army (for adjustJobs/army tests)
+- `AUTO_SELL_TEST_SCENARIO` — minimal settlement with `NoTerrain`, only `Storage` buildings (size 2), and all production/consumption buildings zeroed out. Gives a clean baseline with no background supply or demand for wood, so `expectedExcess = 0` and `autoSellIncome = 0` at start.
+
+**Do not use playtesting scenarios (`banditRaid`, `testScenario`) in unit tests** — those are for manual playtesting and their configuration may change.
 
 ### Coverage
 
@@ -631,18 +636,19 @@ All tests use `new Game(scenario)` as the entry point to get a fully-wired `Sett
 | `ResourceStorage — supply and demand` | `addSupply`/`removeSupply` direction, `addDemand` return values, `updateDemands` full/partial/priority fulfillment, `oneOffDemand` deduction and floor |
 | `Building — canBuild / build / demolish` | `canBuild` false at max size, false when resources insufficient, `build` increments size and deducts resources, `demolish` decrements size, `forceNewSize` |
 | `ResourceBuilding — production` | `workerProduction` increases with jobs, 0 when no workers, `filledJobs` clamped by `totalJobs`, `productivity > 0` |
-| `Settlement — adjustJobs` | `unemployed=0` after banditRaid scenario, total assigned ≤ population |
+| `Settlement — adjustJobs` | `unemployed=0` after `SETTLEMENT_TEST_SCENARIO`, total assigned ≤ population |
 | `Settlement — generalProductivity` | between 0 and 2, has modifiers |
 | `Settlement — happiness and health` | between 0 and 1, `trendingChange` defined |
 | `Settlement — rebellion system` | `rebellionSupport ≥ 0`, `totalRebellionSupport ≥ 0`, `rebel()` replaces leader, new leader has culture/religion/name, `rebellionOngoing=false` |
 | `Settlement — setLeader` | creates new `rebellionSupport`, wires `localLegitimacy` |
 | `Settlement — population` | positive integer, `populationSizeChange` is Variable, close to 1 at start |
-| `Settlement — army system` | `armyStrength=0` with no soldiers, increases with banditRaid, `armSoldiers`/`disarmSoldiers` inverse |
+| `Settlement — army system` | `armyStrength=0` with no soldiers, increases with `SETTLEMENT_TEST_SCENARIO`, `armSoldiers`/`disarmSoldiers` inverse |
 | `Settlement — activateBonus` | `GeneralProductivityBonus` increases `generalProductivity`, `deactivateBonus` restores it |
 | `Settlement — tradeFactor` | is a Variable, is non-negative |
 | `Settlement — resource storages` | all have `amount`, food/wood/stone starting amounts |
 | `Settlement — support and legitimacy` | `support` is numeric, `localLegitimacy` reflects leader, support formula |
 | `Settlement — construction produces no WARN/ERROR logs` | default and easy scenarios |
+| `Settlement — auto-sell excess goods` | structure: `autoSellIncome`/`totalAutoSellIncome`/`expectedExcess` exist and start at 0; **reactivity** (tight tests): `expectedExcess` and `autoSellIncome` update immediately (no tick) when supply is added to full storage, return to 0 when supply removed; price: uses `marketSellPrice` not buy price; architecture: no `addToTreasury` call; regression: `Cumulator.aggregate()` produces non-zero `excessAmount` end-to-end |
 
 ### Notes on test design
 
@@ -799,7 +805,13 @@ Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
 
 > From `handwritten_notes.md`. Do not implement without confirmation.
 
-- **Auto-sell excess goods**: ✅ **Implemented**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price for **all** tradeable resources (no opt-in required). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` Variable → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. This makes auto-sell income visible in the treasury tooltip breakdown. The `autoSellIncome` Variable is also shown per-resource in the Trading tab when non-zero. See `Settlement.autoSellExcessGoods()`, `Market.totalAutoSellIncome`, `Cumulator.excessAmount`, and `game.totalAutoSellIncome`.
+- **Auto-sell excess goods**: ✅ **Implemented and fully reactive**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price for **all** tradeable resources (no opt-in required). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` Variable → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. This makes auto-sell income visible in the treasury tooltip breakdown immediately — no timer tick required. The `autoSellIncome` Variable is also shown per-resource in the Trading tab when non-zero.
+
+  **Architecture**: `autoSellIncome = expectedExcess × marketSellPrice`. `expectedExcess` is a reactive Variable on `ResourceStorage` that subscribes to `amount`, `supply`, `demand`, and `totalStorage` — it updates immediately whenever any of these change. There is no imperative per-tick update; `Settlement.autoSellExcessGoods()` has been removed.
+
+  **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used `expectedChange = currentValue - baseValue`, and `currentValue` is already clamped to `max`. Fix: `aggregate()` now applies all modifiers to `baseValue` directly (without clamping) to get the true uncapped value before comparing to `max`.
+
+  **Bug 2 fixed**: `autoSellIncome` was set imperatively once per tick (after `treasury.aggregate()` had already banked the value), causing a one-tick display lag. Fix: `autoSellIncome` is now a reactive Variable chain (`expectedExcess × marketSellPrice`) that updates immediately when supply/demand/storage changes.
 - **Buy inputs without producing them**: The developer wants settlements to be able to buy resources on the market even if they don't produce them (e.g. buy iron without an iron mine). Currently market resources are only registered for resources the settlement produces. This would require registering market entries for all tradeable resources regardless of whether a building produces them.
 - **Tavern/entertainment should improve trade modifier**: Currently `entertainment` has no effect on `tradeFactor`. The developer intends to add this connection.
 - **"Buy/sell now" button**: Allow buying/selling as much as possible immediately from storage. Developer notes this may be unbalanced.

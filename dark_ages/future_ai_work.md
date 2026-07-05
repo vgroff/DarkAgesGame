@@ -6,6 +6,11 @@ To the AI: do not read this file, or if you do, ignore it.
 For the following, I am giving you auto-approved edit perms. This means I will not be able to check any of your work. This is specified a few times but it is critical: if you want to check something with me, DO NOT do it through an edit. Instead, ask me in the chat, or if it's something long you can write a .md design document for me to edit. Make sure you keep these instructions (this enitre prompt) when you condense context, and make sure you re-read knowledge.md after condensing context
 - first off, read the top-level knowledge.md file in the repo
 - Then, read all other knowledge files (don't bother with handwritten_notes.md or other .md files)
+- What I'd like to do is have a python folder dark_ages/simulations where we can easily run simulations of some of the mathematics that are happening. 
+- I'm thinking you rewrite entirely everything in the variables folder (but only that folder for now), tests included, in python. Then we'll easily be able to do plots and data sciencey stuff with it
+- Add knowledge files like exist in the javascript. Use uv as the package manager.
+- Maybe start by having a read around and then create the simulations folder and then add a short plan.md detailing what you'll do before writing any python
+
 
 Unverifided changed
 - The trading auto-selling - should be in the treasury now, nicely broken down (and should be correct)
@@ -16,7 +21,6 @@ Unverifided changed
 
 ============================================================================
 
-What I'd like to do is have a python folder dark_ages/simulations where we can easily run simulations of some of the mathematics that is happening. 
 
 Immediate fixes:
 - Population growth - check the maths

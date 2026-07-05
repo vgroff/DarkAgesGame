@@ -21,8 +21,77 @@ import { SCENARIOS } from '../scenarios';
 import { Variable } from '../variable/variable';
 import { VariableModifier, addition } from '../variable/modifier';
 import { ResourceStorage, Resources } from './resource';
-import { Farm, LumberjacksHut, Storage, ConstructionSite } from './building';
+import { Farm, LumberjacksHut, Storage, ConstructionSite, Housing, CharcoalKiln, WeaponMaker } from './building';
 import { NoTerrain } from './terrain';
+
+// ─── Test-only scenarios ──────────────────────────────────────────────────────
+// These are minimal configs defined purely for unit tests.
+// Do NOT use any playtesting scenario (banditRaid / testScenario) in unit tests —
+// those are for manual playtesting and their configuration may change.
+
+// General-purpose test scenario: pre-built settlement with workers and army.
+// Used for adjustJobs, army, and other tests that need a populated settlement.
+const SETTLEMENT_TEST_SCENARIO = {
+    id: 'settlementUnitTest',
+    startingPopulation: 40,
+    startingTreasury: 200,
+    skipTraitSelection: true,
+    playerTerrain: 'NoTerrain',
+    startingResources: {
+        [Resources.wood.name]:          300,
+        [Resources.stone.name]:         200,
+        [Resources.iron.name]:           50,
+        [Resources.food.name]:          400,
+        [Resources.coal.name]:          100,
+        [Resources.ironWeaponry.name]:   10,
+    },
+    startingBuildingSizes: {
+        [Farm.name]:             4,
+        [Housing.name]:          4,
+        [LumberjacksHut.name]:   2,
+        [CharcoalKiln.name]:     2,
+        [Storage.name]:          3,
+        [ConstructionSite.name]: 2,
+        [WeaponMaker.name]:      2,
+    },
+    startingArmy: {
+        [Resources.ironSpears.name]: 5,
+    },
+    goodFirstYearHarvest: true,
+    battleCasualtyDeathRate: 0.4,
+};
+
+// Auto-sell test scenario: minimal settlement with NO production buildings and NO
+// buildings that consume wood (CharcoalKiln uses wood as input).
+// The Settlement constructor always creates CharcoalKiln at size 2, LumberjacksHut at
+// size 2, Farm at size 4, etc. — startingBuildingSizes overrides these to 0 so there
+// is no background supply or demand for wood.
+// Only Storage is kept (size 2) so totalStorage > 0 for wood.
+// NoTerrain ensures no terrain-added buildings produce or consume anything.
+// This gives a clean baseline: expectedExcess = 0, autoSellIncome = 0 at start.
+const AUTO_SELL_TEST_SCENARIO = {
+    id: 'autoSellUnitTest',
+    startingPopulation: 10,
+    startingTreasury: 100,
+    skipTraitSelection: true,
+    playerTerrain: 'NoTerrain',
+    startingResources: {
+        // 50 wood — well below max storage (Storage size 2 × 200 = 400)
+        [Resources.wood.name]: 50,
+    },
+    startingBuildingSizes: {
+        // Zero out all buildings that produce or consume wood
+        [Farm.name]:             0,
+        [Housing.name]:          0,
+        [LumberjacksHut.name]:   0,
+        [CharcoalKiln.name]:     0,
+        [ConstructionSite.name]: 0,
+        // Keep Storage at size 2 so wood has totalStorage = 400
+        [Storage.name]:          2,
+    },
+    goodFirstYearHarvest: true,
+    battleCasualtyDeathRate: 0.4,
+};
 
 // jsdom stubs
 global.URL.createObjectURL = jest.fn(() => 'blob:mock');
@@ -306,14 +375,14 @@ describe('ResourceBuilding — production', () => {
 
 describe('Settlement — adjustJobs', () => {
     test('adjustJobs assigns workers to buildings (unemployed becomes 0 or negative)', () => {
-        const game = freshGame(SCENARIOS.banditRaid); // pre-built settlement
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);
-        // banditRaid scenario calls adjustJobs at the end of _applyScenario
+        // SETTLEMENT_TEST_SCENARIO calls adjustJobs at the end of _applyScenario
         expect(s.unemployed.currentValue).toBe(0);
     });
 
     test('adjustJobs does not assign more workers than population', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);
         const totalAssigned = s.resourceBuildings.reduce((sum, b) => sum + b.filledJobs.currentValue, 0);
         expect(totalAssigned).toBeLessThanOrEqual(s.populationSizeExternal.currentValue);
@@ -478,14 +547,14 @@ describe('Settlement — army system', () => {
     });
 
     test('armSoldiers increases armyStrength', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);
-        // banditRaid scenario pre-arms soldiers
+        // SETTLEMENT_TEST_SCENARIO pre-arms iron spear soldiers
         expect(s.armyStrength.currentValue).toBeGreaterThan(0);
     });
 
     test('armSoldiers and disarmSoldiers are inverse operations', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);
         const strengthBefore = s.armyStrength.currentValue;
         // Disarm all iron spears (if any)
@@ -631,10 +700,28 @@ describe('Settlement — construction produces no WARN/ERROR logs', () => {
 });
 
 // ─── Auto-sell excess goods ───────────────────────────────────────────────────
+//
+// These tests verify the REACTIVE chain:
+//   supply/demand/storage change → expectedExcess updates immediately →
+//   autoSellIncome updates immediately → totalAutoSellIncome updates immediately
+//
+// The key property that makes these tests "tight" is that NO timer tick is needed.
+// Both previous bugs would have caused these tests to fail:
+//   Bug 1: excessAmount always 0 (Cumulator.aggregate used clamped expectedChange)
+//          → expectedExcess would always be 0 → autoSellIncome always 0
+//   Bug 2: autoSellIncome set imperatively once per tick (after treasury.aggregate)
+//          → autoSellIncome would be 0 until the NEXT tick after overflow started
+//
+// The reactive fix: expectedExcess is a Variable on ResourceStorage that subscribes
+// to amount/supply/demand/totalStorage. autoSellIncome = expectedExcess × marketSellPrice.
+// Both update immediately when any input changes — no tick required.
 
 describe('Settlement — auto-sell excess goods', () => {
+
+    // ── Structure tests ──────────────────────────────────────────────────────
+
     test('each marketResource has an autoSellIncome Variable starting at 0', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         const s = playerSettlement(game);
         expect(s.market.marketResources.length).toBeGreaterThan(0);
         for (const mr of s.market.marketResources) {
@@ -645,71 +732,264 @@ describe('Settlement — auto-sell excess goods', () => {
     });
 
     test('market.totalAutoSellIncome Variable exists and starts at 0', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         const s = playerSettlement(game);
         expect(s.market.totalAutoSellIncome).toBeDefined();
         expect(s.market.totalAutoSellIncome.currentValue).toBe(0);
     });
 
     test('game.totalAutoSellIncome SumAggModifier exists', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         expect(game.totalAutoSellIncome).toBeDefined();
     });
 
-    test('autoSellExcessGoods sets autoSellIncome to 0 when no overflow', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+    test('each ResourceStorage has an expectedExcess Variable starting at 0', () => {
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         const s = playerSettlement(game);
-        // Ensure no overflow by clearing excessAmount on all storages
         for (const rs of s.resourceStorages) {
-            if (rs.amount && rs.cumulates) rs.amount.excessAmount = 0;
-        }
-        s.autoSellExcessGoods();
-        for (const mr of s.market.marketResources) {
-            expect(mr.autoSellIncome.currentValue).toBe(0);
+            expect(rs.expectedExcess).toBeDefined();
+            expect(typeof rs.expectedExcess.currentValue).toBe('number');
+            expect(rs.expectedExcess.currentValue).toBe(0);
         }
     });
 
-    test('autoSellExcessGoods sets autoSellIncome to excess × price when overflow occurs', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+    // ── Reactivity tests (no timer tick needed) ──────────────────────────────
+    // These are the "tight" tests. Both previous bugs would have caused failures here.
+    // AUTO_SELL_TEST_SCENARIO has NoTerrain + only Storage buildings (no production),
+    // so expectedExcess and autoSellIncome start at 0 with no background noise.
+
+    test('expectedExcess is 0 when storage is not full, even with supply', () => {
+        // Bug 1 would have passed this (excessAmount was always 0 too), but
+        // Bug 2 would have been caught by the next test.
+        // This test ensures we don't produce false overflow when storage has room.
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         const s = playerSettlement(game);
-        // Pick the first tradeable resource that has a market resource
-        const mr = s.market.marketResources[0];
-        const rs = s.resourceStorages.find(r => r.resource === mr.resource);
-        expect(rs).toBeDefined();
-        // Simulate overflow: set excessAmount directly (normally set by Cumulator.aggregate())
-        const fakeExcess = 5.0;
-        rs.amount.excessAmount = fakeExcess;
-        s.autoSellExcessGoods();
-        const expectedIncome = fakeExcess * mr.marketSellPrice.currentValue;
-        expect(mr.autoSellIncome.currentValue).toBeCloseTo(expectedIncome, 4);
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+        expect(woodRs).toBeDefined();
+
+        // AUTO_SELL_TEST_SCENARIO starts with 50 wood, totalStorage = 400 (Storage size 2 × 200)
+        // Storage is well below max — add supply that won't overflow
+        const supplyVar = new Variable({ name: 'test supply', startingValue: 10 });
+        woodRs.addSupply(supplyVar);
+
+        // expectedExcess must be 0 — no overflow, no tick needed
+        expect(woodRs.expectedExcess.currentValue).toBe(0);
+
+        // Cleanup
+        woodRs.removeSupply(supplyVar);
     });
 
-    test('totalAutoSellIncome reflects sum of per-resource autoSellIncome', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+    test('expectedExcess updates immediately (no tick) when supply is added to full storage', () => {
+        // This is the core reactivity test.
+        // Bug 1: would fail because expectedExcess would be 0 (wrong formula)
+        // Bug 2: would fail because autoSellIncome wouldn't update until next tick
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         const s = playerSettlement(game);
-        // Set overflow on first two market resources
-        const mrs = s.market.marketResources.slice(0, 2);
-        for (const mr of mrs) {
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+        expect(woodRs).toBeDefined();
+
+        // Fill storage to max
+        const maxWood = woodRs.totalStorage.currentValue;
+        expect(maxWood).toBeGreaterThan(0);
+        woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
+
+        // Verify expectedExcess is still 0 before adding supply (no background production)
+        expect(woodRs.expectedExcess.currentValue).toBe(0);
+
+        // Add overflow supply — expectedExcess must update IMMEDIATELY (no tick)
+        // AUTO_SELL_TEST_SCENARIO has no production or consumption buildings for wood,
+        // so expectedExcess = exactly overflowAmount (no demand to reduce it).
+        const overflowAmount = 50;
+        const supplyVar = new Variable({ name: 'test overflow supply', startingValue: overflowAmount });
+        woodRs.addSupply(supplyVar);
+
+        // No timer tick — expectedExcess must already equal the overflow amount exactly
+        expect(woodRs.expectedExcess.currentValue).toBeCloseTo(overflowAmount, 4);
+
+        // Cleanup
+        woodRs.removeSupply(supplyVar);
+    });
+
+    test('expectedExcess returns to 0 immediately when overflow supply is removed', () => {
+        // Verifies the reactive chain works in reverse too.
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+
+        const maxWood = woodRs.totalStorage.currentValue;
+        woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
+
+        const supplyVar = new Variable({ name: 'test overflow supply', startingValue: 50 });
+        woodRs.addSupply(supplyVar);
+        expect(woodRs.expectedExcess.currentValue).toBeGreaterThan(0);
+
+        // Remove supply — expectedExcess must drop back to 0 immediately (no tick)
+        woodRs.removeSupply(supplyVar);
+        expect(woodRs.expectedExcess.currentValue).toBe(0);
+    });
+
+    test('autoSellIncome updates immediately (no tick) when expectedExcess changes', () => {
+        // This is the key test for Bug 2 (display lag).
+        // With the old imperative approach, autoSellIncome was only set during the tick.
+        // With the reactive approach, it updates as soon as expectedExcess changes.
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+        const woodMr = s.market.marketResources.find(mr => mr.resource === Resources.wood);
+        expect(woodMr).toBeDefined();
+
+        // Fill storage to max
+        const maxWood = woodRs.totalStorage.currentValue;
+        woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
+
+        // Verify autoSellIncome starts at 0 (no background production in AUTO_SELL_TEST_SCENARIO)
+        expect(woodMr.autoSellIncome.currentValue).toBe(0);
+
+        // Add overflow supply — autoSellIncome must update IMMEDIATELY (no tick)
+        const overflowAmount = 50;
+        const supplyVar = new Variable({ name: 'test overflow supply', startingValue: overflowAmount });
+        woodRs.addSupply(supplyVar);
+
+        // No timer tick — autoSellIncome must already be > 0
+        expect(woodMr.autoSellIncome.currentValue).toBeGreaterThan(0);
+
+        // The income must equal expectedExcess × marketSellPrice
+        const expectedIncome = woodRs.expectedExcess.currentValue * woodMr.marketSellPrice.currentValue;
+        expect(woodMr.autoSellIncome.currentValue).toBeCloseTo(expectedIncome, 4);
+
+        // Cleanup
+        woodRs.removeSupply(supplyVar);
+    });
+
+    test('autoSellIncome returns to 0 immediately when overflow supply is removed', () => {
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+        const woodMr = s.market.marketResources.find(mr => mr.resource === Resources.wood);
+
+        const maxWood = woodRs.totalStorage.currentValue;
+        woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
+
+        const supplyVar = new Variable({ name: 'test overflow supply', startingValue: 50 });
+        woodRs.addSupply(supplyVar);
+        expect(woodMr.autoSellIncome.currentValue).toBeGreaterThan(0);
+
+        // Remove supply — autoSellIncome must drop to 0 immediately (no tick)
+        woodRs.removeSupply(supplyVar);
+        expect(woodMr.autoSellIncome.currentValue).toBe(0);
+    });
+
+    test('autoSellIncome uses marketSellPrice (not buy price)', () => {
+        // Verifies the correct price factor is used in the reactive chain.
+        // AUTO_SELL_TEST_SCENARIO has no wood demand, so expectedExcess = exactly overflowAmount.
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+        const woodMr = s.market.marketResources.find(mr => mr.resource === Resources.wood);
+
+        const maxWood = woodRs.totalStorage.currentValue;
+        woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
+
+        const overflowAmount = 10;
+        const supplyVar = new Variable({ name: 'test overflow supply', startingValue: overflowAmount });
+        woodRs.addSupply(supplyVar);
+
+        // Sell price < buy price (sell price factor < 1, buy price factor > 1)
+        expect(woodMr.marketSellPrice.currentValue).toBeLessThan(woodMr.marketBuyPrice.currentValue);
+
+        // autoSellIncome must equal overflowAmount × SELL price (not buy price)
+        const expectedSellIncome = overflowAmount * woodMr.marketSellPrice.currentValue;
+        const expectedBuyIncome = overflowAmount * woodMr.marketBuyPrice.currentValue;
+        expect(woodMr.autoSellIncome.currentValue).toBeCloseTo(expectedSellIncome, 4);
+        expect(woodMr.autoSellIncome.currentValue).not.toBeCloseTo(expectedBuyIncome, 4);
+
+        woodRs.removeSupply(supplyVar);
+    });
+
+    test('totalAutoSellIncome reactively reflects sum of per-resource autoSellIncome', () => {
+        // Verifies the SumAggModifier chain is wired correctly.
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
+        const s = playerSettlement(game);
+
+        // Set overflow on two different resources (wood and stone both have storage in AUTO_SELL_TEST_SCENARIO)
+        const supplyVars = [];
+        let resourcesWithOverflow = 0;
+        for (const mr of s.market.marketResources.slice(0, 3)) {
             const rs = s.resourceStorages.find(r => r.resource === mr.resource);
-            if (rs && rs.cumulates) rs.amount.excessAmount = 3.0;
+            if (!rs || !rs.cumulates) continue;
+            const maxAmount = rs.totalStorage.currentValue;
+            rs.amount.setNewBaseValue(maxAmount, 'test: fill to max');
+            const sv = new Variable({ name: `test supply ${mr.resource.name}`, startingValue: 20 });
+            rs.addSupply(sv);
+            supplyVars.push({ rs, sv });
+            resourcesWithOverflow++;
+            if (resourcesWithOverflow >= 2) break;
         }
-        s.autoSellExcessGoods();
+        expect(resourcesWithOverflow).toBeGreaterThanOrEqual(1);
+
+        // totalAutoSellIncome must equal sum of all per-resource autoSellIncome (no tick needed)
         const expectedTotal = s.market.marketResources.reduce(
             (sum, mr) => sum + mr.autoSellIncome.currentValue, 0
         );
+        expect(expectedTotal).toBeGreaterThan(0);
         expect(s.market.totalAutoSellIncome.currentValue).toBeCloseTo(expectedTotal, 4);
+
+        // Cleanup
+        for (const { rs, sv } of supplyVars) rs.removeSupply(sv);
     });
 
-    test('autoSellExcessGoods does not call addToTreasury (income flows via Variable modifier)', () => {
-        const game = freshGame(SCENARIOS.banditRaid);
+    test('income flows via Variable modifier chain (no addToTreasury call)', () => {
+        // Verifies the architectural constraint: auto-sell income must flow through
+        // the Variable modifier chain (treasury ← totalAutoSellIncome ← autoSellIncome),
+        // NOT via direct addToTreasury() calls. This ensures the treasury tooltip
+        // shows a breakdown and the income is visible before the tick.
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         const s = playerSettlement(game);
-        // Spy on addToTreasury — it should NOT be called by autoSellExcessGoods
-        const spy = jest.fn();
-        s.addToTreasury = spy;
-        const mr = s.market.marketResources[0];
-        const rs = s.resourceStorages.find(r => r.resource === mr.resource);
-        rs.amount.excessAmount = 5.0;
-        s.autoSellExcessGoods();
+        const spy = jest.spyOn(game, 'addToTreasury');
+
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+        const maxWood = woodRs.totalStorage.currentValue;
+        woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
+
+        const supplyVar = new Variable({ name: 'test overflow supply', startingValue: 50 });
+        woodRs.addSupply(supplyVar);
+
+        // autoSellIncome is now > 0 — but addToTreasury must NOT have been called
+        expect(s.market.marketResources.find(mr => mr.resource === Resources.wood).autoSellIncome.currentValue).toBeGreaterThan(0);
         expect(spy).not.toHaveBeenCalled();
+
+        woodRs.removeSupply(supplyVar);
+        spy.mockRestore();
+    });
+
+    // ── Regression test ──────────────────────────────────────────────────────
+
+    test('Cumulator.aggregate() sets excessAmount > 0 when storage is full and production overflows (end-to-end)', () => {
+        // Regression test for Bug 1: excessAmount was always 0 because aggregate() used
+        // expectedChange = currentValue - baseValue, and currentValue was already clamped to max.
+        // Fix: aggregate() now applies modifiers directly to baseValue without clamping.
+        //
+        // This test would have FAILED with the old code (excessAmount always 0).
+        // It also verifies the full end-to-end path: timer tick → aggregate() → excessAmount > 0.
+        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
+        const s = playerSettlement(game);
+
+        const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
+        expect(woodRs).toBeDefined();
+        expect(woodRs.cumulates).toBe(true);
+
+        // Fill wood storage to max so any further supply overflows
+        const maxWood = woodRs.totalStorage.currentValue;
+        expect(maxWood).toBeGreaterThan(0);
+        woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
+
+        // Add a large supply so aggregate() sees overflow
+        woodRs.addSupply(new Variable({ name: 'test wood supply', startingValue: 50 }));
+
+        // Tick the timer — this calls Cumulator.aggregate() on all resource storages
+        game.gameClock.setNewBaseValue(1, 'test tick');
+
+        // excessAmount must be > 0: storage was full (maxWood) and supply was +50
+        expect(woodRs.amount.excessAmount).toBeGreaterThan(0);
     });
 });

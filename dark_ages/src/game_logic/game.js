@@ -95,9 +95,9 @@ class Game {
             }
         );
         // Auto-sell overflow income: sum of all settlements' market.totalAutoSellIncome.
-        // Each tick, Settlement.autoSellExcessGoods() updates per-resource autoSellIncome Variables,
-        // which aggregate into market.totalAutoSellIncome, which aggregates here.
-        // This makes auto-sell income visible in the treasury expectedChange tooltip.
+        // autoSellIncome per resource is now a reactive Variable (expectedExcess × marketSellPrice),
+        // updated whenever supply/demand/storage changes — no imperative per-tick update needed.
+        // This makes auto-sell income visible in the treasury expectedChange tooltip immediately.
         this.totalAutoSellIncome = new SumAggModifier(
             {
                 name: "Total auto-sell overflow income",

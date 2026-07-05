@@ -308,9 +308,6 @@ export class Settlement {
         this.gameClock.subscribe(() => {
             this.adjustCoalDemand();
         });
-        this.gameClock.subscribe(() => {
-            this.autoSellExcessGoods();
-        });
     }
     addBuilding(building) {
         if (building instanceof ResourceBuilding) {
@@ -399,44 +396,6 @@ export class Settlement {
         if (tempFactor !== this.tempFactor) {
             this.popDemands.coal.idealAmount.setNewBaseValue(1 - 0.5*tempFactor, 'determined by season');
             this.tempFactor = tempFactor;
-        }
-    }
-    /**
-     * Auto-sell excess goods to the market.
-     * Called each tick. For each market resource, updates the autoSellIncome Variable:
-     * - If storage overflowed this tick (excessAmount > 0): income = excess × marketSellPrice
-     * - Otherwise: income = 0
-     *
-     * The income flows into the treasury automatically via the Variable modifier chain:
-     *   autoSellIncome → market.totalAutoSellIncome → totalAutoSellIncomeModifier on treasury
-     * No opt-in required — any overflow is always sold automatically.
-     * No direct addToTreasury() call needed here; the Cumulator handles it via modifiers.
-     */
-    autoSellExcessGoods() {
-        for (const marketResource of this.market.marketResources) {
-            const resourceStorage = this.resourceStorages.find(
-                rs => rs.resource === marketResource.resource
-            );
-            if (!resourceStorage || !resourceStorage.cumulates) continue;
-            const excess = resourceStorage.amount.excessAmount;
-            const income = (excess && excess > 0)
-                ? excess * marketResource.marketSellPrice.currentValue
-                : 0;
-            // Always update the Variable (to 0 when no overflow) so the tooltip stays accurate
-            marketResource.autoSellIncome.setNewBaseValue(
-                income,
-                income > 0
-                    ? `${excess.toFixed(2)} units overflowed × sell price ${marketResource.marketSellPrice.currentValue.toFixed(2)}`
-                    : 'no overflow this tick'
-            );
-            if (income > 0) {
-                Logger.debug(`Auto-sold excess ${marketResource.resource.name}`, {
-                    settlement: this.name,
-                    excess,
-                    income,
-                    day: this.gameClock?.currentValue,
-                });
-            }
         }
     }
     addWorkersToBuilding(building, amount) {

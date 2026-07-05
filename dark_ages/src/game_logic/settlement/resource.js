@@ -35,7 +35,7 @@ export class ResourceStorage {
         this.supply = new VariableModifier({name: `${this.resource.name} daily production`, startingValue:0, type:addition, modifiers:[]});
         this.demand = new VariableModifier({name: `${this.resource.name} daily demand`, startingValue:0,  type:subtraction, modifiers:[]});
         this.change = new Variable({name: "prospective change", startingValue:0,  type:subtraction, modifiers:[this.supply, this.demand]})
-        let amountProps = {name: `${this.resource.name} amount`, startingValue: this.resource.startingAmount || 0, 
+        let amountProps = {name: `${this.resource.name} amount`, startingValue: this.resource.startingAmount || 0,
         min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, modifiers: [this.supply, this.demand]};
         if (this.cumulates) {
             this.amount = new Cumulator(amountProps);
@@ -43,6 +43,29 @@ export class ResourceStorage {
             amountProps.name = `Excess ${this.resource.name}`
             this.amount = new Variable(amountProps);
         }
+        // expectedExcess: how much production would overflow storage this tick.
+        // = max(0, baseValue + supply - demand - totalStorage)
+        // Updated reactively whenever amount, supply, demand, or totalStorage changes.
+        // Used by Market to compute autoSellIncome reactively (so treasury expectedChange
+        // reflects current overflow without waiting for the next tick's aggregate()).
+        this.expectedExcess = new Variable({name: `${this.resource.name} expected overflow`, startingValue: 0});
+        const updateExpectedExcess = () => {
+            if (!this.cumulates || !this.resource.storageMultiplier) {
+                // Non-accumulating or unlimited storage resources never overflow
+                return;
+            }
+            const base = this.amount.baseValue;
+            const net = this.supply.variable.currentValue - this.demand.variable.currentValue;
+            const maxStorage = this.totalStorage.currentValue;
+            const excess = Math.max(0, base + net - maxStorage);
+            this.expectedExcess.setNewBaseValue(excess, `overflow: ${base.toFixed(2)} + ${net.toFixed(2)} - ${maxStorage.toFixed(2)}`);
+        };
+        this.amount.subscribe(updateExpectedExcess);
+        this.totalStorage.subscribe(updateExpectedExcess);
+        // Also update when supply or demand changes (they don't always trigger amount recalculate)
+        this.supply.subscribe(updateExpectedExcess);
+        this.demand.subscribe(updateExpectedExcess);
+
         props.gameClock.subscribe(() => {
             this.updateDemands(0);
         });

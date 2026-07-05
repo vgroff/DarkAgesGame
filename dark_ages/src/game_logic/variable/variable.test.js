@@ -445,31 +445,32 @@ describe('Cumulator', () => {
     });
 
     test('excessAmount is 0 when storage is not full', () => {
-        // excessAmount is computed in aggregate() as max(0, baseValue + expectedChange - max).
-        // When baseValue + expectedChange <= max, excessAmount = 0.
+        // excessAmount is computed in aggregate() by applying all modifiers to baseValue
+        // without the min/max clamp, then comparing to max.
+        // When uncapped value <= max, excessAmount = 0.
         const timer = makeTimer();
         const maxVar = v(20, 'max');
         const supply = new VariableModifier({ startingValue: 3, type: addition });
         const c = new Cumulator({ name: 'c', startingValue: 0, timer, max: maxVar, modifiers: [supply] });
-        // baseValue=0, supply=+3, max=20 → no overflow
-        c.recalculateLastChange();
+        // baseValue=0, supply=+3, uncapped=3, max=20 → no overflow
         c.aggregate();
         expect(c.excessAmount).toBe(0);
     });
 
-    test('excessAmount formula: positive when baseValue + expectedChange exceeds max', () => {
-        // Test the aggregate() formula directly by setting up the exact state it needs.
-        // aggregate() computes: uncapped = baseValue + expectedChange; excess = uncapped - max.
-        // We set expectedChange manually to simulate a state where overflow occurs.
+    test('excessAmount is positive when production exceeds storage capacity', () => {
+        // The key regression test: excessAmount must be non-zero when production overflows storage,
+        // even when currentValue is already clamped to max (which was the old bug — using
+        // expectedChange = currentValue - baseValue gave 0 because currentValue was already clamped).
+        // Fix: aggregate() now applies modifiers directly to baseValue without clamping.
         const timer = makeTimer();
         const maxVar = v(5, 'max');
         const supply = new VariableModifier({ startingValue: 3, type: addition });
+        // baseValue=3, supply=+3 → uncapped=6, max=5 → excessAmount=1
+        // With the old bug: currentValue was clamped to 5, so expectedChange = 5-3 = 2,
+        // uncapped = 3+2 = 5 = max, giving excessAmount=0 (wrong).
         const c = new Cumulator({ name: 'c', startingValue: 3, timer, max: maxVar, modifiers: [supply] });
-        // Manually set expectedChange to 3 (the raw supply value) to simulate the state
-        // where baseValue(3) + expectedChange(3) = 6 > max(5), giving excess = 1.
-        c.expectedChange = 3;
         c.aggregate();
-        expect(c.excessAmount).toBeGreaterThan(0);
+        expect(c.excessAmount).toBeCloseTo(1, 5);
     });
 
     test('valueAtTurnStart is updated on each tick', () => {
