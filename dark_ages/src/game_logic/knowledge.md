@@ -144,11 +144,14 @@ Calls `addGameMessage()` with rebellion text. If `playerCharacter.settlements.le
 Imports building, resource, terrain, trait, event, and research classes so all string literals are replaced with class-based references. Renames are caught at import time rather than silently breaking at runtime.
 
 ### Exports
-- `SCENARIOS` — object keyed by scenario id (`newGame`, `banditRaid`)
-- `SCENARIO_LIST` — `Object.values(SCENARIOS)` array (used by `ScenarioSelectUI`)
+- `SCENARIOS` — object keyed by scenario id (`newGame`, `testScenario`, `banditRaid`)
+- `SCENARIO_LIST` — `Object.values(SCENARIOS)` array
 - `TERRAIN_OPTIONS` — array of `{ id, label, description }` for the terrain picker
 - `DIFFICULTY_PRESETS` — `intended` and `easy` preset objects
 - `DIFFICULTY_SLIDER_LIMITS` — min/max/step/default for each difficulty slider
+
+### `testScenario`
+Mid-game playtest scenario used as the **base** for Custom Scenario mode. Provides buildings, research, army, and traits. `ScenarioSelectUI` spreads this into the final config when Custom Scenario is selected, then overwrites the fields the player has customised. `banditRaid` is defined as `{ ...testScenario, forceEventsOnDayOne: [BanditRaid.name], banditRaidBanDays: 0 }`.
 
 ### Scenario Shape
 See the top-level `knowledge.md` Scenario System section for the full field reference.
@@ -174,42 +177,78 @@ It is used **only for name lookups** (e.g. `Research.tree.tools[1].name === "Iro
 
 ## `ScenarioSelectUI.js` — Scenario Selection Screen
 
-React class component shown before the game starts.
+React class component shown before the game starts. Two top-level modes selectable via card buttons:
+1. **New Game** — standard start with terrain selector, always-visible difficulty preset buttons, and collapsible advanced sliders
+2. **Custom Scenario** — full playtest builder; load a preset then tweak everything via collapsible sections
+
+### Design rule
+No loose string literals for building names, resource names, or research names. Uses `Building.name` static properties, `Resources.x.name`, `Research.tree.category[i].name`, and `MilitaryUnits.meleeUnitNames`/`bowUnitNames`.
 
 ### Props
 - `onStart: (scenarioConfig) => void` — called when player clicks "Begin"
 
 ### State
-- `selectedId` — id of the currently selected scenario (default: `'default'`)
-- `debugOverrides` — `{ forceEventsOnDayOne: [], banditRaidBanDays: null, skipTraitSelection: false, startingTreasury: null }`
-- `showDebug` — boolean; controls visibility of debug options panel
+- `selectedId` — `'newGame'` or `'customScenario'`
+- `difficulty` — New Game difficulty values (from `difficultyFromScenario`)
+- `activePreset` — `'intended'` | `'easy'` | `null` (null when sliders diverge from any preset)
+- `difficultyOpen` — boolean; controls collapsible advanced difficulty sliders
+- `custom` — Custom Scenario field values (from `customFromScenario`); includes `startingBuildingSizes`, `startingBuildingUpgrades`, `preResearched`, `startingArmy`
+- `customPreset` — `'testScenario'` | `'banditRaid'` | `null`
+- `customSections` — `{ popTreasury, terrain, buildings, research, army, resources, events, difficultyMods }` booleans
 
 ### Key Methods
-- `getSelectedScenario()` — returns the scenario object for `selectedId`
-- `buildFinalConfig()` — merges selected scenario with debug overrides; `forceEventsOnDayOne` is a union; other overrides take precedence only if non-null/non-false
-- `toggleDebugEvent(eventName)` — adds/removes event name from `debugOverrides.forceEventsOnDayOne`
-- `setDebugOverride(key, value)` — sets a single debug override key
+- `applyPreset(presetId)` — loads a `DIFFICULTY_PRESETS` entry into `difficulty` state (preserves current terrain)
+- `setDifficultyField(field, val)` — updates one field in `difficulty`; clears `activePreset` unless field is `playerTerrain`
+- `loadCustomPreset(presetId)` — loads a `SCENARIOS` entry into `custom` state via `customFromScenario`
+- `setCustomField(field, val)` — updates one field in `custom`; clears `customPreset`
+- `setCustomResource(resourceName, val)` — updates one entry in `custom.startingResources`
+- `setCustomBuildingSize(buildingName, val)` — updates one entry in `custom.startingBuildingSizes`
+- `setCustomBuildingUpgrade(buildingName, upgradeIndex)` — sets upgrade index (-1 = none) in `custom.startingBuildingUpgrades`
+- `toggleCustomResearch(researchName)` — adds/removes research name from `custom.preResearched`
+- `setCustomArmyUnit(unitName, val)` — updates one entry in `custom.startingArmy`
+- `toggleCustomEvent(eventName)` — adds/removes event name from `custom.forceEventsOnDayOne`
+- `toggleCustomSection(section)` — toggles a collapsible section open/closed
+- `buildFinalConfig()` — builds the final scenario config object to pass to `onStart`
 
-### Debug Panel
-- Force events on day 1: checkboxes for all 8 forceable events; scenario-locked events shown as disabled
-- Skip trait selection: checkbox; disabled if scenario already sets it
-- Bandit raid ban period: slider 0–48 days + Reset button
-- Starting treasury: slider 0–2000 gold (step 10) + Reset button
+### `buildFinalConfig()` logic
+- **New Game**: spreads `SCENARIOS.newGame`, then overwrites all difficulty fields from `difficulty` state
+- **Custom Scenario**: spreads `SCENARIOS.testScenario` (structural base), then overwrites all custom fields including `startingBuildingSizes`, `startingBuildingUpgrades`, `preResearched`, `startingArmy`; `id` is set to `'customScenario'`
 
-### Difficulty Panel (New Game only)
-Sliders and checkboxes for difficulty options. All values stored in `difficulty` state object:
-- **Starting gold**: 10–30 (step 5)
-- **Event grace period**: 12–24 days (step 1)
-- **Starting labour time**: 500–1000 (step 50) — 500 = intended, 1000 = easy. Applied in `_applyScenario` step 13.
-- **Research rate bonus**: 1.0–1.15 (step 0.01)
-- **Productivity bonus**: 1.0–1.05 (step 0.01)
-- **Legitimacy bonus**: 0.0–0.05 (step 0.01)
-- **Decent first year harvest**: checkbox
-- **Auto-fill traits**: checkbox
-- **Settlement Terrain**: radio-style terrain selector
+### Helper functions (module-level)
+- `difficultyFromScenario(scenario, currentTerrain)` — extracts difficulty fields from a scenario object
+- `customFromScenario(scenario)` — extracts all custom fields (including buildings/research/army) from a scenario object
+- `toSliderValue(field, value)` / `fromSliderValue(field, sliderVal)` — convert between `null` and slider numeric values
 
-### `ScenarioTag` helper
-Small coloured pill badge shown in scenario cards for quick summary info.
+### Module-level data constants (no raw strings)
+- `CUSTOM_BUILDINGS` — array of `{ cls, label, maxSize, upgrades: [{label, index}] }` for all 19 buildable buildings; upgrade labels use `Housing.woodenHuts`, `Roads.gravelPath`, `Toolmaker.ironBlacksmith`, etc.
+- `CUSTOM_RESEARCH_CATEGORIES` — array of `{ label, items }` using `Research.tree.category` arrays for name lookups
+- `CUSTOM_ARMY_UNITS` — derived from `MilitaryUnits.meleeUnitNames` + `MilitaryUnits.bowUnitNames`
+- `EDITABLE_RESOURCES` — array of `{ key: Resources.x.name, label, max }` for all non-military tradeable resources + weapon stocks
+
+### New Game Panel (`DifficultyPanel`)
+- **Terrain selector** (always visible)
+- **Difficulty preset buttons** (always visible): Intended / Easy — clicking applies all preset values
+- **Collapsible advanced sliders** (`CollapsibleHeader` toggle, shows "custom" badge when presets diverge):
+  - Sliders: Starting gold, Event grace period, Starting labour time, Battle casualty death rate, Research rate bonus, Productivity bonus, Legitimacy bonus
+  - Checkboxes: Decent first year harvest, Auto-fill traits
+
+### Custom Scenario Panel (`CustomScenarioPanel`)
+Collapsible sections (all toggled via `CollapsibleHeader`):
+- **Load Preset**: buttons for `testScenario` and `banditRaid` presets
+- **Population & Treasury** (default open): population, treasury, labour time sliders + checkboxes
+- **Settlement Terrain** (default open): `TerrainSelector`
+- **Buildings** (default collapsed): size slider per building (0–maxSize) + upgrade pill buttons when size > 0; uses `CUSTOM_BUILDINGS`
+- **Research** (default collapsed): pill-toggle checkboxes grouped by category; uses `CUSTOM_RESEARCH_CATEGORIES`
+- **Army** (default collapsed): soldier count sliders per unit type; uses `CUSTOM_ARMY_UNITS`
+- **Starting Resources** (default collapsed): sliders for all editable resources; uses `EDITABLE_RESOURCES`
+- **Force Events on Day 1** (default collapsed): checkboxes for all 8 forceable events + bandit raid ban period slider
+- **Difficulty Modifiers** (default collapsed): battle casualty death rate, research rate bonus, productivity bonus, legitimacy bonus, event grace period
+
+### Helper components
+- `CollapsibleHeader` — clickable header with ▲/▼ toggle and optional badge
+- `DifficultySlider` — labelled MUI `Slider` with formatted value display and optional hint text
+- `TerrainSelector` — pill-button row for selecting terrain from `TERRAIN_OPTIONS`
+- `UpgradeButton` — pill button for selecting a building upgrade level
 
 ---
 

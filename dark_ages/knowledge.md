@@ -175,10 +175,12 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 **`ScenarioSelectUI`** (React class component):
 - Props: `onStart: (scenarioConfig) => void`
-- Shows scenario cards (clickable), summary tags, collapsible debug options panel
-- Debug options: force events on day 1 checkboxes, skip trait selection, bandit raid ban slider (0–48), starting treasury slider (0–2000)
-- `buildFinalConfig()` merges selected scenario with debug overrides before calling `onStart`
-- Scenario-locked options shown as disabled/italic with "(scenario)" label
+- Two top-level modes: **New Game** and **Custom Scenario** (selected via card buttons)
+- **New Game**: terrain selector (always visible) + always-visible Intended/Easy preset buttons + collapsible advanced sliders
+- **Custom Scenario**: full playtest builder — load `testScenario` or `banditRaid` as a preset, then adjust via collapsible sections: Population & Treasury, Settlement Terrain, Buildings (sizes + upgrades), Research (per-item checkboxes), Army (unit counts), Starting Resources, Force Events on Day 1, Difficulty Modifiers
+- `buildFinalConfig()` builds the final config: New Game spreads `SCENARIOS.newGame` + difficulty overrides; Custom Scenario spreads `SCENARIOS.testScenario` (structural base) + all custom fields including `startingBuildingSizes`, `startingBuildingUpgrades`, `preResearched`, `startingArmy`
+- No loose string literals — uses `Building.name` statics, `Resources.x.name`, `Research.tree.category[i].name`, `MilitaryUnits.meleeUnitNames`/`bowUnitNames`
+- Helper components: `CollapsibleHeader`, `DifficultySlider`, `TerrainSelector`, `UpgradeButton`
 
 **`App.js` flow:**
 - `scenarioChosen` state (boolean) controls whether `ScenarioSelectUI` or `GameUI` is shown
@@ -187,6 +189,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - "↩ Scenario Select" button stops game clock and returns to scenario select
 - Loading a save file also sets `scenarioChosen = true` (skips scenario select)
 - Load save file input is shown on both the scenario select screen and the game screen
+- Custom Scenario mode passes a config with `id: 'customScenario'` — `Game` treats it identically to any other scenario config
 
 ### UI Architecture
 

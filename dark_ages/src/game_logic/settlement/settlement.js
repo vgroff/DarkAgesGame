@@ -32,6 +32,7 @@ export class Settlement {
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
         this.addToTreasury = props.addToTreasury || null; // Optional callback: (amount, reason) => void
+        this.addGameMessage = props.addGameMessage || null; // Optional callback: (message) => void
         if (!this.handleRebellion || !this.gameClock) {
             throw Error("Settlement needs gameClock and handleRebellion");
         }
@@ -272,7 +273,7 @@ export class Settlement {
             new Blizzard({settlements: [this], timer: this.gameClock}),
             new RatsInStorage({settlements: [this], timer: this.gameClock}),
             new NomadsArrive({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury}),
-            new BanditRaid({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
+            new BanditRaid({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury, addGameMessage: this.addGameMessage, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
         ] : [];
         this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
 

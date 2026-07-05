@@ -9,9 +9,14 @@ For the following, I am giving you auto-approved edit perms. This means I will n
 
 Unverifided changed
 - The trading auto-selling - should be in the treasury now, nicely broken down (and should be correct)
+    - load a scenario with maxed out wood
+
+
 
 
 ============================================================================
+
+What I'd like to do is have a python folder dark_ages/simulations where we can easily run simulations of some of the mathematics that is happening. 
 
 Immediate fixes:
 - Population growth - check the maths
@@ -27,7 +32,6 @@ Immediate fixes:
     - how much research should you really start with?
 - Maybe the "acceptable ration" should be closer to 0.5 than 0.6, it kind of crushes productivity improvements afterwards
     - Definitely a thing, but we should also be careful to keep the early game playable, even in the intended start is not the "real" start
-- Labour time starting value (between 500-1000)
 
 MVP fixes:
 - ignore anything relating to saving and loading
@@ -42,9 +46,12 @@ MVP content:
     - Do one less level of noble privileges for celts? Or make it weaker? Or worse legitimacy overall?
 - Are there spots we can add more information for tooltips - Research effects?
 
+MVP balance:
+- Can you reasonably survive being raided by bandits?
+    - Maybe they don't take all resources (or it's more balanced between building damage and resources)
+    - Possibly test this with AI using different values?
+
 MVP changes:
-- What exactly do the Faction traits do? is this culture or different? What happens to these when leader of settlement changes?
-    - I think it just holds privileges and research?
 - Make the year longer, maybe 4 days per season instead of 3 - could this cause any problems do you think?
 - Treasury should be held on a per-faction basis, not per-settlement (if it isn't already)
 
@@ -52,6 +59,7 @@ MVP code stuff:
 - Tests, unit tests
 - scenario loading tests (no unemployed, variables snapped etc...)
 - Refactor/rewrites/cleanups
+- shortbowmen should be shortbows in the code (same with warbowmen)(they have the correct display text at least...)
 
 ============================================================================
 

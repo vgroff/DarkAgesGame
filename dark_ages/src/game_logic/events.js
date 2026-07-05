@@ -1170,11 +1170,14 @@ export class BanditRaid extends RegularSettlementEvent {
         // Don't fire for first 2 years
         this.bannedUntil = daysInYear * 2;
         this.addToTreasury = props.addToTreasury || null;
+        this.addGameMessage = props.addGameMessage || null;
         // Fraction of battle casualties that are permanent deaths (rest recover as injured).
         // Default 0.4 (40% die). Set by difficulty slider via scenario → settlement → here.
         this.battleCasualtyDeathRate = props.battleCasualtyDeathRate ?? 0.4;
         this._battleState = null;
         this._banditArmy = null;
+        this._raidSummary = null;   // set when raid is applied without a battle (tribute/do-nothing)
+        this._tributePaid = null;   // gold amount paid as tribute, if applicable
     }
     eventShouldFire_() { return successToTruthy(rollSuccess(0.3)); }
     getBonuses() { return []; }
@@ -1201,9 +1204,9 @@ export class BanditRaid extends RegularSettlementEvent {
             const tributeCost = Math.round(pop * 0.8);
             Logger.info(`Bandit raid: tribute paid`, { cost: tributeCost, day: this.timer.currentValue });
             if (this.addToTreasury) {
-                // Deduct from treasury — negative amount
                 this.addToTreasury(-tributeCost, 'paid tribute to bandits');
             }
+            this._tributePaid = tributeCost;
             // Apply legitimacy malus via super
             super.applyChoice(eventChoice);
         } else if (eventChoice.name.startsWith("Fight them off")) {
@@ -1234,7 +1237,8 @@ export class BanditRaid extends RegularSettlementEvent {
             // Don't unpause — battle continues
         } else {
             // Do nothing — apply raid
-            this._applyRaid(settlement, false, false);
+            const summary = this._applyRaid(settlement, false, false);
+            this._raidSummary = summary;
             super.applyChoice(eventChoice);
         }
     }
@@ -1245,30 +1249,27 @@ export class BanditRaid extends RegularSettlementEvent {
                 rs.oneOffDemand(rs.amount.baseValue, 'bandit raid');
             }
         }
-        // Zero treasury
-        if (this.addToTreasury) {
-            // We can't directly zero treasury, but we can add a large negative
-            // This is a limitation — we just drain what we can
-        }
         // Destroy 1-3 random flammable buildings
         const flammable = settlement.getBuildings().filter(b => b.flammable && b.size.currentValue > 0);
         const numDestroyed = Math.min(flammable.length, 1 + Math.floor(Math.random() * 3));
+        const buildingsDestroyed = [];
         for (let i = 0; i < numDestroyed; i++) {
             const idx = Math.floor(Math.random() * flammable.length);
             const building = flammable.splice(idx, 1)[0];
             const sizeChange = playerFled ? -Math.min(building.size.currentValue, 2) : -1;
             new SpecificBuildingChangeSizeBonus({ building: building.name, amount: sizeChange }).activate(settlement);
+            buildingsDestroyed.push(building.name);
         }
         // Civilian deaths
         const pop = settlement.populationSizeExternal.currentValue;
         const deathRate = playerFled ? (0.05 + 0.07 * Math.random()) * 1.5 : (0.05 + 0.03 * Math.random());
-        const deaths = -Math.round(pop * deathRate);
-        if (deaths < 0) {
-            new ChangePopulationBonus({ name: "bandit raid deaths", amount: deaths }).activate(settlement);
+        const civilianDeaths = Math.round(pop * deathRate);
+        if (civilianDeaths > 0) {
+            new ChangePopulationBonus({ name: "bandit raid civilian deaths", amount: -civilianDeaths }).activate(settlement);
         }
         // Aftermath penalties
-        const totalDead = Math.abs(deaths);
-        applyBattleAftermath(settlement, false, playerFled, totalDead, this.timer);
+        applyBattleAftermath(settlement, false, playerFled, civilianDeaths, this.timer);
+        return { buildingsDestroyed, civilianDeaths };
     }
     // Called from BattleUI to advance battle state
     advanceBattle(choice) {
@@ -1332,9 +1333,12 @@ export class BanditRaid extends RegularSettlementEvent {
             state.totalCasualties = totalCasualties;
             state.totalDead       = totalDead;
             state.totalInjured    = totalInjured;
-            this._applyRaid(settlement, true, false);
-            this.timer.unforceStopTimer("Event: " + this.name);
-            this._battleState = null;
+            const raidSummary = this._applyRaid(settlement, true, false);
+            state.raidSummary = raidSummary;
+            state.ended = true;
+            state.playerWon = false;
+            state.playerFled = true;
+            this._endEventCallback = () => this.timer.unforceStopTimer("Event: " + this.name);
             return;
         }
 
@@ -1370,10 +1374,12 @@ export class BanditRaid extends RegularSettlementEvent {
             state.totalDead       = totalDead;
             state.totalInjured    = totalInjured;
             Logger.info('Battle lost vs bandits', { round: state.round, playerStrength: playerTotal, enemyStrength: enemyTotal, totalCasualties, totalDead, totalInjured, day: this.timer.currentValue });
-            this._applyRaid(settlement, false, true);
+            const raidSummary = this._applyRaid(settlement, false, true);
+            state.raidSummary = raidSummary;
             state.log.push({ text: playerTotal <= 0 ? "💀 Your forces are overwhelmed!" : "💀 The battle drags on — your forces are exhausted and retreat.", vars: {} });
             state.ended = true;
             state.playerWon = false;
+            state.playerFled = false;
             this._endEventCallback = () => this.timer.unforceStopTimer("Event: " + this.name);
         }
     }
@@ -1528,22 +1534,7 @@ function buildPlayerArmy(settlement) {
         }
     });
 
-    // Mobilised civilians — only contribute if the settlement has melee weapons.
-    // Unarmed civilians have no combat value and should not be counted.
-    const hasMeleeWeapons = army.meleeCount > 0;
-    if (hasMeleeWeapons) {
-        const pop = settlement.populationSizeExternal.currentValue;
-        const legitimacyMod = 0.7 + 0.3 * Math.min(1, settlement.localLegitimacy ? settlement.localLegitimacy.currentValue : 0);
-        const mobilised = Math.floor(pop * 0.30 * legitimacyMod);
-        if (mobilised > 0) {
-            army.meleeStrength.addModifier(new VariableModifier({
-                name: `${mobilised} mobilised civilians (×0.5 each, legitimacy ${Math.round(legitimacyMod * 100)}%)`,
-                startingValue: mobilised * 0.5,
-                type: addition
-            }));
-            army.meleeCount += mobilised;
-        }
-    }
+    // Only armed units fight — no unarmed civilian mobilisation.
 
     // Strategy: use the leader's actual strategy Variable directly so the tooltip
     // shows the full breakdown (traits, culture bonuses, etc.) just like the character page.
@@ -1744,6 +1735,14 @@ function applyBattleAftermath(settlement, playerWon, playerFled, totalPlayerDead
     const pop = settlement.populationSizeExternal.currentValue;
     const deathRate = totalPlayerDead / Math.max(1, pop);
 
+    // Remove the dead from the settlement population immediately.
+    if (totalPlayerDead > 0) {
+        const currentPop = settlement.populationSizeInternal.baseValue;
+        const newPop = Math.max(1, currentPop - totalPlayerDead);
+        settlement.populationSizeInternal.setNewBaseValue(newPop, `${totalPlayerDead} killed in battle`);
+        Logger.info(`Battle: removed ${totalPlayerDead} dead from population (${Math.round(currentPop)} → ${Math.round(newPop)})`, { day: timer.currentValue });
+    }
+
     if (playerWon) {
         new TemporaryHappinessBonus({
             name: "victory celebration", amount: 0.06,
@@ -1876,6 +1875,40 @@ export class EventComponent extends UIBase {
                             You chose to: {this.event.appliedChoice.getText().map((text, i) => {return <span key={i}>{text}<br /></span>})}
                         </div>
                     : ''}
+                    {this.event._tributePaid != null && (
+                        <div style={{ backgroundColor: '#fff8f0', border: '1px solid #e0c8a0',
+                                      borderRadius: '4px', padding: '8px 12px', margin: '10px 0',
+                                      fontSize: '13px' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#5a3e00' }}>
+                                💰 Tribute paid
+                            </div>
+                            <div style={{ color: '#7a3800' }}>
+                                {this.event._tributePaid} gold paid. The bandits leave without attacking.
+                            </div>
+                        </div>
+                    )}
+                    {this.event._raidSummary && (
+                        <div style={{ backgroundColor: '#fdf0f0', border: '1px solid #e0a0a0',
+                                      borderRadius: '4px', padding: '8px 12px', margin: '10px 0',
+                                      fontSize: '13px' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '6px', color: '#7a0000' }}>
+                                🔥 The bandits ransacked the settlement
+                            </div>
+                            <div style={{ marginBottom: '4px' }}>
+                                <span style={{ color: '#c62828' }}>⚰ {this.event._raidSummary.civilianDeaths} civilians killed</span>
+                            </div>
+                            <div style={{ marginBottom: '4px', color: '#555' }}>
+                                📦 All resources looted
+                            </div>
+                            {this.event._raidSummary.buildingsDestroyed.length > 0 ? (
+                                <div style={{ color: '#7a3800' }}>
+                                    🏚 Buildings damaged: {this.event._raidSummary.buildingsDestroyed.join(', ')}
+                                </div>
+                            ) : (
+                                <div style={{ color: '#888' }}>No buildings destroyed</div>
+                            )}
+                        </div>
+                    )}
                     <Button variant='outlined' onClick={() => this.setModalOpen(false)}>Close</Button>
                 </div>
             </Box>
@@ -2025,17 +2058,16 @@ class BattleUI extends React.Component {
         // ── Choices ────────────────────────────────────────────────────────────
         const renderChoices = () => {
             if (ended) {
-                const { totalCasualties, totalDead, totalInjured } = state;
+                const { totalCasualties, totalDead, totalInjured, raidSummary } = state;
                 const hasCasualties = totalCasualties > 0;
+                const panelStyle = { borderRadius: '4px', padding: '8px 12px', marginBottom: '10px', fontSize: '13px' };
                 return (
                     <div>
                         <Typography sx={{ color: playerWon ? 'green' : 'red', fontWeight: 'bold', mb: 1 }}>
-                            {playerWon ? '⚔ Victory!' : '💀 Defeat'}
+                            {playerWon ? '⚔ Victory!' : (state.playerFled ? '🏃 Fled' : '💀 Defeat')}
                         </Typography>
                         {hasCasualties && (
-                            <div style={{ backgroundColor: '#fff8f0', border: '1px solid #e0c8a0',
-                                          borderRadius: '4px', padding: '8px 12px', marginBottom: '10px',
-                                          fontSize: '13px' }}>
+                            <div style={{ ...panelStyle, backgroundColor: '#fff8f0', border: '1px solid #e0c8a0' }}>
                                 <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#5a3e00' }}>
                                     Your casualties
                                 </div>
@@ -2048,9 +2080,34 @@ class BattleUI extends React.Component {
                                 </div>
                             </div>
                         )}
-                        {!hasCasualties && (
+                        {!hasCasualties && playerWon && (
                             <div style={{ fontSize: '13px', color: '#2e7d32', marginBottom: '10px' }}>
                                 No casualties — your forces emerged unscathed!
+                            </div>
+                        )}
+                        {raidSummary && (
+                            <div style={{ ...panelStyle, backgroundColor: '#fdf0f0', border: '1px solid #e0a0a0' }}>
+                                <div style={{ fontWeight: 'bold', marginBottom: '6px', color: '#7a0000' }}>
+                                    🔥 The bandits ransacked the settlement
+                                </div>
+                                <div style={{ marginBottom: '4px' }}>
+                                    <span style={{ color: '#c62828' }}>⚰ {raidSummary.civilianDeaths} civilians killed</span>
+                                </div>
+                                <div style={{ marginBottom: '4px', color: '#555' }}>
+                                    📦 All resources looted
+                                </div>
+                                {raidSummary.buildingsDestroyed.length > 0 ? (
+                                    <div style={{ color: '#7a3800' }}>
+                                        🏚 Buildings damaged: {raidSummary.buildingsDestroyed.join(', ')}
+                                    </div>
+                                ) : (
+                                    <div style={{ color: '#888' }}>No buildings destroyed</div>
+                                )}
+                            </div>
+                        )}
+                        {playerWon && (
+                            <div style={{ ...panelStyle, backgroundColor: '#f0fff0', border: '1px solid #a0d0a0', color: '#1a5c1a' }}>
+                                🛡 The bandits were repelled — your settlement is safe.
                             </div>
                         )}
                         <Button variant='outlined' onClick={() => {

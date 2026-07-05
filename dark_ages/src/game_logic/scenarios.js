@@ -193,13 +193,13 @@ export const SCENARIOS = {
         battleCasualtyDeathRate: 0.4, // Intended default: 40% of casualties die
     },
 
-    banditRaid: {
-        id: 'banditRaid',
-        name: 'Bandit Raid Playtest',
+    testScenario: {
+        id: 'testScenario',
+        name: 'Test Scenario',
         description: [
-            'Skips trait selection and pre-builds a mid-game settlement ready for a bandit raid.',
+            'Skips trait selection and pre-builds a mid-game settlement.',
             'The settlement has decent buildings, research, and a small army.',
-            'The bandit raid event fires on day 1.',
+            'Events fire at normal rates — no forced day-1 raid.',
         ].join(' '),
         startingPopulation: 80,
         startingTreasury: 500,
@@ -265,14 +265,25 @@ export const SCENARIOS = {
             fameTrait: new Officer().name,
             trinketTrait: new Sword().name,
         },
-        forceEventsOnDayOne: [BanditRaid.name],
-        banditRaidBanDays: 0, // Allow bandit raid immediately
+        forceEventsOnDayOne: [],
+        banditRaidBanDays: null, // Normal 2-year ban period
         researchRateMultiplier: null,
         generalProductivityBonus: null,
         legitimacyBonus: null,
         eventBanUntilDay: null,
-        goodFirstYearHarvest: true,  // Give a decent first harvest even in playtest scenarios
+        goodFirstYearHarvest: true,
     },
+};
+
+// banditRaid is the same as testScenario but with the bandit raid forced on day 1.
+// Defined after SCENARIOS so it can spread testScenario.
+SCENARIOS.banditRaid = {
+    ...SCENARIOS.testScenario,
+    id: 'banditRaid',
+    name: 'Bandit Raid Playtest',
+    description: 'Same as Test Scenario but with the bandit raid event forced on day 1.',
+    forceEventsOnDayOne: [BanditRaid.name],
+    banditRaidBanDays: 0, // Allow bandit raid immediately
 };
 
 export const SCENARIO_LIST = Object.values(SCENARIOS);
