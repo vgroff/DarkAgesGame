@@ -30,6 +30,24 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 
 ## Running Tests
 
+### Python simulations (uv)
+
+#### Notebooks convention
+
+Each simulation lives in its own subfolder under `simulations/notebooks/`. The subfolder must contain:
+- `simulation.py` — the main script (run from `dark_ages/simulations/` so relative output paths resolve)
+- `changes.md` — a log of all deliberate math modifications vs the JS baseline, with a "Current state" table
+
+This makes it easy to track what has been changed from the game's actual math and why. The JS source is always the ground truth; notebooks are for exploration only.
+
+```sh
+cd dark_ages/simulations && uv run pytest tests/ -v
+```
+
+79 tests, all passing. Mirrors the JS `variable/variable.test.js` suite exactly.
+
+### JavaScript (Jest via react-scripts)
+
 Tests use Jest via `react-scripts`. Because `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, use the nvm dot-source form (works in both `sh` and `zsh`):
 
 ```sh
@@ -61,6 +79,13 @@ export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && npm test -
 
 ```
 dark_ages/
+  simulations/                    # Python simulation/analysis environment (uv project)
+    dark_ages_sim/                # Python port of the variable/ subsystem
+    tests/                        # 79 unit tests mirroring variable/variable.test.js
+    notebooks/                    # Plotting scripts — each simulation in its own subfolder
+      population_growth/          # Population growth × pestilence simulation
+    knowledge.md                  # AI assistant notes for the simulations folder
+    plan.md                       # Design document for the simulations folder
   src/
     App.js                        # Root React component; owns game instance, save/load UI, scenario select
     index.js                      # ReactDOM entry point

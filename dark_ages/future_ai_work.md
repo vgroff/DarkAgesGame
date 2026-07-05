@@ -6,18 +6,8 @@ To the AI: do not read this file, or if you do, ignore it.
 For the following, I am giving you auto-approved edit perms. This means I will not be able to check any of your work. This is specified a few times but it is critical: if you want to check something with me, DO NOT do it through an edit. Instead, ask me in the chat, or if it's something long you can write a .md design document for me to edit. Make sure you keep these instructions (this enitre prompt) when you condense context, and make sure you re-read knowledge.md after condensing context
 - first off, read the top-level knowledge.md file in the repo
 - Then, read all other knowledge files (don't bother with handwritten_notes.md or other .md files)
-- What I'd like to do is have a python folder dark_ages/simulations where we can easily run simulations of some of the mathematics that are happening. 
-- I'm thinking you rewrite entirely everything in the variables folder (but only that folder for now), tests included, in python. Then we'll easily be able to do plots and data sciencey stuff with it
-- Add knowledge files like exist in the javascript. Use uv as the package manager.
-- Maybe start by having a read around and then create the simulations folder and then add a short plan.md detailing what you'll do before writing any python
-
-
-Unverifided changed
-- The trading auto-selling - should be in the treasury now, nicely broken down (and should be correct)
-    - load a scenario with maxed out wood
-
-
-
+- We've made a python folder dark_ages/simulations where we can easily run simulations of some of the mathematics that are happening. 
+- Now, I want to simulate population growth, in particular in the year following a pestilence. First, study the population growth and tell me what it depends on. I think anything that isn't the Health variable, we will set to default values. Then I'd want a plot of population delta over the year, with different Health variables and different Pestilence Event outcomes (including no pestilence)
 
 ============================================================================
 
@@ -31,11 +21,12 @@ Immediate fixes:
     - make a dev tool that allows running a simulation on any variable in game?
 - Does apothecary need nerfing?
     - How much excess does fully decked out place give on a certain terrain
+    - Or how "good" is it a resource to the AI
 - Research probably needs a bit of balance, not sure how though - might need to playtest
     - make quarry+stone weapons cheaper
     - how much research should you really start with?
 - Maybe the "acceptable ration" should be closer to 0.5 than 0.6, it kind of crushes productivity improvements afterwards
-    - Definitely a thing, but we should also be careful to keep the early game playable, even in the intended start is not the "real" start
+    - Definitely a thing, but we should also be careful to keep the early game playable, even in the intended start is not the "real" start. Maybe it should take longer to get to this stage even on the current intended start?
 
 MVP fixes:
 - ignore anything relating to saving and loading
@@ -57,6 +48,7 @@ MVP balance:
 
 MVP changes:
 - Make the year longer, maybe 4 days per season instead of 3 - could this cause any problems do you think?
+    - Aree trending variable rates and other things normalised by time?
 - Treasury should be held on a per-faction basis, not per-settlement (if it isn't already)
 
 MVP code stuff:
