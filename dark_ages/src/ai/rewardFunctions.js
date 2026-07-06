@@ -39,42 +39,25 @@ function militaryReward(settlement) {
 
 /**
  * Economic production: total production value across all resource buildings,
- * weighted by a simple resource value heuristic, per capita.
+ * weighted by the settlement's own ideal market prices, per capita.
  * Uses the supply rate (production per tick) from each resource storage.
+ * settlement.idealPrices is a plain object: { [resource.name]: price }
  */
 function economicReward(settlement) {
     const pop = settlement.populationSizeExternal.currentValue;
     if (pop <= 0) return 0;
 
-    // Simple resource value weights (relative importance of each resource's production)
-    const resourceValues = {
-        [Resources.food.name]:           2.0,
-        [Resources.coal.name]:           1.5,
-        [Resources.wood.name]:           1.0,
-        [Resources.beer.name]:           0.5,
-        [Resources.medicinalHerbs.name]: 1.0,
-        [Resources.research.name]:       1.5,
-        [Resources.labourTime.name]:     1.0,
-        [Resources.stone.name]:          0.8,
-        [Resources.stoneBricks.name]:    1.0,
-        [Resources.iron.name]:           1.2,
-        [Resources.stoneTools.name]:     1.0,
-        [Resources.ironTools.name]:      1.2,
-        [Resources.steelTools.name]:     1.5,
-        [Resources.stoneWeaponry.name]:  0.8,
-        [Resources.ironWeaponry.name]:   1.0,
-        [Resources.steelWeaponry.name]:  1.2,
-        [Resources.bows.name]:           1.0,
-    };
+    const idealPrices = settlement.idealPrices || {};
 
     let totalValue = 0;
     for (const rs of settlement.resourceStorages) {
-        const weight = resourceValues[rs.resource.name];
-        if (weight) {
-            totalValue += rs.supply.variable.currentValue * weight;
+        const price = idealPrices[rs.resource.name];
+        if (price != null && price > 0) {
+            totalValue += rs.supply.variable.currentValue * price;
         }
     }
-    return 0.2 * totalValue / pop;
+    // Normalise: divide by pop and scale down so the result is in a comparable range to other metrics
+    return 0.1 * totalValue / pop;
 }
 
 /**
@@ -93,7 +76,7 @@ function wealthReward(settlement, game) {
  * Range: 0 to ~1.3 (TrendingVariable, snapped on day 1)
  */
 function healthReward(settlement) {
-    return settlement.health.currentValue;
+    return settlement.health.currentValue - 0.4;
 }
 
 /**
@@ -104,7 +87,7 @@ function researchReward(settlement) {
     if (pop <= 0) return 0;
     const rs = settlement.resourceStorages.find(rs => rs.resource === Resources.research);
     if (!rs) return 0;
-    return 3*rs.supply.variable.currentValue / pop;
+    return 4*rs.supply.variable.currentValue / pop;
 }
 
 /**
@@ -112,7 +95,7 @@ function researchReward(settlement) {
  * Range: 0 to ~1 (TrendingVariable, snapped on day 1)
  */
 function happinessReward(settlement) {
-    return settlement.happiness.currentValue;
+    return settlement.happiness.currentValue - 0.1;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,7 +140,8 @@ function expansionistReward(settlement, game) {
         0.25 * researchReward(settlement) +
         0.20 * popularSupportReward(settlement) +
         0.10 * healthReward(settlement) +
-        0.10 * happinessReward(settlement)
+        0.05 * happinessReward(settlement) +
+        0.20 * militaryReward(settlement)
     );
 }
 

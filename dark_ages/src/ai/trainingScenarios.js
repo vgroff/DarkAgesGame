@@ -237,12 +237,11 @@ export const QUICK_TRAINING_SCENARIOS = TRAINING_SCENARIOS.filter(s =>
 );
 
 /**
- * Seed scenarios for initial population evaluation.
- * 6 representative scenarios covering all 4 terrains and research extremes (none + advanced)
- * at pop=80. Used to give the initial population a stable, diverse fitness signal without
- * evaluating all 24 scenarios.
+ * Seed scenarios for initial population evaluation and final tournament.
+ * 12 representative scenarios: all 4 terrains × all 3 research levels × pop=80.
+ * Covers the full research spectrum at the most common population size, giving a
+ * stable and diverse fitness signal without evaluating all 24 scenarios.
  */
 export const SEED_TRAINING_SCENARIOS = TRAINING_SCENARIOS.filter(s =>
-    s.startingPopulation === 80 &&
-    (s.id.includes('_none_') || s.id.includes('_advanced_'))
+    s.startingPopulation === 80
 );

@@ -2,7 +2,7 @@
 
 Stateless job-allocation AI for Dark Ages settlements. Lives in `src/ai/`.
 
-Should be kept updated as changes are made
+Should be kept updated as changes are made.
 
 ## Instructions for AI Assistants
 
@@ -22,11 +22,13 @@ See also: [`plans/AI_planning/design.md`](../../../../plans/AI_planning/design.m
 | File | Purpose |
 |------|---------|
 | `aiParams.js` | Parameter schema, defaults, serialisation helpers (`paramsToArray`, `arrayToParams`, `clampParams`) |
-| `rewardFunctions.js` | Named reward functions ("moods"): `balanced`, `survivalist`, `expansionist`, `warlord`, plus individual metrics |
-| `jobAllocator.js` | Core AI: `allocateJobs(settlement, params)` and `scoreBuildingForWorker(building, settlement, params)` |
-| `headlessRunner.js` | `HeadlessRunner` class — constructs `Game` headlessly, advances ticks manually, evaluates reward. Also exports `evaluateParams(params, scenarios, rewardFn)` |
-| `trainingScenarios.js` | `TRAINING_SCENARIOS` (36 scenarios: 4 terrains × 3 research levels × 3 populations) and `QUICK_TRAINING_SCENARIOS` (2 scenarios for fast dev iteration) |
-| `geneticAlgorithm.js` | `runGA(options)` — genetic algorithm for tuning AI params |
+| `rewardFunctions.js` | Named reward functions: `balanced`, `survivalist`, `expansionist`, `warlord`, plus `INDIVIDUAL_METRICS` |
+| `jobAllocator.js` | Core AI: `allocateJobs(settlement, params)` — greedy per-worker scoring |
+| `headlessRunner.js` | `HeadlessRunner` class + `evaluateParams(params, scenarios, rewardFn)` |
+| `trainingScenarios.js` | `TRAINING_SCENARIOS` (24 scenarios), `SEED_TRAINING_SCENARIOS` (8 scenarios), `QUICK_TRAINING_SCENARIOS` (2 scenarios) |
+| `geneticAlgorithm.js` | `runGA(options)` — GA with parallel worker support; returns plain object (sync) or Promise (async) |
+| `gaWorker.js` | Worker thread script for parallel evaluation — uses `@babel/register` + jsdom |
+| `ga_runner.test.js` | Jest-based GA runner script (not a real test — used to run the GA via `npm test`) |
 | `index.js` | Re-export barrel |
 
 ---
@@ -65,11 +67,11 @@ else:
 - `supply.variable.currentValue` is the production *rate* this tick, not the stockpile amount
 - Multiple buildings can produce the same resource (Farm + HuntingCabin both produce food) — the settlement-wide sum handles this correctly
 - Flow resources (`cumulates: false`) have no workers to assign — they don't appear in `resourceBuildings`
-- The GA tunes `idealProductionPerCapita` and `resourceImportance` per resource (~34 floats total)
+- The GA tunes `idealProductionPerCapita` and `resourceImportance` per resource (~38 floats total)
 
 ### Parameters
 
-Two numbers per resource in `AI_RESOURCE_NAMES` (17 resources):
+Two numbers per resource in `AI_RESOURCE_NAMES` (19 resources):
 - `idealProductionPerCapita`: multiplier on `popDemand.idealAmount` for rationed resources; raw rate for unrationed resources
 - `resourceImportance`: how aggressively to staff buildings for this resource
 
@@ -82,37 +84,151 @@ Two numbers per resource in `AI_RESOURCE_NAMES` (17 resources):
 ```js
 const runner = new HeadlessRunner(scenarioConfig);
 runner.allocateJobs(params);   // assign workers
-runner.advanceTick();          // one tick of production
+// No tick needed — day-0 evaluation reads supply rates directly
 const score = runner.evaluate('balanced');
 runner.destroy();              // kill timer
 ```
 
+`evaluateParams(params, scenarios, rewardFn)` runs this loop over all scenarios and returns `{ fitness, metrics }` where `metrics` is `{ support, health, happiness, economic, research, military }`.
+
 ### Training Scenarios
 
-[`TRAINING_SCENARIOS`](trainingScenarios.js): 36 scenarios (4 terrains × 3 research presets × 3 populations).
+[`trainingScenarios.js`](trainingScenarios.js) exports three sets:
+
+| Export | Count | Description |
+|--------|-------|-------------|
+| `TRAINING_SCENARIOS` | 24 | 4 terrains × 3 research presets × 2 populations (40, 80) |
+| `SEED_TRAINING_SCENARIOS` | 8 | 4 terrains × 2 research presets (none, advanced) × pop=80 — used for initial population eval and final tournament |
+| `QUICK_TRAINING_SCENARIOS` | 2 | Farmlands + Marshlands, no research, pop=80 — for fast dev iteration |
+
 All scenarios have:
 - All buildings maxed (scaled to population)
 - No starting resources
 - Events banned (`eventBanUntilDay: 999`)
 - `skipTraitSelection: true`
 
+### Reward Functions
+
+[`rewardFunctions.js`](rewardFunctions.js) — all functions take `(settlement, game)` and return a scalar.
+
+**Individual metrics** (used by `INDIVIDUAL_METRICS` and `balancedReward`):
+- `popularSupportReward`: `settlement.support.currentValue` (range ~[-1, 1])
+- `healthReward`: `settlement.health.currentValue - 0.4` (baseline-subtracted)
+- `happinessReward`: `settlement.happiness.currentValue - 0.1` (baseline-subtracted)
+- `economicReward`: `0.05 × totalValue / pop` where `totalValue = Σ (supply × idealPrice)` using `settlement.idealPrices` (market-derived prices)
+- `researchReward`: `5 × researchSupply / pop`
+- `militaryReward`: `armyStrength / pop`
+
+**`balancedReward`** weights: `0.40 support + 0.10 health + 0.10 happiness + 0.10 economic + 0.20 research + 0.10 military`
+
 ### Genetic Algorithm
 
-[`runGA(options)`](geneticAlgorithm.js): standard GA with tournament selection, uniform crossover, Gaussian mutation, elitism.
+[`runGA(options)`](geneticAlgorithm.js) — standard GA with tournament selection, uniform crossover, Gaussian mutation, elitism.
 
+**Returns**: plain object (sync, `numWorkers=1`) or `Promise<object>` (async, `numWorkers>1`).
+
+**Result shape**:
 ```js
-import { runGA } from './ai/geneticAlgorithm.js';
-import { TRAINING_SCENARIOS } from './ai/trainingScenarios.js';
-
-const result = runGA({
-    trainingScenarios: TRAINING_SCENARIOS,
-    rewardFunction: 'balanced',
-    generations: 200,
-    populationSize: 50,
-    onGeneration: (gen, best) => console.log(`Gen ${gen}: ${best.fitness.toFixed(4)}`),
-});
-console.log(result.bestParams);
+{
+    bestParams,          // params object for the tournament winner
+    bestFitness,         // fitness of tournament winner on evalScenarios
+    bestMetrics,         // { support, health, happiness, economic, research, military }
+    initialBestFitness,  // best of initial population on same evalScenarios (for comparison)
+    initialBestMetrics,
+    history,             // [{ generation, fitness, metrics }] — per-gen best on random scenarios
+    finalPopulation,     // [{ params, fitness, metrics }] — last generation
+}
 ```
+
+**Key options**:
+| Option | Default | Description |
+|--------|---------|-------------|
+| `populationSize` | 50 | Number of individuals |
+| `generations` | 200 | Number of generations |
+| `eliteCount` | 2 | Top N individuals carried over unchanged |
+| `tournamentSize` | 3 | k for tournament selection |
+| `mutationRate` | 0.15 | Per-gene mutation probability |
+| `mutationSigma` | 0.15 | Gaussian noise std dev as fraction of gene value |
+| `crossoverRate` | 0.7 | Probability of crossover vs cloning |
+| `rewardFunction` | `'balanced'` | Reward function name or custom `(settlement, game) => number` |
+| `trainingScenarios` | `TRAINING_SCENARIOS` | Full scenario pool |
+| `scenariosPerGeneration` | `null` | If set, randomly sample this many scenarios per generation |
+| `seedScenarios` | `null` | Fixed scenarios for initial pop eval + final tournament (defaults to `trainingScenarios`) |
+| `seedParams` | `null` | Array of params objects to seed the initial population |
+| `numWorkers` | `null` (auto) | Number of parallel workers; `null` = `os.cpus().length`; `1` = synchronous |
+
+**Evaluation flow**:
+1. Build initial population (seeded from `seedParams` if provided; slot 0 = exact unperturbed)
+2. Evaluate initial population on `evalScenarios = seedScenarios ?? trainingScenarios`
+3. Track `initialBestFitness` for improvement reporting
+4. For each generation: sample `scenariosPerGeneration` scenarios, build offspring, evaluate all in parallel
+5. Track `generationBests[]` (genes of best individual per generation)
+6. **Final tournament**: re-evaluate all `generationBests` on `evalScenarios` → pick winner as `bestFitness`
+7. Return result
+
+The final tournament ensures `bestFitness` and `initialBestFitness` are both measured on the same fixed scenario set, making the improvement delta meaningful.
+
+### Parallel Evaluation
+
+[`gaWorker.js`](gaWorker.js) is a Node.js worker thread script. It:
+- Uses `@babel/register` to transform ES module imports at runtime (no Jest/Babel transform in workers)
+- Sets up a `jsdom` environment (required by MUI/emotion loaded transitively by game code)
+- Stubs `URL.createObjectURL`/`revokeObjectURL`
+- Receives `{ tasks: [{ genes, scenarios, rewardFunction }] }` via `workerData`
+- Returns `{ results: [{ fitness, metrics }] }` via `parentPort.postMessage`
+
+`evaluatePopulationParallel(individuals, scenarios, rewardFunction, numWorkers)` in `geneticAlgorithm.js`:
+- Splits population into `numWorkers` chunks
+- Spawns one Worker per chunk
+- Collects and flattens results in original order
+- Falls back to synchronous evaluation when `numWorkers <= 1`
+
+**Dependency**: `@babel/register` (devDependency, installed with `--legacy-peer-deps`).
+
+---
+
+## Running the GA
+
+The GA is run via Jest as a script (not a real test):
+
+```bash
+export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && \
+GA_SEED_ALL=1 GA_WORKERS=15 GA_GENERATIONS=12 GA_POPULATION=18 GA_SCENARIOS_PER_GEN=4 \
+npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbose 2>&1 | tee tmp/run.txt
+```
+
+**Environment variables**:
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GA_REWARD` | `balanced` | Reward function name |
+| `GA_GENERATIONS` | `50` | Number of generations |
+| `GA_POPULATION` | `20` | Population size |
+| `GA_SCENARIOS_PER_GEN` | all | Randomly sample N scenarios per generation |
+| `GA_WORKERS` | cpu count | Number of parallel workers; `1` = synchronous |
+| `GA_QUICK` | off | Use `QUICK_TRAINING_SCENARIOS` (2 scenarios) |
+| `GA_SEED_FILE` | — | Load best params from a specific result file |
+| `GA_SEED_LATEST` | off | Seed from most recent result file for this reward fn |
+| `GA_SEED_ALL` | off | Seed from `bestParams` of ALL previous result files for this reward fn |
+
+**Seeding logic** (`ga_runner.test.js`):
+- Slot 0 is always `DEFAULT_AI_PARAMS` (unperturbed baseline)
+- Remaining slots filled from seed files (weighted-random sampling by fitness when seeds > slots)
+- Fitness weights: min-max normalised to [0.1, 1.0] so all seeds have some chance
+- Sampling is without replacement
+
+**Results** saved to `src/ai/ga_results/<reward>_<timestamp>.json`:
+```json
+{
+    "meta": { "rewardFunction", "scenarios", "generations", "populationSize", "elapsedSeconds", "timestamp", "seededFrom" },
+    "bestFitness": 0.309,
+    "bestMetrics": { "support", "health", "happiness", "economic", "research", "military" },
+    "bestParams": { "idealProductionPerCapita": {...}, "resourceImportance": {...} },
+    "history": [{ "generation", "fitness", "metrics" }],
+    "finalPopulation": [{ "params", "fitness", "metrics" }]
+}
+```
+
+Results directory is gitignored. Benchmark/debug output goes in `tmp/` (also gitignored).
 
 ---
 
@@ -128,7 +244,8 @@ The module is designed to be extended with:
 
 ## Known Limitations / Future Work
 
-- The GA runner uses `require()` in `runQuickGA` (CommonJS fallback) — should be refactored to a proper ES module import if used in a browser context
-- No tests yet for the AI module itself — add tests in `src/ai/ai.test.js` once the headless runner is validated
-- The `runGA` function is synchronous and blocking — for large populations/generations, consider making it async with `setTimeout` yields
-- `TRAINING_SCENARIOS` uses `new NobleUpbringing().name` etc. at module load time — these construct trait instances just for their `.name` property; harmless but slightly wasteful
+- `runQuickGA` uses `require()` (CommonJS fallback) — should be refactored to a proper ES module import
+- No unit tests for the AI module itself — add tests in `src/ai/ai.test.js` once the headless runner is validated
+- Worker startup cost (jsdom + Babel transform) is paid once per generation batch — with very small populations the overhead dominates; consider reusing workers across generations (worker pool)
+- `gaWorker.js` only supports named reward functions (string), not custom function objects — custom functions can't be serialised across the worker boundary
+- The `console.error` suppression in `ga_runner.test.js` hides a pre-existing `source-map-support` stack overflow that fires when modifier subscription errors are logged in the main Jest process; this is harmless but should be fixed upstream in `variable.js`

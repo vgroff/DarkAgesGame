@@ -15,7 +15,12 @@
  *   GA_GENERATIONS=50             Number of generations (default: 50)
  *   GA_POPULATION=20              Population size (default: 20)
  *   GA_SCENARIOS_PER_GEN=3        Randomly sample N scenarios per generation (default: all)
- *   GA_SEED_FILE=balanced_*.json  Load best params from a previous run to seed the population
+ *   GA_WORKERS=N                  Number of parallel worker threads (default: cpu count; 1 = sync)
+ *   GA_SEED_FILE=balanced_*.json  Load best params from a specific previous run to seed the population
+ *   GA_SEED_LATEST=1              Automatically seed from the most recent result file for this reward fn
+ *   GA_SEED_ALL=1                 Seed from bestParams of ALL previous result files for this reward fn
+ *   GA_SEED_PERTURBATION=1.0      Probability [0,1] that each loaded seed (slots 1+) is perturbed (default: 1.0)
+ *   GA_SEED_SIGMA=0.1             Gaussian sigma as fraction of gene value when perturbing seeds (default: 0.1)
  *
  * Results are saved to dark_ages/src/ai/ga_results/<reward>_<timestamp>.json
  */
@@ -24,15 +29,22 @@ import fs from 'fs';
 import path from 'path';
 import { runGA } from './geneticAlgorithm.js';
 import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS, SEED_TRAINING_SCENARIOS } from './trainingScenarios.js';
+import { DEFAULT_AI_PARAMS } from './aiParams.js';
 
 // jsdom doesn't implement URL.createObjectURL / revokeObjectURL — stub them
 global.URL.createObjectURL = jest.fn(() => 'blob:mock');
 global.URL.revokeObjectURL = jest.fn();
 
+// Suppress console.error in this test — the game emits non-fatal modifier subscription
+// errors (source-map-support stack overflow) that flood the output but don't affect results.
+const originalConsoleError = console.error;
+beforeAll(() => { console.error = () => {}; });
+afterAll(() => { console.error = originalConsoleError; });
+
 // Increase Jest timeout — GA can take a while
 jest.setTimeout(10 * 60 * 1000); // 10 minutes
 
-test('genetic algorithm finds good job allocation params', () => {
+test('genetic algorithm finds good job allocation params', async () => {
     const useQuick = process.env.GA_QUICK === '1';
     const maxScenarios = process.env.GA_SCENARIOS ? parseInt(process.env.GA_SCENARIOS) : null;
     let scenarios = useQuick ? QUICK_TRAINING_SCENARIOS : TRAINING_SCENARIOS;
@@ -43,26 +55,104 @@ test('genetic algorithm finds good job allocation params', () => {
     const scenariosPerGeneration = process.env.GA_SCENARIOS_PER_GEN
         ? parseInt(process.env.GA_SCENARIOS_PER_GEN)
         : null;
+    const seedPerturbation = process.env.GA_SEED_PERTURBATION !== undefined
+        ? parseFloat(process.env.GA_SEED_PERTURBATION)
+        : 1.0;
+    const seedSigma = process.env.GA_SEED_SIGMA !== undefined
+        ? parseFloat(process.env.GA_SEED_SIGMA)
+        : 0.1;
 
-    // Load seed params from a previous run if GA_SEED_FILE is set
-    let seedParams = null;
-    if (process.env.GA_SEED_FILE) {
-        const seedPath = path.join(__dirname, 'ga_results', process.env.GA_SEED_FILE);
-        if (fs.existsSync(seedPath)) {
-            const seedData = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
-            // Use the best params from the seed file, plus top finalPopulation entries if available
-            seedParams = [];
-            if (seedData.bestParams) seedParams.push(seedData.bestParams);
-            if (seedData.finalPopulation) {
-                for (const ind of seedData.finalPopulation.slice(0, populationSize - 1)) {
-                    if (ind.params) seedParams.push(ind.params);
+    // Load seed entries { params, fitness } from previous runs based on flags.
+    // DEFAULT_AI_PARAMS is always included as a seed (slot 0, unperturbed).
+    // When more seeds exist than population slots, weighted-random sampling is used
+    // (fitness-weighted, min-max normalised to [0,1]; backward-compat fallback = 0.0).
+    let seedEntries = []; // { params, fitness }[]
+    let seedFilename = null;
+    const resultsDir = path.join(__dirname, 'ga_results');
+    const allResultFiles = fs.existsSync(resultsDir)
+        ? fs.readdirSync(resultsDir).filter(f => f.startsWith(rewardFunction + '_') && f.endsWith('.json')).sort()
+        : [];
+
+    const FALLBACK_FITNESS = 0.0; // used when bestFitness not stored in file
+
+    if (process.env.GA_SEED_ALL === '1') {
+        for (const file of allResultFiles) {
+            try {
+                const data = JSON.parse(fs.readFileSync(path.join(resultsDir, file), 'utf8'));
+                if (data.bestParams) {
+                    seedEntries.push({ params: data.bestParams, fitness: data.bestFitness ?? FALLBACK_FITNESS });
                 }
+            } catch (_) { /* skip corrupt files */ }
+        }
+        seedFilename = `all ${allResultFiles.length} result files`;
+    } else {
+        const singleFile = process.env.GA_SEED_FILE
+            || (process.env.GA_SEED_LATEST === '1' && allResultFiles.length > 0
+                ? allResultFiles[allResultFiles.length - 1]
+                : null);
+        if (singleFile) {
+            const seedPath = path.join(resultsDir, singleFile);
+            if (fs.existsSync(seedPath)) {
+                const seedData = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
+                if (seedData.bestParams) {
+                    seedEntries.push({ params: seedData.bestParams, fitness: seedData.bestFitness ?? FALLBACK_FITNESS });
+                }
+                if (seedData.finalPopulation) {
+                    for (const ind of seedData.finalPopulation.slice(0, populationSize - 1)) {
+                        if (ind.params) seedEntries.push({ params: ind.params, fitness: ind.fitness ?? FALLBACK_FITNESS });
+                    }
+                }
+                seedFilename = singleFile;
             }
         }
     }
 
+    // Weighted-random sample: select up to (populationSize - 1) entries from seedEntries.
+    // Slot 0 is always reserved for DEFAULT_AI_PARAMS (unperturbed).
+    // Sampling is fitness-weighted (min-max normalised), so better past results are more likely to be chosen.
+    let seedParams = null;
+    if (seedEntries.length > 0) {
+        const slots = populationSize - 1; // slot 0 = DEFAULT_AI_PARAMS
+        let chosen;
+        if (seedEntries.length <= slots) {
+            chosen = seedEntries.map(e => e.params);
+        } else {
+            // Min-max normalise fitnesses to [0.1, 1.0] (floor at 0.1 so all have some chance)
+            const fitnesses = seedEntries.map(e => e.fitness);
+            const minF = Math.min(...fitnesses);
+            const maxF = Math.max(...fitnesses);
+            const range = maxF - minF || 1;
+            const weights = fitnesses.map(f => 0.1 + 0.9 * (f - minF) / range);
+            const totalWeight = weights.reduce((s, w) => s + w, 0);
+
+            // Weighted sampling without replacement
+            const remaining = seedEntries.map((e, i) => ({ params: e.params, weight: weights[i] }));
+            chosen = [];
+            for (let i = 0; i < slots && remaining.length > 0; i++) {
+                let r = Math.random() * remaining.reduce((s, e) => s + e.weight, 0);
+                let idx = 0;
+                while (idx < remaining.length - 1 && r > remaining[idx].weight) {
+                    r -= remaining[idx].weight;
+                    idx++;
+                }
+                chosen.push(remaining[idx].params);
+                remaining.splice(idx, 1);
+            }
+        }
+        // Always prepend DEFAULT_AI_PARAMS as slot 0
+        seedParams = [DEFAULT_AI_PARAMS, ...chosen];
+    } else {
+        // No seed files — still seed slot 0 with DEFAULT_AI_PARAMS
+        seedParams = [DEFAULT_AI_PARAMS];
+    }
+
     // Use process.stdout.write for real-time output — Jest buffers console.log until test end
     const print = (s) => process.stdout.write(s + '\n');
+
+    // Resolve effective worker count for display (mirrors logic in runGA)
+    const envWorkers = process.env.GA_WORKERS !== undefined ? parseInt(process.env.GA_WORKERS) : null;
+    const os = require('os');
+    const effectiveWorkers = envWorkers !== null ? envWorkers : os.cpus().length;
 
     print(`\nRunning GA:`);
     print(`  Scenarios:          ${scenarios.length}`);
@@ -71,14 +161,16 @@ test('genetic algorithm finds good job allocation params', () => {
     print(`  Reward:             ${rewardFunction}`);
     print(`  Generations:        ${generations}`);
     print(`  Population:         ${populationSize}`);
-    if (seedParams) print(`  Seeded from:        ${process.env.GA_SEED_FILE} (${seedParams.length} params)`);
+    print(`  Workers:            ${effectiveWorkers === 1 ? '1 (synchronous)' : effectiveWorkers + ' (parallel)'}`);
+    print(`  Seeds:              ${seedParams.length} (slot 0 = DEFAULT_AI_PARAMS${seedFilename ? `, rest from ${seedFilename}` : ''})`);
+    print(`  Seed perturbation:  ${(seedPerturbation * 100).toFixed(0)}% chance per seed, sigma=${seedSigma}`);
     print('');
     print('  Gen  | fitness  | support  | health   | happiness | economic | research | military');
     print('  -----|----------|----------|----------|-----------|----------|----------|----------');
 
     const startTime = Date.now();
 
-    const result = runGA({
+    const result = await runGA({
         trainingScenarios: scenarios,
         rewardFunction,
         generations,
@@ -86,6 +178,8 @@ test('genetic algorithm finds good job allocation params', () => {
         scenariosPerGeneration,
         seedScenarios: SEED_TRAINING_SCENARIOS,
         seedParams,
+        seedPerturbation,
+        seedSigma,
         onGeneration: (gen, best) => {
             const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
             const m = best.metrics || {};
@@ -96,10 +190,10 @@ test('genetic algorithm finds good job allocation params', () => {
         },
         onInitialPopulation: (pop) => {
             const fitnesses = pop.map(ind => ind.fitness).sort((a, b) => a - b);
-            const min = fitnesses[0].toFixed(4);
-            const max = fitnesses[fitnesses.length - 1].toFixed(4);
+            const minF = fitnesses[0].toFixed(4);
+            const maxF = fitnesses[fitnesses.length - 1].toFixed(4);
             const mean = (fitnesses.reduce((s, v) => s + v, 0) / fitnesses.length).toFixed(4);
-            print(`  Initial population fitness: min=${min} mean=${mean} max=${max}`);
+            print(`  Initial population fitness: min=${minF} mean=${mean} max=${maxF}`);
         },
     });
 
@@ -127,13 +221,17 @@ test('genetic algorithm finds good job allocation params', () => {
         print(`  ${k.padEnd(20)}: ${v.toFixed(4)}`);
     }
 
-    // Fitness history summary
-    const firstFitness = result.history[0]?.fitness ?? 0;
-    const lastFitness = result.history[result.history.length - 1]?.fitness ?? 0;
-    print(`\nFitness improvement: ${firstFitness.toFixed(6)} → ${lastFitness.toFixed(6)}`);
+    // Fitness improvement: compare initial best vs tournament winner, both on same seed scenarios
+    if (result.initialBestFitness != null) {
+        const initF = result.initialBestFitness;
+        const finalF = result.bestFitness;
+        const delta = finalF - initF;
+        const sign = delta >= 0 ? '+' : '';
+        const tag = delta > 0.001 ? '✓ IMPROVED' : delta < -0.001 ? '✗ REGRESSED' : '~ NO CHANGE';
+        print(`\nFitness (seed scenarios): initial best=${initF.toFixed(6)} → tournament winner=${finalF.toFixed(6)}  ${sign}${delta.toFixed(6)}  ${tag}`);
+    }
 
     // Save results to file
-    const resultsDir = path.join(__dirname, 'ga_results');
     if (!fs.existsSync(resultsDir)) fs.mkdirSync(resultsDir, { recursive: true });
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);

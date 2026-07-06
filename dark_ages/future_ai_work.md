@@ -17,9 +17,38 @@ For two, I'm noticing that the scores are generally pretty bad, and all the same
 
 
 Immediate fixes:
+- Apparently we have call stack exceeded errors!!
+    Error in modifier subscription: RangeError: Maximum call stack size exceeded
+        at retrieveSourceMapURL (/home/vincent/Documents/not_work/repos/DarkAgesGame/dark_ages/node_modules/source-map-support/source-map-support.js:151:7)
+        at Array.<anonymous> (/home/vincent/Documents/not_work/repos/DarkAgesGame/dark_ages/node_modules/source-map-support/source-map-support.js:186:26)
+        at /home/vincent/Documents/not_work/repos/DarkAgesGame/dark_ages/node_modules/source-map-support/source-map-support.js:85:24
+        at mapSourcePosition (/home/vincent/Documents/not_work/repos/DarkAgesGame/dark_ages/node_modules/source-map-support/source-map-support.js:216:21)
+        at wrapCallSite (/home/vincent/Documents/not_work/repos/DarkAgesGame/dark_ages/node_modules/source-map-support/source-map-support.js:397:20)
+        at Function.prepareStackTrace (/home/vincent/Documents/not_work/repos/DarkAgesGame/dark_ages/node_modules/source-map-support/source-map-support.js:446:39)
+        at prepareStackTraceCallback (node:internal/errors:144:29)
+        at getStackString (node:internal/util/inspect:1318:13)
+        at formatError (node:internal/util/inspect:1467:15)
+        at formatRaw (node:internal/util/inspect:1057:14)
+
+      166 |                         self.recalculate(`modifier ${modifier.name} changed`, indent);
+      167 |                     } catch(error) {
+    > 168 |                         console.error('Error in modifier subscription:', error);
+          |                                 ^
+      169 |                         self._removeSubscriptionSource(modifier);
+      170 |                     }
+      171 |                 }, 10);
+
+      at Object.callback (src/game_logic/variable/variable.js:168:33)
+      at forEach (src/game_logic/variable/modifier.js:47:65)
+          at Array.forEach (<anonymous>)
+      at VariableModifier.callSubscribers (src/game_logic/variable/modifier.js:47:28)
+      at Object.callback (src/game_logic/variable/modifier.js:275:18)
+      at src/game_logic/variable/variable.js:210:39
+          at Array.map (<anonymous>)
 - Population growth - check the maths
     - maths checked, you only lose population under health 0.5 basically. Either it needs nerfing or health needs nerfing or something else, it jsut seems a bit too easy to get decent health and tank the pestilence, but the effect can't be too aggresive either
     - Pestilence has been strengthened, but health might still need a little nerfing
+- Storage should be a bit smaller - does it make sense to start with 40 guys and 200 food storage?
 - Does apothecary need nerfing?
     - How much excess does fully decked out place give on a certain terrain
     - Or how "good" is it a resource to the AI
@@ -31,8 +60,11 @@ Immediate fixes:
 
 
 MVP AI:
+- In the economic term we should boost wood, labour and food+coal anyway
 - Should consider material inputs in jobs allocations
-- Improve reward functions - why is the economic score always so high?
+- Improve reward functions - start encouraging military (improve reward function+initial conditions)
+- Add to all AIs: flat penalty to good importance depending on how close you are to maxing out storage, maybe adjusted for populaiton too somehow
+    - This only matters when we test AIs over the long term
 
 MVP fixes:
 - ignore anything relating to saving and loading

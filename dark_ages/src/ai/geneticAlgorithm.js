@@ -38,27 +38,33 @@ import {
 } from './aiParams.js';
 import { evaluateParams } from './headlessRunner.js';
 import { TRAINING_SCENARIOS, SEED_TRAINING_SCENARIOS } from './trainingScenarios.js';
+import os from 'os';
+import path from 'path';
+import { Worker } from 'worker_threads';
 
 // ---------------------------------------------------------------------------
 // GA configuration defaults
 // ---------------------------------------------------------------------------
 
 const GA_DEFAULTS = {
-    populationSize:       50,
-    generations:          200,
-    eliteCount:           2,       // top N individuals survive unchanged
-    tournamentSize:       3,       // k for tournament selection
-    mutationRate:         0.15,    // probability of mutating each gene
-    mutationSigma:        0.15,    // Gaussian noise std dev as fraction of current value
-    crossoverRate:        0.7,     // probability of crossover vs cloning
-    rewardFunction:       'balanced',
-    trainingScenarios:    TRAINING_SCENARIOS,
-    scenariosPerGeneration: null,  // if set, randomly sample this many scenarios per generation
-    seedScenarios:        null,    // if set, use these fixed scenarios for initial population eval
-    seedParams:           null,    // if set, array of params objects to seed the initial population
-    onGeneration:         null,    // optional callback: (generation, bestIndividual) => void
-    onInitialPopulation:  null,    // optional callback: (population) => void — fired after initial eval
-    onDone:               null,    // optional callback: (result) => void
+    populationSize:         50,
+    generations:            200,
+    eliteCount:             2,       // top N individuals survive unchanged
+    tournamentSize:         3,       // k for tournament selection
+    mutationRate:           0.15,    // probability of mutating each gene
+    mutationSigma:          0.15,    // Gaussian noise std dev as fraction of current value
+    crossoverRate:          0.7,     // probability of crossover vs cloning
+    rewardFunction:         'balanced',
+    trainingScenarios:      TRAINING_SCENARIOS,
+    scenariosPerGeneration: null,    // if set, randomly sample this many scenarios per generation
+    seedScenarios:          null,    // if set, use these fixed scenarios for initial population eval
+    seedParams:             null,    // if set, array of params objects to seed the initial population
+    seedPerturbation:       1.0,     // probability [0,1] that each seed (slots 1+) is perturbed
+    seedSigma:              0.1,     // Gaussian sigma as fraction of gene value when perturbing seeds
+    numWorkers:             null,    // null = auto (os.cpus().length), 1 = synchronous, N = N workers
+    onGeneration:           null,    // optional callback: (generation, bestIndividual) => void
+    onInitialPopulation:    null,    // optional callback: (population) => void — fired after initial eval
+    onDone:                 null,    // optional callback: (result) => void
 };
 
 // ---------------------------------------------------------------------------
@@ -169,114 +175,207 @@ function gaussianRandom(mean, stdDev) {
 }
 
 // ---------------------------------------------------------------------------
+// Parallel population evaluator
+// ---------------------------------------------------------------------------
+
+/**
+ * Evaluate a batch of individuals in parallel using worker_threads.
+ *
+ * Splits `individuals` into `numWorkers` chunks, spawns one Worker per chunk,
+ * and collects { fitness, metrics } results. Falls back to synchronous
+ * evaluation if numWorkers <= 1 or worker_threads is unavailable.
+ *
+ * @param {Array<{genes: number[]}>} individuals - population to evaluate
+ * @param {object[]} scenarios - training scenarios
+ * @param {string|function} rewardFunction - reward function name or fn
+ * @param {number} numWorkers - number of parallel workers (1 = synchronous)
+ * @returns {Promise<Array<{fitness: number, metrics: object}>>}
+ */
+async function evaluatePopulationParallel(individuals, scenarios, rewardFunction, numWorkers) {
+    // Synchronous fallback
+    if (numWorkers <= 1) {
+        return individuals.map(ind => evaluateIndividual(ind.genes, scenarios, rewardFunction));
+    }
+
+    // Clamp workers to population size (no point having more workers than individuals)
+    const actualWorkers = Math.min(numWorkers, individuals.length);
+
+    // Split individuals into chunks — one chunk per worker
+    const chunks = [];
+    const chunkSize = Math.ceil(individuals.length / actualWorkers);
+    for (let i = 0; i < individuals.length; i += chunkSize) {
+        chunks.push(individuals.slice(i, i + chunkSize));
+    }
+
+    const workerScript = path.join(__dirname, 'gaWorker.js');
+
+    // Dispatch all chunks in parallel
+    const chunkPromises = chunks.map(chunk => new Promise((resolve, reject) => {
+        const tasks = chunk.map(ind => ({
+            genes: ind.genes,
+            scenarios,
+            rewardFunction: typeof rewardFunction === 'string' ? rewardFunction : 'balanced',
+        }));
+
+        const worker = new Worker(workerScript, { workerData: { tasks } });
+
+        worker.on('message', msg => {
+            if (msg.error) {
+                reject(new Error(`Worker error: ${msg.error}`));
+            } else {
+                resolve(msg.results);
+            }
+        });
+        worker.on('error', reject);
+        worker.on('exit', code => {
+            if (code !== 0) reject(new Error(`Worker exited with code ${code}`));
+        });
+    }));
+
+    // Flatten results back into original order
+    const chunkResults = await Promise.all(chunkPromises);
+    return chunkResults.flat();
+}
+
+// ---------------------------------------------------------------------------
 // Main GA runner
 // ---------------------------------------------------------------------------
 
 /**
  * Run the genetic algorithm.
  *
+ * Returns a Promise when numWorkers > 1 (parallel), or a plain value when
+ * numWorkers === 1 (synchronous, backward-compatible).
+ *
  * @param {object} options - GA configuration (see GA_DEFAULTS)
- * @returns {object} result: { bestParams, bestFitness, history, finalPopulation }
+ * @returns {object|Promise<object>} result: { bestParams, bestFitness, history, finalPopulation }
  */
 export function runGA(options = {}) {
     const cfg = { ...GA_DEFAULTS, ...options };
 
+    // Resolve number of workers:
+    //   GA_WORKERS env var overrides option; null/undefined → auto (cpu count); 1 → sync
+    const envWorkers = process.env.GA_WORKERS !== undefined ? parseInt(process.env.GA_WORKERS) : null;
+    const numWorkers = envWorkers !== null ? envWorkers : (cfg.numWorkers ?? os.cpus().length);
+
+    if (numWorkers <= 1) {
+        // Synchronous path — backward-compatible, no Promises
+        return runGASync(cfg);
+    }
+    // Parallel async path
+    return runGAAsync(cfg, numWorkers);
+}
+
+// ---------------------------------------------------------------------------
+// Shared population initialisation helper
+// ---------------------------------------------------------------------------
+
+/**
+ * Build the initial population gene arrays, optionally seeded from previous runs.
+ *
+ * Slot 0 is always DEFAULT_AI_PARAMS (the first entry of seedParams), exact and unperturbed.
+ * Slots 1+ are seeds from previous runs. Each seed is independently perturbed with probability
+ * `seedPerturbation` (coin toss per seed). When perturbed, Gaussian noise with sigma =
+ * `seedSigma × |v|` is applied to each gene.
+ *
+ * @param {number} populationSize
+ * @param {object[]|null} seedParams - array of params objects; slot 0 = DEFAULT_AI_PARAMS
+ * @param {number} seedPerturbation - probability [0,1] that each seed (slots 1+) is perturbed
+ * @param {number} seedSigma - Gaussian sigma as fraction of gene value when perturbing
+ * @private
+ */
+function buildInitialPopulation(populationSize, seedParams, seedPerturbation = 1.0, seedSigma = 0.1) {
+    const baseGenes = initPopulation(populationSize);
+    if (seedParams && seedParams.length > 0) {
+        for (let i = 0; i < Math.min(seedParams.length, populationSize); i++) {
+            const seedGenes = paramsToArray(seedParams[i]);
+            if (i === 0) {
+                // Slot 0 (DEFAULT_AI_PARAMS) is always exact — never perturbed
+                baseGenes[0] = seedGenes.slice();
+            } else {
+                // Slots 1+: perturb with probability seedPerturbation
+                if (Math.random() < seedPerturbation) {
+                    baseGenes[i] = seedGenes.map(v => {
+                        const noise = gaussianRandom(0, seedSigma * Math.abs(v));
+                        return Math.max(0.001, v + noise);
+                    });
+                } else {
+                    // Exact copy — no perturbation
+                    baseGenes[i] = seedGenes.slice();
+                }
+            }
+        }
+    }
+    return baseGenes.map(genes => ({ genes, fitness: null, metrics: null }));
+}
+
+// ---------------------------------------------------------------------------
+// Synchronous GA runner (numWorkers=1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Synchronous GA runner. Backward-compatible — returns a plain object, not a Promise.
+ * @private
+ */
+function runGASync(cfg) {
     const {
         populationSize, generations, eliteCount, tournamentSize,
         mutationRate, mutationSigma, crossoverRate,
         rewardFunction, trainingScenarios,
         scenariosPerGeneration, seedScenarios, seedParams,
+        seedPerturbation, seedSigma,
         onGeneration, onInitialPopulation, onDone,
     } = cfg;
 
-    // Helper: sample k scenarios at random (without replacement) from the full set
+    const evalScenarios = seedScenarios ?? trainingScenarios;
     const sampleScenarios = (k) => {
         if (!k || k >= trainingScenarios.length) return trainingScenarios;
-        const shuffled = trainingScenarios.slice().sort(() => Math.random() - 0.5);
-        return shuffled.slice(0, k);
+        return trainingScenarios.slice().sort(() => Math.random() - 0.5).slice(0, k);
     };
 
-    // Initialise population — optionally seed with known-good params from a previous run
-    const baseGenes = initPopulation(populationSize);
-    if (seedParams && seedParams.length > 0) {
-        // Replace the first N individuals with (slightly perturbed) versions of seed params
-        for (let i = 0; i < Math.min(seedParams.length, populationSize); i++) {
-            const seedGenes = paramsToArray(seedParams[i]);
-            // Perturb slightly so seeds don't all start identical
-            baseGenes[i] = seedGenes.map(v => {
-                const noise = gaussianRandom(0, 0.1 * Math.abs(v));
-                return Math.max(0.001, v + noise);
-            });
-        }
-        // First seed is unperturbed (exact best from previous run)
-        baseGenes[0] = paramsToArray(seedParams[0]);
-    }
-    let population = baseGenes.map(genes => ({
-        genes,
-        fitness: null,
-        metrics: null,
-    }));
+    let population = buildInitialPopulation(populationSize, seedParams, seedPerturbation, seedSigma);
 
-    // Evaluate initial population:
-    // - If seedScenarios provided, use those (fixed representative set)
-    // - Otherwise fall back to per-gen sampling (or full set if no sampling configured)
-    const initScenarios = seedScenarios ?? sampleScenarios(scenariosPerGeneration);
+    // Evaluate initial population on fixed eval scenarios
     for (const individual of population) {
-        const result = evaluateIndividual(individual.genes, initScenarios, rewardFunction);
-        individual.fitness = result.fitness;
-        individual.metrics = result.metrics;
+        const r = evaluateIndividual(individual.genes, evalScenarios, rewardFunction);
+        individual.fitness = r.fitness;
+        individual.metrics = r.metrics;
     }
+
+    population.sort((a, b) => b.fitness - a.fitness);
+    const initialBestFitness = population[0].fitness;
+    const initialBestMetrics = population[0].metrics;
 
     if (onInitialPopulation) onInitialPopulation(population.slice());
 
-    const history = []; // best fitness per generation
-    const generationBests = []; // genes of best individual from each generation
+    const history = [];
+    const generationBests = [];
 
     for (let gen = 0; gen < generations; gen++) {
-        // Sort by fitness descending
         population.sort((a, b) => b.fitness - a.fitness);
-
-        // Sample scenarios for this generation (stochastic subsampling if configured)
         const genScenarios = sampleScenarios(scenariosPerGeneration);
-
-        // Build next generation
         const nextGen = [];
 
-        // Elitism: carry over top individuals, re-evaluated on this generation's scenarios
         for (let i = 0; i < eliteCount && i < population.length; i++) {
-            const evalResult = evaluateIndividual(population[i].genes, genScenarios, rewardFunction);
-            nextGen.push({
-                genes: population[i].genes.slice(),
-                fitness: evalResult.fitness,
-                metrics: evalResult.metrics,
-            });
+            const r = evaluateIndividual(population[i].genes, genScenarios, rewardFunction);
+            nextGen.push({ genes: population[i].genes.slice(), fitness: r.fitness, metrics: r.metrics });
         }
 
-        // Fill rest with offspring
         while (nextGen.length < populationSize) {
             const parentA = tournamentSelect(population, tournamentSize);
-            let childGenes;
-
-            if (Math.random() < crossoverRate) {
-                const parentB = tournamentSelect(population, tournamentSize);
-                childGenes = uniformCrossover(parentA.genes, parentB.genes);
-            } else {
-                childGenes = parentA.genes.slice();
-            }
-
+            let childGenes = Math.random() < crossoverRate
+                ? uniformCrossover(parentA.genes, tournamentSelect(population, tournamentSize).genes)
+                : parentA.genes.slice();
             childGenes = mutate(childGenes, mutationRate, mutationSigma);
-
-            const evalResult = evaluateIndividual(childGenes, genScenarios, rewardFunction);
-            nextGen.push({ genes: childGenes, fitness: evalResult.fitness, metrics: evalResult.metrics });
+            const r = evaluateIndividual(childGenes, genScenarios, rewardFunction);
+            nextGen.push({ genes: childGenes, fitness: r.fitness, metrics: r.metrics });
         }
 
         population = nextGen;
-
-        // Report best of the completed generation (after offspring evaluated)
         population.sort((a, b) => b.fitness - a.fitness);
         const best = population[0];
         history.push({ generation: gen, fitness: best.fitness, metrics: best.metrics });
-        generationBests.push(best.genes.slice()); // track for final tournament
+        generationBests.push(best.genes.slice());
 
         if (onGeneration) {
             onGeneration(gen, {
@@ -287,21 +386,17 @@ export function runGA(options = {}) {
         }
     }
 
-    // Final tournament: re-evaluate the best individual from each generation on the seed scenarios,
-    // then pick the overall winner. This gives a fair comparison across generations despite
-    // stochastic per-generation scenario sampling.
-    const evalScenarios = seedScenarios ?? trainingScenarios;
+    // Final tournament: re-evaluate per-gen bests on fixed eval scenarios
     let tournamentWinner = null;
     let tournamentWinnerFitness = -Infinity;
     for (const genes of generationBests) {
-        const evalResult = evaluateIndividual(genes, evalScenarios, rewardFunction);
-        if (evalResult.fitness > tournamentWinnerFitness) {
-            tournamentWinnerFitness = evalResult.fitness;
-            tournamentWinner = { genes, fitness: evalResult.fitness, metrics: evalResult.metrics };
+        const r = evaluateIndividual(genes, evalScenarios, rewardFunction);
+        if (r.fitness > tournamentWinnerFitness) {
+            tournamentWinnerFitness = r.fitness;
+            tournamentWinner = { genes, fitness: r.fitness, metrics: r.metrics };
         }
     }
 
-    // Final sort of last population
     population.sort((a, b) => b.fitness - a.fitness);
     const bestParams = clampParams(arrayToParams(tournamentWinner.genes.slice()));
 
@@ -309,6 +404,131 @@ export function runGA(options = {}) {
         bestParams,
         bestFitness: tournamentWinner.fitness,
         bestMetrics: tournamentWinner.metrics,
+        initialBestFitness,
+        initialBestMetrics,
+        history,
+        finalPopulation: population.map(ind => ({
+            params: clampParams(arrayToParams(ind.genes.slice())),
+            fitness: ind.fitness,
+            metrics: ind.metrics,
+        })),
+    };
+
+    if (onDone) onDone(result);
+    return result;
+}
+
+// ---------------------------------------------------------------------------
+// Async (parallel) GA runner (numWorkers > 1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Async GA runner using worker_threads for parallel population evaluation.
+ * Returns a Promise<result>.
+ * @private
+ */
+async function runGAAsync(cfg, numWorkers) {
+    const {
+        populationSize, generations, eliteCount, tournamentSize,
+        mutationRate, mutationSigma, crossoverRate,
+        rewardFunction, trainingScenarios,
+        scenariosPerGeneration, seedScenarios, seedParams,
+        seedPerturbation, seedSigma,
+        onGeneration, onInitialPopulation, onDone,
+    } = cfg;
+
+    const evalScenarios = seedScenarios ?? trainingScenarios;
+    const sampleScenarios = (k) => {
+        if (!k || k >= trainingScenarios.length) return trainingScenarios;
+        return trainingScenarios.slice().sort(() => Math.random() - 0.5).slice(0, k);
+    };
+
+    let population = buildInitialPopulation(populationSize, seedParams, seedPerturbation, seedSigma);
+
+    // ── Initial population evaluation (parallel) ───────────────────────────
+    const initResults = await evaluatePopulationParallel(population, evalScenarios, rewardFunction, numWorkers);
+    for (let i = 0; i < population.length; i++) {
+        population[i].fitness = initResults[i].fitness;
+        population[i].metrics = initResults[i].metrics;
+    }
+
+    population.sort((a, b) => b.fitness - a.fitness);
+    const initialBestFitness = population[0].fitness;
+    const initialBestMetrics = population[0].metrics;
+
+    if (onInitialPopulation) onInitialPopulation(population.slice());
+
+    const history = [];
+    const generationBests = [];
+
+    for (let gen = 0; gen < generations; gen++) {
+        population.sort((a, b) => b.fitness - a.fitness);
+        const genScenarios = sampleScenarios(scenariosPerGeneration);
+
+        // Build unevaluated next generation (elites + offspring)
+        const nextGenGenes = [];
+
+        for (let i = 0; i < eliteCount && i < population.length; i++) {
+            nextGenGenes.push(population[i].genes.slice());
+        }
+
+        while (nextGenGenes.length < populationSize) {
+            const parentA = tournamentSelect(population, tournamentSize);
+            let childGenes = Math.random() < crossoverRate
+                ? uniformCrossover(parentA.genes, tournamentSelect(population, tournamentSize).genes)
+                : parentA.genes.slice();
+            nextGenGenes.push(mutate(childGenes, mutationRate, mutationSigma));
+        }
+
+        // Evaluate all individuals in this generation in parallel
+        const unevaluated = nextGenGenes.map(genes => ({ genes }));
+        const genResults = await evaluatePopulationParallel(unevaluated, genScenarios, rewardFunction, numWorkers);
+
+        population = nextGenGenes.map((genes, i) => ({
+            genes,
+            fitness: genResults[i].fitness,
+            metrics: genResults[i].metrics,
+        }));
+
+        population.sort((a, b) => b.fitness - a.fitness);
+        const best = population[0];
+        history.push({ generation: gen, fitness: best.fitness, metrics: best.metrics });
+        generationBests.push(best.genes.slice());
+
+        if (onGeneration) {
+            onGeneration(gen, {
+                fitness: best.fitness,
+                metrics: best.metrics,
+                params: clampParams(arrayToParams(best.genes.slice())),
+            });
+        }
+    }
+
+    // ── Final tournament (parallel) ────────────────────────────────────────
+    const tournamentCandidates = generationBests.map(genes => ({ genes }));
+    const tournamentResults = await evaluatePopulationParallel(
+        tournamentCandidates, evalScenarios, rewardFunction, numWorkers
+    );
+
+    let tournamentWinner = null;
+    let tournamentWinnerFitness = -Infinity;
+    for (let i = 0; i < generationBests.length; i++) {
+        const { fitness, metrics } = tournamentResults[i];
+        if (fitness > tournamentWinnerFitness) {
+            tournamentWinnerFitness = fitness;
+            tournamentWinner = { genes: generationBests[i], fitness, metrics };
+        }
+    }
+
+    population.sort((a, b) => b.fitness - a.fitness);
+    const bestParams = clampParams(arrayToParams(tournamentWinner.genes.slice()));
+
+    const result = {
+        bestParams,
+        bestFitness: tournamentWinner.fitness,
+        bestMetrics: tournamentWinner.metrics,
+        initialBestFitness,
+        initialBestMetrics,
         history,
         finalPopulation: population.map(ind => ({
             params: clampParams(arrayToParams(ind.genes.slice())),

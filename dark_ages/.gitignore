@@ -11,6 +11,9 @@
 # AI GA results (generated files, not committed)
 /src/ai/ga_results
 
+# Temporary benchmark/debug output
+/tmp
+
 # production
 /build
 

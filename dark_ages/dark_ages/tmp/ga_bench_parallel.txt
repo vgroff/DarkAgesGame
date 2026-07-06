@@ -1,0 +1,86 @@
+
+> dark_ages@0.1.0 test
+> react-scripts test --testPathPattern=ga_runner --watchAll=false --no-coverage --verbose
+
+
+Running GA:
+  Scenarios:          24
+  Seed scenarios:     8 (initial pop eval)
+  Scenarios/gen:      3
+  Reward:             balanced
+  Generations:        3
+  Population:         15
+  Workers:            16 (parallel)
+  Seeds:              1 (slot 0 = DEFAULT_AI_PARAMS)
+
+  Gen  | fitness  | support  | health   | happiness | economic | research | military
+  -----|----------|----------|----------|-----------|----------|----------|----------
+  Initial population fitness: min=-1.1015 mean=-0.7155 max=0.1961
+    0  | 0.2117 | 0.2865 | 0.5190 | 0.3393  | 0.1126 | 0.0000 | 0.0000  (23.6s)
+    1  | 0.5350 | 0.9158 | 0.6420 | 0.6397  | 0.1707 | 0.1171 | 0.0000  (31.7s)
+    2  | 0.2772 | 0.3912 | 0.5870 | 0.3773  | 0.1379 | 0.0523 | 0.0000  (39.8s)
+
+Done in 44.7s
+Best fitness: 0.258953  (winner of per-gen best tournament on 8 seed scenarios)
+
+Best metrics (avg across scenarios):
+  support:   0.3657
+  health:    0.5569
+  happiness: 0.3659
+  economic:  0.1246
+  research:  0.0396
+  military:  0.0000
+
+Best params (idealProductionPerCapita):
+  food                : 0.7000
+  coal                : 0.7555
+  wood                : 0.4504
+  beer                : 0.7069
+  medicinal herbs     : 0.6732
+  entertainment       : 0.4109
+  religion            : 0.1026
+  research            : 0.0308
+  labour time         : 0.0425
+  stone               : 0.1097
+  stone bricks        : 0.0500
+  iron                : 0.0924
+  stone tools         : 0.0570
+  iron tools          : 0.0500
+  steel tools         : 0.0606
+  stone weaponry      : 0.0020
+  iron weaponry       : 0.0018
+  steel weaponry      : 0.0033
+  bows                : 0.0017
+
+Best params (resourceImportance):
+  food                : 2.2746
+  coal                : 2.6133
+  wood                : 1.6740
+  beer                : 0.9710
+  medicinal herbs     : 0.9494
+  entertainment       : 0.6571
+  religion            : 1.4643
+  research            : 1.2233
+  labour time         : 0.0100
+  stone               : 1.2901
+  stone bricks        : 0.5571
+  iron                : 1.2000
+  stone tools         : 1.0000
+  iron tools          : 1.4499
+  steel tools         : 1.3000
+  stone weaponry      : 0.5000
+  iron weaponry       : 0.6000
+  steel weaponry      : 0.7000
+  bows                : 0.5909
+
+Fitness (seed scenarios): initial best=0.196065 → tournament winner=0.258953  +0.062888  ✓ IMPROVED
+
+Results saved to: src/ai/ga_results/balanced_2026-07-06T00-02-39.json
+PASS src/ai/ga_runner.test.js (45.308 s)
+  ✓ genetic algorithm finds good job allocation params (44675 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        45.552 s, estimated 127 s
+Ran all test suites matching /ga_runner/i.
