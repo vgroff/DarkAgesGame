@@ -134,6 +134,39 @@ export function readMetrics(settlement, game) {
 }
 
 /**
+ * Run the job allocator on a single scenario and return the resulting worker
+ * assignments as a plain object mapping building name → workers assigned.
+ * Useful for inspecting what the AI decided to do on a representative scenario.
+ *
+ * @param {object} params - AI params
+ * @param {object} scenarioConfig - scenario config object
+ * @returns {object} { scenarioId, totalWorkers, buildings: [{ name, workers, totalJobs, outputResource }] }
+ */
+export function getJobAllocation(params, scenarioConfig) {
+    const runner = new HeadlessRunner(scenarioConfig);
+    try {
+        runner.allocateJobs(params);
+        const settlement = runner.settlement;
+        const buildings = settlement.resourceBuildings
+            .filter(b => b.totalJobs.currentValue > 0)
+            .map(b => ({
+                name: b.name,
+                workers: Math.round(b.filledJobs.currentValue),
+                totalJobs: Math.round(b.totalJobs.currentValue),
+                outputResource: b.outputResource?.name ?? '?',
+            }))
+            .sort((a, b) => b.workers - a.workers);
+        return {
+            scenarioId: scenarioConfig.id ?? 'unknown',
+            totalWorkers: buildings.reduce((s, b) => s + b.workers, 0),
+            buildings,
+        };
+    } finally {
+        runner.destroy();
+    }
+}
+
+/**
  * Evaluate a parameter set across multiple training scenarios and return the
  * average reward plus per-metric averages. This is the fitness function for
  * the genetic algorithm.

@@ -60,9 +60,16 @@ Immediate fixes:
 
 
 MVP AI:
-- In the economic term we should boost wood, labour and food+coal anyway
+- Immediate fixes:
+    - Hunting cabin size should depend on the Terrain, can't we check?
+    - In the economic reward function we should give and extra to boost wood, labour and food+coal to a lesser extent
+    - nerf the support function when positive, it's too aggressive (maybe just add an exponent to it) 
+    - might need to re-evaluate the old models
+        - make a feature for this where I can call the script and have it load in the models and re-evaluate the fitness scores on all the results files and overwrite them with the new value
 - Should consider material inputs in jobs allocations
-- Improve reward functions - start encouraging military (improve reward function+initial conditions)
+- Improve reward functions 
+    - start encouraging military (improve reward function+initial conditions)
+    - do some more interesting AI "moods" (everyone should care about popular support quite a bit)
 - Add to all AIs: flat penalty to good importance depending on how close you are to maxing out storage, maybe adjusted for populaiton too somehow
     - This only matters when we test AIs over the long term
 

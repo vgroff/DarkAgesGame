@@ -21,12 +21,13 @@
  *   GA_SEED_ALL=1                 Seed from bestParams of ALL previous result files for this reward fn
  *   GA_SEED_PERTURBATION=1.0      Probability [0,1] that each loaded seed (slots 1+) is perturbed (default: 1.0)
  *   GA_SEED_SIGMA=0.1             Gaussian sigma as fraction of gene value when perturbing seeds (default: 0.1)
- *   GA_EVAL_EVERY=N               Every N generations, run the full tournament on seed scenarios and save a
- *                                 checkpoint file (<reward>_checkpoint_genN_<timestamp>.json). Default: 0 (disabled).
+ *   GA_EVAL_EVERY=N               Every N generations, run the full tournament on seed scenarios and overwrite
+ *                                 the checkpoint file (<reward>_checkpoint_<timestamp>.json). Default: 0 (disabled).
  *                                 Enables safe overnight runs — interrupt any time without losing progress.
  *
- * Results are saved to dark_ages/src/ai/ga_results/<reward>_<timestamp>.json
- * Checkpoints (if GA_EVAL_EVERY>0) saved to dark_ages/src/ai/ga_results/<reward>_checkpoint_gen<N>_<timestamp>.json
+ * Results are saved to dark_ages/src/ai/ga_results/<reward>_final_<timestamp>.json
+ * Checkpoints (if GA_EVAL_EVERY>0) saved to dark_ages/src/ai/ga_results/<reward>_checkpoint_<timestamp>.json
+ *   (overwritten each checkpoint — one file per run, always contains the latest state)
  */
 
 import fs from 'fs';
@@ -34,6 +35,7 @@ import path from 'path';
 import { runGA } from './geneticAlgorithm.js';
 import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS, SEED_TRAINING_SCENARIOS } from './trainingScenarios.js';
 import { DEFAULT_AI_PARAMS } from './aiParams.js';
+import { getJobAllocation } from './headlessRunner.js';
 
 // jsdom doesn't implement URL.createObjectURL / revokeObjectURL — stub them
 global.URL.createObjectURL = jest.fn(() => 'blob:mock');
@@ -45,8 +47,8 @@ const originalConsoleError = console.error;
 beforeAll(() => { console.error = () => {}; });
 afterAll(() => { console.error = originalConsoleError; });
 
-// Increase Jest timeout — GA can take a while
-jest.setTimeout(10 * 60 * 1000); // 10 minutes
+// Increase Jest timeout — GA can run for hours overnight
+jest.setTimeout(24 * 60 * 60 * 1000); // 24 hours
 
 test('genetic algorithm finds good job allocation params', async () => {
     const useQuick = process.env.GA_QUICK === '1';
@@ -78,7 +80,7 @@ test('genetic algorithm finds good job allocation params', async () => {
     const resultsDir = path.join(__dirname, 'ga_results');
     const allResultFiles = fs.existsSync(resultsDir)
         ? fs.readdirSync(resultsDir)
-            .filter(f => f.startsWith(rewardFunction + '_') && f.endsWith('.json') && !f.includes('_checkpoint_'))
+            .filter(f => f.startsWith(rewardFunction + '_') && f.endsWith('.json'))
             .sort()
         : [];
 
@@ -219,7 +221,8 @@ test('genetic algorithm finds good job allocation params', async () => {
         },
         onCheckpoint: saveResult ? (checkpoint, gen) => {
             const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-            const label = `checkpoint_gen${gen}`;
+            // Overwrite the same checkpoint file each time — one file per run
+            const cpJobAllocations = SEED_TRAINING_SCENARIOS.map(s => getJobAllocation(checkpoint.bestParams, s));
             const checkpointData = {
                 meta: {
                     rewardFunction,
@@ -234,10 +237,11 @@ test('genetic algorithm finds good job allocation params', async () => {
                 bestFitness: checkpoint.bestFitness,
                 bestMetrics: checkpoint.bestMetrics,
                 bestParams: checkpoint.bestParams,
+                jobAllocations: cpJobAllocations,
                 history: checkpoint.history,
                 finalPopulation: checkpoint.finalPopulation,
             };
-            const fname = saveResult(checkpointData, label);
+            const fname = saveResult(checkpointData, 'checkpoint');
             print(`  [checkpoint gen ${gen}] fitness=${checkpoint.bestFitness.toFixed(6)}  saved → src/ai/ga_results/${fname}  (${elapsed}s)`);
         } : null,
     });
@@ -266,6 +270,18 @@ test('genetic algorithm finds good job allocation params', async () => {
         print(`  ${k.padEnd(20)}: ${v.toFixed(4)}`);
     }
 
+    // Job allocation: run best params on each seed scenario and show worker assignments
+    const jobAllocations = SEED_TRAINING_SCENARIOS.map(s => getJobAllocation(result.bestParams, s));
+    print('\nJob allocation (best params on each seed scenario):');
+    for (const alloc of jobAllocations) {
+        print(`\n  Scenario: ${alloc.scenarioId}  (${alloc.totalWorkers} workers)`);
+        print(`  ${'Building'.padEnd(22)} ${'Workers'.padStart(7)} / ${'Jobs'.padStart(4)}  Resource`);
+        for (const b of alloc.buildings) {
+            if (b.workers === 0) continue;
+            print(`  ${b.name.padEnd(22)} ${String(b.workers).padStart(7)} / ${String(b.totalJobs).padStart(4)}  ${b.outputResource}`);
+        }
+    }
+
     // Fitness improvement: compare initial best vs tournament winner, both on same seed scenarios
     if (result.initialBestFitness != null) {
         const initF = result.initialBestFitness;
@@ -291,6 +307,7 @@ test('genetic algorithm finds good job allocation params', async () => {
             bestFitness: result.bestFitness,
             bestMetrics: result.bestMetrics,
             bestParams: result.bestParams,
+            jobAllocations,
             history: result.history,
             finalPopulation: result.finalPopulation,
         };

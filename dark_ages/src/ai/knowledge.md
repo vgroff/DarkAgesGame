@@ -219,7 +219,7 @@ npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbo
 - If `populationSize > seeds`: remaining slots are filled by uniform crossover of two randomly-chosen seeds + Gaussian mutation (sigma = `GA_SEED_SIGMA`), so the whole population explores the neighbourhood of the loaded seeds
 - If no seeds: full population initialised from `DEFAULT_AI_PARAMS` with ±50% Gaussian noise
 - When more seed entries exist than population slots: fitness-weighted sampling without replacement (min-max normalised to [0.1, 1.0])
-- Checkpoint files (`_checkpoint_gen*`) are excluded from seed loading
+- Checkpoint files are included in `GA_SEED_ALL`/`GA_SEED_LATEST` — they contain valid `bestParams`/`finalPopulation` and can be used to resume from an interrupted run
 
 **Results** saved to `src/ai/ga_results/<reward>_final_<timestamp>.json`:
 ```json
@@ -233,11 +233,11 @@ npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbo
 }
 ```
 
-**Checkpoint files** (when `GA_EVAL_EVERY > 0`) saved to `src/ai/ga_results/<reward>_checkpoint_gen<N>_<timestamp>.json`:
+**Checkpoint files** (when `GA_EVAL_EVERY > 0`) saved to `src/ai/ga_results/<reward>_checkpoint_<timestamp>.json`:
 - Same structure as final results, plus `meta.checkpointGeneration`
-- Written every N generations — safe to interrupt the run at any time
-- The timestamp in the filename is fixed at run start, so all checkpoints from one run share the same timestamp suffix
-- Checkpoint files are excluded from `GA_SEED_ALL` / `GA_SEED_LATEST` seed loading
+- **Overwritten** every N generations — one file per run, always contains the latest checkpoint
+- The timestamp is fixed at run start, so the checkpoint file has a stable name throughout the run
+- Checkpoint files **are** included in `GA_SEED_ALL` / `GA_SEED_LATEST` — safe to use as seeds for the next run even if the previous run was interrupted
 
 Results directory is gitignored. Benchmark/debug output goes in `tmp/` (also gitignored).
 
