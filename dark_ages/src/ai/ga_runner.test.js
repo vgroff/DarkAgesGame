@@ -21,8 +21,12 @@
  *   GA_SEED_ALL=1                 Seed from bestParams of ALL previous result files for this reward fn
  *   GA_SEED_PERTURBATION=1.0      Probability [0,1] that each loaded seed (slots 1+) is perturbed (default: 1.0)
  *   GA_SEED_SIGMA=0.1             Gaussian sigma as fraction of gene value when perturbing seeds (default: 0.1)
+ *   GA_EVAL_EVERY=N               Every N generations, run the full tournament on seed scenarios and save a
+ *                                 checkpoint file (<reward>_checkpoint_genN_<timestamp>.json). Default: 0 (disabled).
+ *                                 Enables safe overnight runs — interrupt any time without losing progress.
  *
  * Results are saved to dark_ages/src/ai/ga_results/<reward>_<timestamp>.json
+ * Checkpoints (if GA_EVAL_EVERY>0) saved to dark_ages/src/ai/ga_results/<reward>_checkpoint_gen<N>_<timestamp>.json
  */
 
 import fs from 'fs';
@@ -61,6 +65,9 @@ test('genetic algorithm finds good job allocation params', async () => {
     const seedSigma = process.env.GA_SEED_SIGMA !== undefined
         ? parseFloat(process.env.GA_SEED_SIGMA)
         : 0.1;
+    const evalEvery = process.env.GA_EVAL_EVERY
+        ? parseInt(process.env.GA_EVAL_EVERY)
+        : 0;
 
     // Load seed entries { params, fitness } from previous runs based on flags.
     // DEFAULT_AI_PARAMS is always included as a seed (slot 0, unperturbed).
@@ -70,7 +77,9 @@ test('genetic algorithm finds good job allocation params', async () => {
     let seedFilename = null;
     const resultsDir = path.join(__dirname, 'ga_results');
     const allResultFiles = fs.existsSync(resultsDir)
-        ? fs.readdirSync(resultsDir).filter(f => f.startsWith(rewardFunction + '_') && f.endsWith('.json')).sort()
+        ? fs.readdirSync(resultsDir)
+            .filter(f => f.startsWith(rewardFunction + '_') && f.endsWith('.json') && !f.includes('_checkpoint_'))
+            .sort()
         : [];
 
     const FALLBACK_FITNESS = 0.0; // used when bestFitness not stored in file
@@ -164,11 +173,23 @@ test('genetic algorithm finds good job allocation params', async () => {
     print(`  Workers:            ${effectiveWorkers === 1 ? '1 (synchronous)' : effectiveWorkers + ' (parallel)'}`);
     print(`  Seeds:              ${seedParams.length} (slot 0 = DEFAULT_AI_PARAMS${seedFilename ? `, rest from ${seedFilename}` : ''})`);
     print(`  Seed perturbation:  ${(seedPerturbation * 100).toFixed(0)}% chance per seed, sigma=${seedSigma}`);
+    print(`  Checkpoints:        ${evalEvery > 0 ? `every ${evalEvery} generation${evalEvery === 1 ? '' : 's'}` : 'disabled (GA_EVAL_EVERY not set)'}`);
     print('');
     print('  Gen  | fitness  | support  | health   | happiness | economic | research | military');
     print('  -----|----------|----------|----------|-----------|----------|----------|----------');
 
     const startTime = Date.now();
+
+    // Save helper — writes a result object to a file.
+    // Skipped when GA_QUICK=1 (quick runs are for debugging, not archiving).
+    const runTimestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const saveResult = useQuick ? null : (data, label) => {
+        if (!fs.existsSync(resultsDir)) fs.mkdirSync(resultsDir, { recursive: true });
+        const fname = `${rewardFunction}_${label}_${runTimestamp}.json`;
+        const fpath = path.join(resultsDir, fname);
+        fs.writeFileSync(fpath, JSON.stringify(data, null, 2));
+        return fname;
+    };
 
     const result = await runGA({
         trainingScenarios: scenarios,
@@ -180,6 +201,7 @@ test('genetic algorithm finds good job allocation params', async () => {
         seedParams,
         seedPerturbation,
         seedSigma,
+        evalEvery,
         onGeneration: (gen, best) => {
             const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
             const m = best.metrics || {};
@@ -195,6 +217,29 @@ test('genetic algorithm finds good job allocation params', async () => {
             const mean = (fitnesses.reduce((s, v) => s + v, 0) / fitnesses.length).toFixed(4);
             print(`  Initial population fitness: min=${minF} mean=${mean} max=${maxF}`);
         },
+        onCheckpoint: saveResult ? (checkpoint, gen) => {
+            const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+            const label = `checkpoint_gen${gen}`;
+            const checkpointData = {
+                meta: {
+                    rewardFunction,
+                    scenarios: scenarios.length,
+                    generations,
+                    populationSize,
+                    checkpointGeneration: gen,
+                    elapsedSeconds: parseFloat(elapsed),
+                    timestamp: new Date().toISOString(),
+                    seededFrom: process.env.GA_SEED_FILE || null,
+                },
+                bestFitness: checkpoint.bestFitness,
+                bestMetrics: checkpoint.bestMetrics,
+                bestParams: checkpoint.bestParams,
+                history: checkpoint.history,
+                finalPopulation: checkpoint.finalPopulation,
+            };
+            const fname = saveResult(checkpointData, label);
+            print(`  [checkpoint gen ${gen}] fitness=${checkpoint.bestFitness.toFixed(6)}  saved → src/ai/ga_results/${fname}  (${elapsed}s)`);
+        } : null,
     });
 
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -231,32 +276,29 @@ test('genetic algorithm finds good job allocation params', async () => {
         print(`\nFitness (seed scenarios): initial best=${initF.toFixed(6)} → tournament winner=${finalF.toFixed(6)}  ${sign}${delta.toFixed(6)}  ${tag}`);
     }
 
-    // Save results to file
-    if (!fs.existsSync(resultsDir)) fs.mkdirSync(resultsDir, { recursive: true });
-
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const filename = `${rewardFunction}_${timestamp}.json`;
-    const filepath = path.join(resultsDir, filename);
-
-    const saveData = {
-        meta: {
-            rewardFunction,
-            scenarios: scenarios.length,
-            generations,
-            populationSize,
-            elapsedSeconds: parseFloat(elapsed),
-            timestamp: new Date().toISOString(),
-            seededFrom: process.env.GA_SEED_FILE || null,
-        },
-        bestFitness: result.bestFitness,
-        bestMetrics: result.bestMetrics,
-        bestParams: result.bestParams,
-        history: result.history,
-        finalPopulation: result.finalPopulation,
-    };
-
-    fs.writeFileSync(filepath, JSON.stringify(saveData, null, 2));
-    print(`\nResults saved to: src/ai/ga_results/${filename}`);
+    // Save final results to file (skipped when GA_QUICK=1)
+    if (saveResult) {
+        const finalData = {
+            meta: {
+                rewardFunction,
+                scenarios: scenarios.length,
+                generations,
+                populationSize,
+                elapsedSeconds: parseFloat(elapsed),
+                timestamp: new Date().toISOString(),
+                seededFrom: process.env.GA_SEED_FILE || null,
+            },
+            bestFitness: result.bestFitness,
+            bestMetrics: result.bestMetrics,
+            bestParams: result.bestParams,
+            history: result.history,
+            finalPopulation: result.finalPopulation,
+        };
+        const finalFilename = saveResult(finalData, 'final');
+        print(`\nResults saved to: src/ai/ga_results/${finalFilename}`);
+    } else {
+        print(`\n(GA_QUICK=1 — results not saved)`);
+    }
 
     // Soft assertion: GA should produce a finite score
     expect(isFinite(result.bestFitness)).toBe(true);

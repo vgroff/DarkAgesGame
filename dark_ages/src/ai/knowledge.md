@@ -209,14 +209,19 @@ npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbo
 | `GA_SEED_FILE` | — | Load best params from a specific result file |
 | `GA_SEED_LATEST` | off | Seed from most recent result file for this reward fn |
 | `GA_SEED_ALL` | off | Seed from `bestParams` of ALL previous result files for this reward fn |
+| `GA_SEED_PERTURBATION` | `1.0` | Probability [0,1] that each loaded seed (slots 1+) is perturbed |
+| `GA_SEED_SIGMA` | `0.1` | Gaussian sigma as fraction of gene value when perturbing seeds |
+| `GA_EVAL_EVERY` | `0` | Every N generations, run full tournament on seed scenarios and write a checkpoint file. `0` = disabled. |
 
-**Seeding logic** (`ga_runner.test.js`):
-- Slot 0 is always `DEFAULT_AI_PARAMS` (unperturbed baseline)
-- Remaining slots filled from seed files (weighted-random sampling by fitness when seeds > slots)
-- Fitness weights: min-max normalised to [0.1, 1.0] so all seeds have some chance
-- Sampling is without replacement
+**Seeding logic** (`ga_runner.test.js` + `buildInitialPopulation` in `geneticAlgorithm.js`):
+- Slot 0 is always `DEFAULT_AI_PARAMS` (unperturbed baseline, never perturbed)
+- Slots 1..N-1: loaded seeds, each independently perturbed with probability `GA_SEED_PERTURBATION` (coin toss); noise sigma = `GA_SEED_SIGMA × |v|`
+- If `populationSize > seeds`: remaining slots are filled by uniform crossover of two randomly-chosen seeds + Gaussian mutation (sigma = `GA_SEED_SIGMA`), so the whole population explores the neighbourhood of the loaded seeds
+- If no seeds: full population initialised from `DEFAULT_AI_PARAMS` with ±50% Gaussian noise
+- When more seed entries exist than population slots: fitness-weighted sampling without replacement (min-max normalised to [0.1, 1.0])
+- Checkpoint files (`_checkpoint_gen*`) are excluded from seed loading
 
-**Results** saved to `src/ai/ga_results/<reward>_<timestamp>.json`:
+**Results** saved to `src/ai/ga_results/<reward>_final_<timestamp>.json`:
 ```json
 {
     "meta": { "rewardFunction", "scenarios", "generations", "populationSize", "elapsedSeconds", "timestamp", "seededFrom" },
@@ -227,6 +232,12 @@ npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbo
     "finalPopulation": [{ "params", "fitness", "metrics" }]
 }
 ```
+
+**Checkpoint files** (when `GA_EVAL_EVERY > 0`) saved to `src/ai/ga_results/<reward>_checkpoint_gen<N>_<timestamp>.json`:
+- Same structure as final results, plus `meta.checkpointGeneration`
+- Written every N generations — safe to interrupt the run at any time
+- The timestamp in the filename is fixed at run start, so all checkpoints from one run share the same timestamp suffix
+- Checkpoint files are excluded from `GA_SEED_ALL` / `GA_SEED_LATEST` seed loading
 
 Results directory is gitignored. Benchmark/debug output goes in `tmp/` (also gitignored).
 

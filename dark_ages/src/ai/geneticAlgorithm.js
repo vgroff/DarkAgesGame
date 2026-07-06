@@ -49,7 +49,7 @@ import { Worker } from 'worker_threads';
 const GA_DEFAULTS = {
     populationSize:         50,
     generations:            200,
-    eliteCount:             2,       // top N individuals survive unchanged
+    eliteCount:             3,       // top N individuals survive unchanged
     tournamentSize:         3,       // k for tournament selection
     mutationRate:           0.15,    // probability of mutating each gene
     mutationSigma:          0.15,    // Gaussian noise std dev as fraction of current value
@@ -62,8 +62,10 @@ const GA_DEFAULTS = {
     seedPerturbation:       1.0,     // probability [0,1] that each seed (slots 1+) is perturbed
     seedSigma:              0.1,     // Gaussian sigma as fraction of gene value when perturbing seeds
     numWorkers:             null,    // null = auto (os.cpus().length), 1 = synchronous, N = N workers
+    evalEvery:              0,       // if > 0, run full tournament on evalScenarios every N gens and call onCheckpoint
     onGeneration:           null,    // optional callback: (generation, bestIndividual) => void
     onInitialPopulation:    null,    // optional callback: (population) => void — fired after initial eval
+    onCheckpoint:           null,    // optional callback: (result, generation) => void — fired every evalEvery gens
     onDone:                 null,    // optional callback: (result) => void
 };
 
@@ -274,9 +276,17 @@ export function runGA(options = {}) {
  * Build the initial population gene arrays, optionally seeded from previous runs.
  *
  * Slot 0 is always DEFAULT_AI_PARAMS (the first entry of seedParams), exact and unperturbed.
- * Slots 1+ are seeds from previous runs. Each seed is independently perturbed with probability
- * `seedPerturbation` (coin toss per seed). When perturbed, Gaussian noise with sigma =
- * `seedSigma × |v|` is applied to each gene.
+ * Slots 1..N-1 (where N = seedParams.length) are seeds from previous runs. Each seed is
+ * independently perturbed with probability `seedPerturbation` (coin toss per seed). When
+ * perturbed, Gaussian noise with sigma = `seedSigma × |v|` is applied to each gene.
+ *
+ * If populationSize > seedParams.length, the remaining slots are filled by uniform crossover
+ * of two randomly-chosen seeds followed by Gaussian mutation (sigma = seedSigma). This ensures
+ * the whole population explores the neighbourhood of the loaded seeds rather than falling back
+ * to DEFAULT_AI_PARAMS variants.
+ *
+ * If no seedParams are provided, the full population is initialised from DEFAULT_AI_PARAMS
+ * with ±50% Gaussian noise (via `initPopulation`).
  *
  * @param {number} populationSize
  * @param {object[]|null} seedParams - array of params objects; slot 0 = DEFAULT_AI_PARAMS
@@ -287,8 +297,12 @@ export function runGA(options = {}) {
 function buildInitialPopulation(populationSize, seedParams, seedPerturbation = 1.0, seedSigma = 0.1) {
     const baseGenes = initPopulation(populationSize);
     if (seedParams && seedParams.length > 0) {
-        for (let i = 0; i < Math.min(seedParams.length, populationSize); i++) {
-            const seedGenes = paramsToArray(seedParams[i]);
+        // Convert all seed params to gene arrays once
+        const allSeedGenes = seedParams.map(p => paramsToArray(p));
+
+        // Slots 0..min(seeds,pop)-1: place seeds directly (slot 0 always exact)
+        for (let i = 0; i < Math.min(allSeedGenes.length, populationSize); i++) {
+            const seedGenes = allSeedGenes[i];
             if (i === 0) {
                 // Slot 0 (DEFAULT_AI_PARAMS) is always exact — never perturbed
                 baseGenes[0] = seedGenes.slice();
@@ -305,8 +319,72 @@ function buildInitialPopulation(populationSize, seedParams, seedPerturbation = 1
                 }
             }
         }
+
+        // Remaining slots (when populationSize > seeds): breed from seeds rather than
+        // falling back to DEFAULT_AI_PARAMS variants. Each extra slot is a crossover of
+        // two randomly-chosen seeds, then mutated with seedSigma noise.
+        for (let i = allSeedGenes.length; i < populationSize; i++) {
+            const parentA = allSeedGenes[Math.floor(Math.random() * allSeedGenes.length)];
+            const parentB = allSeedGenes[Math.floor(Math.random() * allSeedGenes.length)];
+            // Uniform crossover between two seeds
+            const crossed = parentA.map((a, j) => Math.random() < 0.5 ? a : parentB[j]);
+            // Always perturb the bred offspring (they're meant to explore around the seeds)
+            baseGenes[i] = crossed.map(v => {
+                const noise = gaussianRandom(0, seedSigma * Math.abs(v));
+                return Math.max(0.001, v + noise);
+            });
+        }
     }
     return baseGenes.map(genes => ({ genes, fitness: null, metrics: null }));
+}
+
+// ---------------------------------------------------------------------------
+// Checkpoint result builder (shared by sync and async runners)
+// ---------------------------------------------------------------------------
+
+/**
+ * Build a checkpoint result object from pre-evaluated tournament results.
+ * Used by both runGASync and runGAAsync to produce periodic checkpoint saves.
+ *
+ * @param {number[][]} generationBests - gene arrays, one per generation so far
+ * @param {Array<{fitness,metrics}>} evalResults - evaluated results for each entry in generationBests
+ * @param {Array<{genes,fitness,metrics}>} currentPopulation - current population
+ * @param {number} initialBestFitness
+ * @param {object} initialBestMetrics
+ * @param {Array<{generation,fitness,metrics}>} historySlice - history up to this point
+ * @param {number} atGeneration - 0-based generation index of this checkpoint
+ * @returns {object} checkpoint result (same shape as final result, plus `checkpointGeneration`)
+ * @private
+ */
+function buildCheckpointResult(
+    generationBests, evalResults, currentPopulation,
+    initialBestFitness, initialBestMetrics, historySlice, atGeneration
+) {
+    let winner = null;
+    let winnerFitness = -Infinity;
+    for (let i = 0; i < generationBests.length; i++) {
+        const { fitness, metrics } = evalResults[i];
+        if (fitness > winnerFitness) {
+            winnerFitness = fitness;
+            winner = { genes: generationBests[i], fitness, metrics };
+        }
+    }
+
+    const sortedPop = currentPopulation.slice().sort((a, b) => b.fitness - a.fitness);
+    return {
+        checkpointGeneration: atGeneration,
+        bestParams: clampParams(arrayToParams(winner.genes.slice())),
+        bestFitness: winner.fitness,
+        bestMetrics: winner.metrics,
+        initialBestFitness,
+        initialBestMetrics,
+        history: historySlice,
+        finalPopulation: sortedPop.map(ind => ({
+            params: clampParams(arrayToParams(ind.genes.slice())),
+            fitness: ind.fitness,
+            metrics: ind.metrics,
+        })),
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -324,7 +402,8 @@ function runGASync(cfg) {
         rewardFunction, trainingScenarios,
         scenariosPerGeneration, seedScenarios, seedParams,
         seedPerturbation, seedSigma,
-        onGeneration, onInitialPopulation, onDone,
+        evalEvery,
+        onGeneration, onInitialPopulation, onCheckpoint, onDone,
     } = cfg;
 
     const evalScenarios = seedScenarios ?? trainingScenarios;
@@ -384,6 +463,18 @@ function runGASync(cfg) {
                 params: clampParams(arrayToParams(best.genes.slice())),
             });
         }
+
+        // Periodic checkpoint: run tournament on evalScenarios and call onCheckpoint
+        if (evalEvery > 0 && (gen + 1) % evalEvery === 0 && onCheckpoint) {
+            const cpEvalResults = generationBests.map(genes =>
+                evaluateIndividual(genes, evalScenarios, rewardFunction)
+            );
+            const checkpoint = buildCheckpointResult(
+                generationBests, cpEvalResults, population,
+                initialBestFitness, initialBestMetrics, history.slice(), gen
+            );
+            onCheckpoint(checkpoint, gen);
+        }
     }
 
     // Final tournament: re-evaluate per-gen bests on fixed eval scenarios
@@ -434,7 +525,8 @@ async function runGAAsync(cfg, numWorkers) {
         rewardFunction, trainingScenarios,
         scenariosPerGeneration, seedScenarios, seedParams,
         seedPerturbation, seedSigma,
-        onGeneration, onInitialPopulation, onDone,
+        evalEvery,
+        onGeneration, onInitialPopulation, onCheckpoint, onDone,
     } = cfg;
 
     const evalScenarios = seedScenarios ?? trainingScenarios;
@@ -501,6 +593,17 @@ async function runGAAsync(cfg, numWorkers) {
                 metrics: best.metrics,
                 params: clampParams(arrayToParams(best.genes.slice())),
             });
+        }
+
+        // Periodic checkpoint: run tournament on evalScenarios (parallel) and call onCheckpoint
+        if (evalEvery > 0 && (gen + 1) % evalEvery === 0 && onCheckpoint) {
+            const candidates = generationBests.map(genes => ({ genes }));
+            const cpEvalResults = await evaluatePopulationParallel(candidates, evalScenarios, rewardFunction, numWorkers);
+            const checkpoint = buildCheckpointResult(
+                generationBests, cpEvalResults, population,
+                initialBestFitness, initialBestMetrics, history.slice(), gen
+            );
+            onCheckpoint(checkpoint, gen);
         }
     }
 
