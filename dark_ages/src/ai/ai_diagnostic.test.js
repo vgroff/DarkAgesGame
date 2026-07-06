@@ -1,12 +1,21 @@
 /**
  * ai_diagnostic.test.js
  *
- * Runs the AI with DEFAULT_AI_PARAMS on the quick training scenarios and
+ * Runs the AI with a given parameter set on the training scenarios and
  * dumps a detailed JSON report to src/ai/ga_results/diagnostic_<timestamp>.json
+ *
+ * By default uses DEFAULT_AI_PARAMS. Pass a results file to use trained params:
  *
  * Run with:
  *   export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && \
  *   npm test -- --testPathPattern="ai_diagnostic" --watchAll=false --no-coverage --verbose 2>&1
+ *
+ * Flags (set via environment variables):
+ *   DIAG_PARAMS_FILE=balanced_final_2024-01-01T12-00-00.json
+ *                         Load bestParams from a specific result file in ga_results/
+ *   DIAG_SEED_LATEST=1    Automatically load bestParams from the most recent result file
+ *                         matching DIAG_REWARD (default: balanced)
+ *   DIAG_REWARD=balanced  Reward function prefix to match when using DIAG_SEED_LATEST (default: balanced)
  */
 
 import fs from 'fs';
@@ -22,7 +31,52 @@ global.URL.revokeObjectURL = jest.fn();
 
 jest.setTimeout(60000);
 
-test('diagnostic: run AI with default params and dump JSON report', () => {
+// ---------------------------------------------------------------------------
+// Resolve which params to use
+// ---------------------------------------------------------------------------
+
+function loadParams() {
+    const resultsDir = path.join(__dirname, 'ga_results');
+    const rewardPrefix = process.env.DIAG_REWARD || 'balanced';
+
+    // Explicit file takes priority
+    if (process.env.DIAG_PARAMS_FILE) {
+        const fpath = path.join(resultsDir, process.env.DIAG_PARAMS_FILE);
+        if (fs.existsSync(fpath)) {
+            const data = JSON.parse(fs.readFileSync(fpath, 'utf8'));
+            if (data.bestParams) {
+                process.stdout.write(`\n[diagnostic] Using params from: ${process.env.DIAG_PARAMS_FILE}\n`);
+                return { params: data.bestParams, source: process.env.DIAG_PARAMS_FILE };
+            }
+        }
+        process.stdout.write(`\n[diagnostic] WARNING: DIAG_PARAMS_FILE not found or has no bestParams: ${process.env.DIAG_PARAMS_FILE}\n`);
+    }
+
+    // Auto-load most recent result file for this reward function
+    if (process.env.DIAG_SEED_LATEST === '1' && fs.existsSync(resultsDir)) {
+        const files = fs.readdirSync(resultsDir)
+            .filter(f => f.startsWith(rewardPrefix + '_') && f.endsWith('.json'))
+            .sort();
+        if (files.length > 0) {
+            const latest = files[files.length - 1];
+            try {
+                const data = JSON.parse(fs.readFileSync(path.join(resultsDir, latest), 'utf8'));
+                if (data.bestParams) {
+                    process.stdout.write(`\n[diagnostic] Using params from latest: ${latest}\n`);
+                    return { params: data.bestParams, source: latest };
+                }
+            } catch (_) { /* skip corrupt */ }
+        }
+        process.stdout.write(`\n[diagnostic] WARNING: No result files found for reward "${rewardPrefix}" — using DEFAULT_AI_PARAMS\n`);
+    }
+
+    process.stdout.write(`\n[diagnostic] Using DEFAULT_AI_PARAMS\n`);
+    return { params: DEFAULT_AI_PARAMS, source: 'DEFAULT_AI_PARAMS' };
+}
+
+test('diagnostic: run AI with params and dump JSON report', () => {
+    const { params, source } = loadParams();
+
     // Run against the worst-performing scenario from the none-research set
     // (Farmlands_none_pop80 — low support due to no housing/roads/tools upgrades)
     const diagnosticScenarios = TRAINING_SCENARIOS.filter(s =>
@@ -30,7 +84,8 @@ test('diagnostic: run AI with default params and dump JSON report', () => {
     );
 
     const report = {
-        params: DEFAULT_AI_PARAMS,
+        paramsSource: source,
+        params,
         scenarios: [],
     };
 
@@ -40,7 +95,7 @@ test('diagnostic: run AI with default params and dump JSON report', () => {
 
         // Day-0: allocate jobs, read reward immediately (no ticks)
         const trace = [];
-        runner.allocateJobs(DEFAULT_AI_PARAMS, trace);
+        runner.allocateJobs(params, trace);
 
         // Capture production rates
         const production = {};
@@ -122,10 +177,11 @@ test('diagnostic: run AI with default params and dump JSON report', () => {
 });
 
 test('diagnostic: day-0 reward per scenario (all training scenarios)', () => {
+    const { params, source } = loadParams();
     const scenarios = TRAINING_SCENARIOS;
     const rewardFn = REWARD_FUNCTIONS['balanced'];
 
-    process.stdout.write('\nDay-0 reward per scenario (default params):\n');
+    process.stdout.write(`\nDay-0 reward per scenario (params: ${source}):\n`);
     process.stdout.write(`  ${'scenario id'.padEnd(44)} | fitness  | support  | health   | happiness | economic | research\n`);
     process.stdout.write(`  ${''.padEnd(44, '-')} | -------- | -------- | -------- | --------- | -------- | --------\n`);
 
@@ -133,7 +189,7 @@ test('diagnostic: day-0 reward per scenario (all training scenarios)', () => {
     for (const scenario of scenarios) {
         const runner = new HeadlessRunner(scenario);
         try {
-            runner.allocateJobs(DEFAULT_AI_PARAMS);
+            runner.allocateJobs(params);
             const fitness = rewardFn(runner.settlement, runner.game);
             const m = readMetrics(runner.settlement, runner.game);
             results.push({ id: scenario.id, fitness, metrics: m });
@@ -151,7 +207,7 @@ test('diagnostic: day-0 reward per scenario (all training scenarios)', () => {
     if (!fs.existsSync(resultsDir)) fs.mkdirSync(resultsDir, { recursive: true });
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const filepath = path.join(resultsDir, `day0_reward_${timestamp}.json`);
-    fs.writeFileSync(filepath, JSON.stringify({ params: DEFAULT_AI_PARAMS, results }, null, 2));
+    fs.writeFileSync(filepath, JSON.stringify({ paramsSource: source, params, results }, null, 2));
     process.stdout.write(`\nSaved to: src/ai/ga_results/day0_reward_${timestamp}.json\n`);
 
     expect(true).toBe(true);

@@ -177,8 +177,9 @@ test('genetic algorithm finds good job allocation params', async () => {
     print(`  Seed perturbation:  ${(seedPerturbation * 100).toFixed(0)}% chance per seed, sigma=${seedSigma}`);
     print(`  Checkpoints:        ${evalEvery > 0 ? `every ${evalEvery} generation${evalEvery === 1 ? '' : 's'}` : 'disabled (GA_EVAL_EVERY not set)'}`);
     print('');
-    print('  Gen  | fitness  | support  | health   | happiness | economic | research | military');
-    print('  -----|----------|----------|----------|-----------|----------|----------|----------');
+    print('  Gen  | fit    | supp   | hlth   | happ   | econ   | res    | mil');
+    print('       |        | sup    | hlt    | hap    |        | r/cap  | a/cap');
+    print('  -----|--------|--------|--------|--------|--------|--------|------');
 
     const startTime = Date.now();
 
@@ -207,9 +208,17 @@ test('genetic algorithm finds good job allocation params', async () => {
         onGeneration: (gen, best) => {
             const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
             const m = best.metrics || {};
-            const f = (v, d=4) => (v ?? 0).toFixed(d);
+            const r = best.rawMetrics || {};
+            // 6 chars wide for all columns (3 d.p.)
+            const f3 = (v) => (v ?? 0).toFixed(3).padStart(6);
+            // Row 1: reward function scores
             process.stdout.write(
-                `  ${String(gen).padStart(3)}  | ${f(best.fitness)} | ${f(m.support)} | ${f(m.health)} | ${f(m.happiness)}  | ${f(m.economic)} | ${f(m.research)} | ${f(m.military)}  (${elapsed}s)\n`
+                `  ${String(gen).padStart(3)}  | ${f3(best.fitness)} | ${f3(m.support)} | ${f3(m.health)} | ${f3(m.happiness)} | ${f3(m.economic)} | ${f3(m.research)} | ${f3(m.military)}  (${elapsed}s)\n`
+            );
+            // Row 2: raw settlement values aligned under row 1 columns
+            // fit=blank, supp→sup, hlth→hlt, happ→hap, econ=blank, res→r/cap, mil→a/cap
+            process.stdout.write(
+                `       |        | ${f3(r.support)} | ${f3(r.health)} | ${f3(r.happiness)} |        | ${f3(r.researchPerCapita)} | ${f3(r.armyStrengthPerCap)}\n`
             );
         },
         onInitialPopulation: (pop) => {
@@ -236,6 +245,7 @@ test('genetic algorithm finds good job allocation params', async () => {
                 },
                 bestFitness: checkpoint.bestFitness,
                 bestMetrics: checkpoint.bestMetrics,
+                bestRawMetrics: checkpoint.bestRawMetrics,
                 bestParams: checkpoint.bestParams,
                 jobAllocations: cpJobAllocations,
                 history: checkpoint.history,
@@ -252,13 +262,23 @@ test('genetic algorithm finds good job allocation params', async () => {
 
     if (result.bestMetrics) {
         const m = result.bestMetrics;
-        print('\nBest metrics (avg across scenarios):');
+        print('\nBest reward scores (avg across scenarios):');
         print(`  support:   ${m.support.toFixed(4)}`);
         print(`  health:    ${m.health.toFixed(4)}`);
         print(`  happiness: ${m.happiness.toFixed(4)}`);
         print(`  economic:  ${m.economic.toFixed(4)}`);
         print(`  research:  ${m.research.toFixed(4)}`);
         print(`  military:  ${m.military.toFixed(4)}`);
+    }
+
+    if (result.bestRawMetrics) {
+        const r = result.bestRawMetrics;
+        print('\nBest raw settlement values (avg across scenarios):');
+        print(`  support:            ${(r.support * 100).toFixed(1)}%`);
+        print(`  health:             ${(r.health * 100).toFixed(1)}%`);
+        print(`  happiness:          ${(r.happiness * 100).toFixed(1)}%`);
+        print(`  research/capita:    ${r.researchPerCapita.toFixed(4)}`);
+        print(`  army strength/cap:  ${r.armyStrengthPerCap.toFixed(4)}`);
     }
 
     print('\nBest params (idealProductionPerCapita):');
@@ -274,7 +294,8 @@ test('genetic algorithm finds good job allocation params', async () => {
     const jobAllocations = SEED_TRAINING_SCENARIOS.map(s => getJobAllocation(result.bestParams, s));
     print('\nJob allocation (best params on each seed scenario):');
     for (const alloc of jobAllocations) {
-        print(`\n  Scenario: ${alloc.scenarioId}  (${alloc.totalWorkers} workers)`);
+        const f3 = (v) => (v ?? 0).toFixed(3);
+        print(`\n  Scenario: ${alloc.scenarioId}  (${alloc.totalWorkers} workers)  fitness=${f3(alloc.fitness)}  support=${f3(alloc.metrics?.support)}`);
         print(`  ${'Building'.padEnd(22)} ${'Workers'.padStart(7)} / ${'Jobs'.padStart(4)}  Resource`);
         for (const b of alloc.buildings) {
             if (b.workers === 0) continue;
@@ -306,6 +327,7 @@ test('genetic algorithm finds good job allocation params', async () => {
             },
             bestFitness: result.bestFitness,
             bestMetrics: result.bestMetrics,
+            bestRawMetrics: result.bestRawMetrics,
             bestParams: result.bestParams,
             jobAllocations,
             history: result.history,

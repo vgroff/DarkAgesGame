@@ -54,6 +54,7 @@ const RESEARCH_BASIC = [
     Research.tree.health[0].name,        // Apothecary (unlock)
     Research.tree.services[0].name,      // Tavern (unlock)
     Research.tree.military[0].name,      // Stone Weaponry
+    Research.tree.mining[0].name,        // Quarrying (unlock Quarry → enables stone tools chain)
 ];
 
 /**
@@ -98,7 +99,7 @@ function buildingSizesForPop(pop) {
         [Storage.name]:          s(3),
         [Farm.name]:             s(6),
         [Housing.name]:          s(4),
-        [HuntingCabin.name]:     3,          // maxSize=3, don't scale beyond that
+        [HuntingCabin.name]:     s(4),       // game's maxSize=3 caps this naturally
         [LumberjacksHut.name]:   s(4),
         [CharcoalKiln.name]:     s(4),
         [ConstructionSite.name]: s(3),
@@ -179,7 +180,7 @@ const SHARED_BASE = {
     generalProductivityBonus: null,
     legitimacyBonus: null,
     startingTreasury: 0,
-    startingLabourTime: 500,
+    startingLabourTime: 0,
     battleCasualtyDeathRate: 0.4,
 };
 

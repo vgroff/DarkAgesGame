@@ -25,7 +25,7 @@
 
 import Game from '../game_logic/game.js';
 import { allocateJobs } from './jobAllocator.js';
-import { REWARD_FUNCTIONS, DEFAULT_REWARD_FUNCTION, INDIVIDUAL_METRICS } from './rewardFunctions.js';
+import { REWARD_FUNCTIONS, DEFAULT_REWARD_FUNCTION, INDIVIDUAL_METRICS, readRawValues } from './rewardFunctions.js';
 
 export class HeadlessRunner {
     /**
@@ -142,7 +142,7 @@ export function readMetrics(settlement, game) {
  * @param {object} scenarioConfig - scenario config object
  * @returns {object} { scenarioId, totalWorkers, buildings: [{ name, workers, totalJobs, outputResource }] }
  */
-export function getJobAllocation(params, scenarioConfig) {
+export function getJobAllocation(params, scenarioConfig, rewardFnOrName = DEFAULT_REWARD_FUNCTION) {
     const runner = new HeadlessRunner(scenarioConfig);
     try {
         runner.allocateJobs(params);
@@ -156,9 +156,13 @@ export function getJobAllocation(params, scenarioConfig) {
                 outputResource: b.outputResource?.name ?? '?',
             }))
             .sort((a, b) => b.workers - a.workers);
+        const fitness = runner.evaluate(rewardFnOrName);
+        const metrics = readMetrics(settlement, runner.game);
         return {
             scenarioId: scenarioConfig.id ?? 'unknown',
             totalWorkers: buildings.reduce((s, b) => s + b.workers, 0),
+            fitness,
+            metrics,
             buildings,
         };
     } finally {
@@ -183,6 +187,7 @@ export function getJobAllocation(params, scenarioConfig) {
 export function evaluateParams(params, trainingScenarios, rewardFnOrName = DEFAULT_REWARD_FUNCTION) {
     let totalReward = 0;
     const metricSums = { support: 0, health: 0, happiness: 0, economic: 0, research: 0, military: 0 };
+    const rawSums = { support: 0, health: 0, happiness: 0, researchPerCapita: 0, armyStrengthPerCap: 0 };
 
     for (const scenario of trainingScenarios) {
         const runner = new HeadlessRunner(scenario);
@@ -192,6 +197,8 @@ export function evaluateParams(params, trainingScenarios, rewardFnOrName = DEFAU
             totalReward += runner.evaluate(rewardFnOrName);
             const m = readMetrics(runner.settlement, runner.game);
             for (const key of Object.keys(metricSums)) metricSums[key] += m[key];
+            const r = readRawValues(runner.settlement, runner.game);
+            for (const key of Object.keys(rawSums)) rawSums[key] += r[key];
         } finally {
             runner.destroy();
         }
@@ -200,6 +207,8 @@ export function evaluateParams(params, trainingScenarios, rewardFnOrName = DEFAU
     const n = trainingScenarios.length;
     const metrics = {};
     for (const key of Object.keys(metricSums)) metrics[key] = metricSums[key] / n;
+    const rawMetrics = {};
+    for (const key of Object.keys(rawSums)) rawMetrics[key] = rawSums[key] / n;
 
-    return { fitness: totalReward / n, metrics };
+    return { fitness: totalReward / n, metrics, rawMetrics };
 }

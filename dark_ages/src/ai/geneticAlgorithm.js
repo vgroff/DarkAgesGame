@@ -363,10 +363,10 @@ function buildCheckpointResult(
     let winner = null;
     let winnerFitness = -Infinity;
     for (let i = 0; i < generationBests.length; i++) {
-        const { fitness, metrics } = evalResults[i];
+        const { fitness, metrics, rawMetrics } = evalResults[i];
         if (fitness > winnerFitness) {
             winnerFitness = fitness;
-            winner = { genes: generationBests[i], fitness, metrics };
+            winner = { genes: generationBests[i], fitness, metrics, rawMetrics };
         }
     }
 
@@ -376,6 +376,7 @@ function buildCheckpointResult(
         bestParams: clampParams(arrayToParams(winner.genes.slice())),
         bestFitness: winner.fitness,
         bestMetrics: winner.metrics,
+        bestRawMetrics: winner.rawMetrics,
         initialBestFitness,
         initialBestMetrics,
         history: historySlice,
@@ -383,6 +384,7 @@ function buildCheckpointResult(
             params: clampParams(arrayToParams(ind.genes.slice())),
             fitness: ind.fitness,
             metrics: ind.metrics,
+            rawMetrics: ind.rawMetrics,
         })),
     };
 }
@@ -419,6 +421,7 @@ function runGASync(cfg) {
         const r = evaluateIndividual(individual.genes, evalScenarios, rewardFunction);
         individual.fitness = r.fitness;
         individual.metrics = r.metrics;
+        individual.rawMetrics = r.rawMetrics;
     }
 
     population.sort((a, b) => b.fitness - a.fitness);
@@ -437,7 +440,7 @@ function runGASync(cfg) {
 
         for (let i = 0; i < eliteCount && i < population.length; i++) {
             const r = evaluateIndividual(population[i].genes, genScenarios, rewardFunction);
-            nextGen.push({ genes: population[i].genes.slice(), fitness: r.fitness, metrics: r.metrics });
+            nextGen.push({ genes: population[i].genes.slice(), fitness: r.fitness, metrics: r.metrics, rawMetrics: r.rawMetrics });
         }
 
         while (nextGen.length < populationSize) {
@@ -447,19 +450,20 @@ function runGASync(cfg) {
                 : parentA.genes.slice();
             childGenes = mutate(childGenes, mutationRate, mutationSigma);
             const r = evaluateIndividual(childGenes, genScenarios, rewardFunction);
-            nextGen.push({ genes: childGenes, fitness: r.fitness, metrics: r.metrics });
+            nextGen.push({ genes: childGenes, fitness: r.fitness, metrics: r.metrics, rawMetrics: r.rawMetrics });
         }
 
         population = nextGen;
         population.sort((a, b) => b.fitness - a.fitness);
         const best = population[0];
-        history.push({ generation: gen, fitness: best.fitness, metrics: best.metrics });
+        history.push({ generation: gen, fitness: best.fitness, metrics: best.metrics, rawMetrics: best.rawMetrics });
         generationBests.push(best.genes.slice());
 
         if (onGeneration) {
             onGeneration(gen, {
                 fitness: best.fitness,
                 metrics: best.metrics,
+                rawMetrics: best.rawMetrics,
                 params: clampParams(arrayToParams(best.genes.slice())),
             });
         }
@@ -484,7 +488,7 @@ function runGASync(cfg) {
         const r = evaluateIndividual(genes, evalScenarios, rewardFunction);
         if (r.fitness > tournamentWinnerFitness) {
             tournamentWinnerFitness = r.fitness;
-            tournamentWinner = { genes, fitness: r.fitness, metrics: r.metrics };
+            tournamentWinner = { genes, fitness: r.fitness, metrics: r.metrics, rawMetrics: r.rawMetrics };
         }
     }
 
@@ -495,6 +499,7 @@ function runGASync(cfg) {
         bestParams,
         bestFitness: tournamentWinner.fitness,
         bestMetrics: tournamentWinner.metrics,
+        bestRawMetrics: tournamentWinner.rawMetrics,
         initialBestFitness,
         initialBestMetrics,
         history,
@@ -502,6 +507,7 @@ function runGASync(cfg) {
             params: clampParams(arrayToParams(ind.genes.slice())),
             fitness: ind.fitness,
             metrics: ind.metrics,
+            rawMetrics: ind.rawMetrics,
         })),
     };
 
@@ -542,6 +548,7 @@ async function runGAAsync(cfg, numWorkers) {
     for (let i = 0; i < population.length; i++) {
         population[i].fitness = initResults[i].fitness;
         population[i].metrics = initResults[i].metrics;
+        population[i].rawMetrics = initResults[i].rawMetrics;
     }
 
     population.sort((a, b) => b.fitness - a.fitness);
@@ -580,17 +587,19 @@ async function runGAAsync(cfg, numWorkers) {
             genes,
             fitness: genResults[i].fitness,
             metrics: genResults[i].metrics,
+            rawMetrics: genResults[i].rawMetrics,
         }));
 
         population.sort((a, b) => b.fitness - a.fitness);
         const best = population[0];
-        history.push({ generation: gen, fitness: best.fitness, metrics: best.metrics });
+        history.push({ generation: gen, fitness: best.fitness, metrics: best.metrics, rawMetrics: best.rawMetrics });
         generationBests.push(best.genes.slice());
 
         if (onGeneration) {
             onGeneration(gen, {
                 fitness: best.fitness,
                 metrics: best.metrics,
+                rawMetrics: best.rawMetrics,
                 params: clampParams(arrayToParams(best.genes.slice())),
             });
         }
@@ -616,10 +625,10 @@ async function runGAAsync(cfg, numWorkers) {
     let tournamentWinner = null;
     let tournamentWinnerFitness = -Infinity;
     for (let i = 0; i < generationBests.length; i++) {
-        const { fitness, metrics } = tournamentResults[i];
+        const { fitness, metrics, rawMetrics } = tournamentResults[i];
         if (fitness > tournamentWinnerFitness) {
             tournamentWinnerFitness = fitness;
-            tournamentWinner = { genes: generationBests[i], fitness, metrics };
+            tournamentWinner = { genes: generationBests[i], fitness, metrics, rawMetrics };
         }
     }
 
@@ -630,6 +639,7 @@ async function runGAAsync(cfg, numWorkers) {
         bestParams,
         bestFitness: tournamentWinner.fitness,
         bestMetrics: tournamentWinner.metrics,
+        bestRawMetrics: tournamentWinner.rawMetrics,
         initialBestFitness,
         initialBestMetrics,
         history,
@@ -637,6 +647,7 @@ async function runGAAsync(cfg, numWorkers) {
             params: clampParams(arrayToParams(ind.genes.slice())),
             fitness: ind.fitness,
             metrics: ind.metrics,
+            rawMetrics: ind.rawMetrics,
         })),
     };
 

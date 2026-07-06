@@ -24,7 +24,7 @@ function popularSupportReward(settlement) {
     if (settlement.support.currentValue < 0) {
         return settlement.support.currentValue*10
     }
-    return settlement.support.currentValue*2;
+    return 0.5*settlement.support.currentValue*0.25;
 }
 
 /**
@@ -87,7 +87,7 @@ function researchReward(settlement) {
     if (pop <= 0) return 0;
     const rs = settlement.resourceStorages.find(rs => rs.resource === Resources.research);
     if (!rs) return 0;
-    return 4*rs.supply.variable.currentValue / pop;
+    return 1*(rs.supply.variable.currentValue / pop)**0.5;
 }
 
 /**
@@ -95,7 +95,11 @@ function researchReward(settlement) {
  * Range: 0 to ~1 (TrendingVariable, snapped on day 1)
  */
 function happinessReward(settlement) {
-    return settlement.happiness.currentValue - 0.1;
+    const adjusted_happiness = settlement.happiness.currentValue - 0.15;
+    if (adjusted_happiness < 0) {
+        return adjusted_happiness
+    }
+    return 0.5*adjusted_happiness**0.25;
 }
 
 // ---------------------------------------------------------------------------
@@ -108,11 +112,11 @@ function happinessReward(settlement) {
  */
 function balancedReward(settlement, game) {
     return (
-        0.40 * popularSupportReward(settlement) +
+        0.50 * popularSupportReward(settlement) +
         0.10 * healthReward(settlement) +
         0.10 * happinessReward(settlement) +
         0.10 * economicReward(settlement) +
-        0.20 * researchReward(settlement) +
+        0.10 * researchReward(settlement) +
         0.10 * militaryReward(settlement)
     );
 }
@@ -194,3 +198,24 @@ export const INDIVIDUAL_METRICS = {
     research:  researchReward,
     military:  militaryReward,
 };
+
+/**
+ * Raw settlement values — the underlying numbers that the reward functions are based on.
+ * These are the actual game state values, not the transformed/scored versions.
+ * Useful for understanding what the AI is actually achieving in the game world.
+ *
+ * @param {object} settlement
+ * @param {object} game
+ * @returns {{ support: number, health: number, happiness: number, researchPerCapita: number, armyStrength: number }}
+ */
+export function readRawValues(settlement, game) {
+    const pop = settlement.populationSizeExternal.currentValue || 1;
+    const researchRs = settlement.resourceStorages.find(rs => rs.resource === Resources.research);
+    return {
+        support:            settlement.support.currentValue,
+        health:             settlement.health.currentValue,
+        happiness:          settlement.happiness.currentValue,
+        researchPerCapita:  researchRs ? researchRs.supply.variable.currentValue / pop : 0,
+        armyStrengthPerCap: settlement.armyStrength.currentValue / pop,
+    };
+}

@@ -89,7 +89,9 @@ const score = runner.evaluate('balanced');
 runner.destroy();              // kill timer
 ```
 
-`evaluateParams(params, scenarios, rewardFn)` runs this loop over all scenarios and returns `{ fitness, metrics }` where `metrics` is `{ support, health, happiness, economic, research, military }`.
+`evaluateParams(params, scenarios, rewardFn)` runs this loop over all scenarios and returns `{ fitness, metrics, rawMetrics }` where:
+- `metrics` = `{ support, health, happiness, economic, research, military }` — reward function scores (transformed)
+- `rawMetrics` = `{ support, health, happiness, researchPerCapita, armyStrengthPerCap }` — raw settlement values (untransformed floats)
 
 ### Training Scenarios
 
@@ -102,10 +104,15 @@ runner.destroy();              // kill timer
 | `QUICK_TRAINING_SCENARIOS` | 2 | Farmlands + Marshlands, no research, pop=80 — for fast dev iteration |
 
 All scenarios have:
-- All buildings maxed (scaled to population)
+- All buildings maxed (scaled to population); `HuntingCabin` uses `s(4)` — game's `maxSize: 3` caps it automatically
 - No starting resources
 - Events banned (`eventBanUntilDay: 999`)
 - `skipTraitSelection: true`
+
+**Research presets**:
+- `RESEARCH_NONE`: no research
+- `RESEARCH_BASIC`: housing, stone tools, agriculture, roads, brewing, health, tavern, military, **quarrying** — quarrying is included so the Quarry building is unlocked and the stone → stone tools chain (Quarry → Toolmaker) is viable
+- `RESEARCH_ADVANCED`: everything in basic plus iron tools, iron weaponry, brick houses, mining (stonecutting), charcoal improvements, etc.
 
 ### Reward Functions
 
@@ -132,11 +139,12 @@ All scenarios have:
 {
     bestParams,          // params object for the tournament winner
     bestFitness,         // fitness of tournament winner on evalScenarios
-    bestMetrics,         // { support, health, happiness, economic, research, military }
+    bestMetrics,         // { support, health, happiness, economic, research, military } — reward scores
+    bestRawMetrics,      // { support, health, happiness, researchPerCapita, armyStrengthPerCap } — raw values
     initialBestFitness,  // best of initial population on same evalScenarios (for comparison)
     initialBestMetrics,
-    history,             // [{ generation, fitness, metrics }] — per-gen best on random scenarios
-    finalPopulation,     // [{ params, fitness, metrics }] — last generation
+    history,             // [{ generation, fitness, metrics, rawMetrics }] — per-gen best on random scenarios
+    finalPopulation,     // [{ params, fitness, metrics, rawMetrics }] — last generation
 }
 ```
 
@@ -192,10 +200,21 @@ The final tournament ensures `bestFitness` and `initialBestFitness` are both mea
 The GA is run via Jest as a script (not a real test):
 
 ```bash
-export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && \
-GA_SEED_ALL=1 GA_WORKERS=15 GA_GENERATIONS=12 GA_POPULATION=18 GA_SCENARIOS_PER_GEN=4 \
-npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbose 2>&1 | tee tmp/run.txt
+# Standard overnight run (from repo root, not dark_ages/)
+export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && \
+GA_SEED_ALL=1 GA_WORKERS=15 GA_GENERATIONS=500 GA_POPULATION=35 \
+GA_SCENARIOS_PER_GEN=5 GA_SEED_PERTURBATION=0.25 GA_SEED_SIGMA=0.08 GA_EVAL_EVERY=10 \
+npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbose 2>&1 | tee tmp/ga_smoke.txt
 ```
+
+Key flags explained:
+- `GA_SEED_ALL=1` — seed from all previous result files (including checkpoints) for this reward fn
+- `GA_WORKERS=15` — 15 parallel workers (leave 1 core free)
+- `GA_SCENARIOS_PER_GEN=5` — sample 5 random scenarios per generation (faster, still diverse)
+- `GA_SEED_PERTURBATION=0.25` — only 25% of loaded seeds are perturbed; 75% copied exactly
+- `GA_SEED_SIGMA=0.08` — 8% Gaussian noise when perturbing (tighter than default 10%)
+- `GA_EVAL_EVERY=10` — checkpoint every 10 generations; safe to interrupt at any time
+- `tee tmp/ga_smoke.txt` — save terminal output to `tmp/` (gitignored)
 
 **Environment variables**:
 | Variable | Default | Description |
@@ -227,19 +246,54 @@ npm test -- --testPathPattern="ga_runner" --watchAll=false --no-coverage --verbo
     "meta": { "rewardFunction", "scenarios", "generations", "populationSize", "elapsedSeconds", "timestamp", "seededFrom" },
     "bestFitness": 0.309,
     "bestMetrics": { "support", "health", "happiness", "economic", "research", "military" },
+    "bestRawMetrics": { "support", "health", "happiness", "researchPerCapita", "armyStrengthPerCap" },
     "bestParams": { "idealProductionPerCapita": {...}, "resourceImportance": {...} },
-    "history": [{ "generation", "fitness", "metrics" }],
-    "finalPopulation": [{ "params", "fitness", "metrics" }]
+    "jobAllocations": [{ "scenarioId", "totalWorkers", "buildings": [{ "name", "workers", "totalJobs", "outputResource" }] }],
+    "history": [{ "generation", "fitness", "metrics", "rawMetrics" }],
+    "finalPopulation": [{ "params", "fitness", "metrics", "rawMetrics" }]
 }
 ```
 
 **Checkpoint files** (when `GA_EVAL_EVERY > 0`) saved to `src/ai/ga_results/<reward>_checkpoint_<timestamp>.json`:
-- Same structure as final results, plus `meta.checkpointGeneration`
+- Same structure as final results (including `bestRawMetrics`, `jobAllocations`), plus `meta.checkpointGeneration`
 - **Overwritten** every N generations — one file per run, always contains the latest checkpoint
 - The timestamp is fixed at run start, so the checkpoint file has a stable name throughout the run
 - Checkpoint files **are** included in `GA_SEED_ALL` / `GA_SEED_LATEST` — safe to use as seeds for the next run even if the previous run was interrupted
 
 Results directory is gitignored. Benchmark/debug output goes in `tmp/` (also gitignored).
+
+**Per-generation terminal output** (two rows per generation):
+```
+  Gen  | fit    | supp   | hlth   | happ   | econ   | res    | mil
+       |        | sup    | hlt    | hap    |        | r/cap  | a/cap
+  -----|--------|--------|--------|--------|--------|--------|------
+    0  |  0.177 |  0.024 |  0.558 |  0.374 |  0.115 |  0.315 |  0.000  (52.7s)
+       |        |  0.194 |  0.958 |  0.476 |        |  0.106 |  0.000
+```
+- Row 1: reward function scores (transformed, 3 d.p.)
+- Row 2: raw settlement values — `sup`/`hlt`/`hap` are raw floats (0–1), `r/cap` = research supply/capita, `a/cap` = army strength/capita
+- `econ` has no direct raw equivalent (it's a weighted sum of all production), so that column is blank in row 2
+
+**Running the diagnostic** (`ai_diagnostic.test.js`):
+```bash
+# Default params
+npm test -- --testPathPattern="ai_diagnostic" --watchAll=false --no-coverage --verbose
+
+# Load params from a specific result file
+DIAG_PARAMS_FILE=balanced_final_2024-01-01T12-00-00.json \
+npm test -- --testPathPattern="ai_diagnostic" --watchAll=false --no-coverage --verbose
+
+# Auto-load most recent result file for 'balanced' reward
+DIAG_SEED_LATEST=1 DIAG_REWARD=balanced \
+npm test -- --testPathPattern="ai_diagnostic" --watchAll=false --no-coverage --verbose
+```
+
+Diagnostic flags:
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DIAG_PARAMS_FILE` | — | Filename in `ga_results/` to load `bestParams` from |
+| `DIAG_SEED_LATEST` | off | Auto-load most recent result file for `DIAG_REWARD` |
+| `DIAG_REWARD` | `balanced` | Reward function prefix to match when using `DIAG_SEED_LATEST` |
 
 ---
 
