@@ -16,6 +16,14 @@
  *   DIAG_SEED_LATEST=1    Automatically load bestParams from the most recent result file
  *                         matching DIAG_REWARD (default: balanced)
  *   DIAG_REWARD=balanced  Reward function prefix to match when using DIAG_SEED_LATEST (default: balanced)
+ *   DIAG_SCENARIO=Marshlands_basic
+ *                         Filter scenarios by substring match on scenario ID (default: _none_ pop80)
+ *   DIAG_COST_ALLOC=1     Enable cost-adjusted allocator for the diagnostic run
+ *   DIAG_COST_ALLOC_MODE=cost|delta
+ *                         Allocator sub-mode: 'cost' (default) = top resource by score, cheapest building;
+ *                         'delta' = top-N resources, best |Δscore|/(1+cost) across all candidates
+ *   DIAG_COST_ALLOC_TOP_N=3
+ *                         Number of top-scoring resources in delta mode (default: 3)
  */
 
 import fs from 'fs';
@@ -75,13 +83,33 @@ function loadParams() {
 }
 
 test('diagnostic: run AI with params and dump JSON report', () => {
-    const { params, source } = loadParams();
+    const { params: baseParams, source } = loadParams();
 
-    // Run against the worst-performing scenario from the none-research set
-    // (Farmlands_none_pop80 — low support due to no housing/roads/tools upgrades)
-    const diagnosticScenarios = TRAINING_SCENARIOS.filter(s =>
-        s.id.includes('_none_') && s.startingPopulation === 80
-    );
+    // Apply allocator options if requested
+    const useCostAdjusted = process.env.DIAG_COST_ALLOC === '1';
+    const costAdjustedMode = process.env.DIAG_COST_ALLOC_MODE || 'cost'; // 'cost' or 'delta'
+    const costAdjustedTopN = process.env.DIAG_COST_ALLOC_TOP_N
+        ? parseInt(process.env.DIAG_COST_ALLOC_TOP_N)
+        : 3;
+    const params = useCostAdjusted
+        ? { ...baseParams, useCostAdjustedAllocation: true, costAdjustedMode, costAdjustedTopN }
+        : baseParams;
+
+    if (useCostAdjusted) {
+        process.stdout.write(`[diagnostic] Allocator: cost-adjusted mode=${costAdjustedMode}${costAdjustedMode === 'delta' ? ` (top ${costAdjustedTopN})` : ''}\n`);
+    } else {
+        process.stdout.write(`[diagnostic] Allocator: standard\n`);
+    }
+
+    // Filter scenarios: DIAG_SCENARIO substring match, or default to _none_ pop80
+    const diagFilter = process.env.DIAG_SCENARIO || null;
+    const diagnosticScenarios = diagFilter
+        ? TRAINING_SCENARIOS.filter(s => s.id.includes(diagFilter))
+        : TRAINING_SCENARIOS.filter(s => s.id.includes('_none_') && s.startingPopulation === 80);
+
+    if (diagnosticScenarios.length === 0) {
+        process.stdout.write(`[diagnostic] WARNING: No scenarios matched filter "${diagFilter}"\n`);
+    }
 
     const report = {
         paramsSource: source,

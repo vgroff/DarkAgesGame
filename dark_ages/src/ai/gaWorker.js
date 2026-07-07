@@ -7,11 +7,14 @@
  * so it uses @babel/register to handle ES module imports at runtime.
  *
  * Protocol:
- *   Main thread → worker:  { tasks: [{ genes, scenarios, rewardFunction }] }
- *   Worker → main thread:  { results: [{ fitness, metrics }] }
+ *   Main thread → worker:  { tasks: [{ genes, scenarios, rewardFunction, allocatorOptions }] }
+ *   Worker → main thread:  { results: [{ fitness, metrics, rawMetrics }] }
  *   On error:              { error: string }
  *
  * Each task evaluates one individual (gene array) across its given scenarios.
+ * allocatorOptions (optional) is merged into params after gene decode — used to
+ * thread allocator mode flags (e.g. useCostAdjustedAllocation) without polluting
+ * the gene space.
  */
 
 'use strict';
@@ -81,18 +84,20 @@ const { REWARD_FUNCTIONS } = require('./rewardFunctions.js');
  * @param {number[]} genes
  * @param {object[]} scenarios
  * @param {string} rewardFunction
- * @returns {{ fitness: number, metrics: object }}
+ * @param {object|null} allocatorOptions - optional extra params merged after gene decode
+ * @returns {{ fitness: number, metrics: object, rawMetrics: object }}
  */
-function evaluateTask(genes, scenarios, rewardFunction) {
+function evaluateTask(genes, scenarios, rewardFunction, allocatorOptions) {
     const params = clampParams(arrayToParams(genes));
+    if (allocatorOptions) Object.assign(params, allocatorOptions);
     return evaluateParams(params, scenarios, rewardFunction);
 }
 
 // Process the batch of tasks sent from the main thread
 try {
     const { tasks } = workerData;
-    const results = tasks.map(({ genes, scenarios, rewardFunction }) =>
-        evaluateTask(genes, scenarios, rewardFunction)
+    const results = tasks.map(({ genes, scenarios, rewardFunction, allocatorOptions }) =>
+        evaluateTask(genes, scenarios, rewardFunction, allocatorOptions ?? null)
     );
     parentPort.postMessage({ results });
 } catch (err) {

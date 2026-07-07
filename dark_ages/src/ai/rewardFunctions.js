@@ -87,7 +87,7 @@ function researchReward(settlement) {
     if (pop <= 0) return 0;
     const rs = settlement.resourceStorages.find(rs => rs.resource === Resources.research);
     if (!rs) return 0;
-    return 1*(rs.supply.variable.currentValue / pop)**0.5;
+    return 0.35*(rs.supply.variable.currentValue / pop)**0.4;
 }
 
 /**

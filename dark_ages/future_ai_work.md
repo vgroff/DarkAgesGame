@@ -61,6 +61,7 @@ Immediate fixes:
 
 MVP AI:
 - Immediate fixes:
+    - check the cost adjusted ai does actually perform better than non-cost adjusted
     - reward function change
         - not always seeing tool use - this is bad
             - should happen in all cases really? - not NONE, there's not researched
@@ -69,16 +70,10 @@ MVP AI:
         - Are the hyperparams for the GA well chosen?
         - I think they're still failing to get support in the shittier scenarios
         - In the economic reward function we should give and extra to boost wood, labour and food+coal to a lesser extent
-    - Should consider material inputs in jobs allocations (use IdealPrice? Need to consider building productivities?)
-        - e.g. peat bog preferred over charcoal, at least early on
-        - We should do delta improvement in the score divided by price:
-            - take top 3 buildings by score (even if same resource type)
-            - compute theoretical improvement in score by assigning labourer (i.e. calculate what the new production would be using productivityPerWorker or similar) 
-            - compute cost of additional input resources in man hours (i.e. use producing building productivity)
-            - divide delta by cost for those 3 buildings, and pick the best
+        - Add random penalties/boosts to productivity and/or legitimacy. Research/unresearch random stuff. Destroy or reduce the size of certain buildings
+        - special buildings like peat bogs should get more buildings with basic and advanced
     - might need to re-evaluate the old models
         - make a feature for this where I can call the script and have it load in the models and re-evaluate the fitness scores on all the results files and overwrite them with the new value
-    - Add random penalties/boosts to productivity and/or legitimacy. Research/unresearch random stuff
 - Improve reward functions 
     - start encouraging military (improve reward function+initial conditions)
     - do some more interesting AI "moods" (everyone should care about popular support quite a bit)

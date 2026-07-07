@@ -39,7 +39,7 @@ See also: [`plans/AI_planning/design.md`](../../../../plans/AI_planning/design.m
 
 The core algorithm in [`jobAllocator.js`](jobAllocator.js). Stateless pure function — takes a `Settlement` and a params object, resets all workers to 0, then greedily assigns one worker at a time to the highest-scoring building.
 
-**Scoring formula** (per building, re-evaluated after every worker placed):
+**Phase 1 — Resource scoring** (re-evaluated after every worker placed):
 
 ```
 actualPerCapita = resourceStorage.supply.variable.currentValue / population
@@ -50,17 +50,30 @@ rationIdeal = popDemand.idealAmount.currentValue  (if resource has a pop demand)
             = 1                                    (otherwise)
 idealPerCapita = params.idealProductionPerCapita[resource] × rationIdeal
 
-importanceQuotient = (idealPerCapita - actualPerCapita) / idealPerCapita
+resourceNeedScore = (idealPerCapita - actualPerCapita) / idealPerCapita
     → 1 when producing nothing, 0 when at ideal, negative when overproducing
 
-productivityPerWorker = building.productivity.currentValue × resource.productionRatio
-inputPenalty = 0.1 if building.minPropDemandSatisfied < 1, else 1
-
-if importanceQuotient > 0:
-    score = importanceQuotient × resourceImportance × productivityPerWorker × inputPenalty
-else:
-    score = importanceQuotient / resourceImportance / productivityPerWorker × inputPenalty
+resourceScore = resourceNeedScore × resourceImportance  (if need > 0)
+              = resourceNeedScore / resourceImportance  (if overproducing)
 ```
+
+**Score transfer**: if a building is blocked (missing inputs), its resource's score is transferred to the missing input resource using MAX semantics (not additive). E.g. coal's score transfers to wood when the charcoal kiln needs wood but none is being produced.
+
+**Phase 2 — Building selection** (two modes):
+
+*Standard mode* (default):
+- Pick the highest-scoring resource
+- Among buildings producing it, pick the one with highest `productivity × inputAvailabilityFactor`
+- `inputAvailabilityFactor = 0.1` if any required input has neither production nor stock; `1.0` otherwise
+
+*Cost-adjusted mode* (`params.useCostAdjustedAllocation = true`):
+- Consider top N resources by score (N = `params.costAdjustedTopN`, default 3)
+- For each, find the best building (highest `productivity × inputAvailabilityFactor`)
+- Compute `efficiency = Δscore / (1 + inputManhourCost)` where:
+  - `Δscore` = marginal improvement in resource score from adding one worker
+  - `inputManhourCost = 0` if inputs are available; otherwise `Δproduction × localManhourCostPerUnit(building, settlement)`
+- `localManhourCostPerUnit` recursively computes manhours per unit output using **actual building productivity** (`building.productivity.currentValue × productionRatio`), not idealised base values. For input resources, it finds the actual producing building in the settlement (highest productivity). Falls back to `defaultBuilding` with base `productionRatio` if none found.
+- Pick the building with the highest efficiency
 
 **Key design points:**
 - `popDemand.idealAmount` is the *system-determined* ideal ration (e.g. coal auto-reduced in summer by `adjustCoalDemand()`), not the player-set ration
@@ -68,6 +81,7 @@ else:
 - Multiple buildings can produce the same resource (Farm + HuntingCabin both produce food) — the settlement-wide sum handles this correctly
 - Flow resources (`cumulates: false`) have no workers to assign — they don't appear in `resourceBuildings`
 - The GA tunes `idealProductionPerCapita` and `resourceImportance` per resource (~38 floats total)
+- `useCostAdjustedAllocation` and `costAdjustedTopN` are **not** part of the gene array — they are passed as `allocatorOptions` separately and merged into params after gene decode, keeping the gene space clean
 
 ### Parameters
 
@@ -182,12 +196,13 @@ The final tournament ensures `bestFitness` and `initialBestFitness` are both mea
 - Uses `@babel/register` to transform ES module imports at runtime (no Jest/Babel transform in workers)
 - Sets up a `jsdom` environment (required by MUI/emotion loaded transitively by game code)
 - Stubs `URL.createObjectURL`/`revokeObjectURL`
-- Receives `{ tasks: [{ genes, scenarios, rewardFunction }] }` via `workerData`
-- Returns `{ results: [{ fitness, metrics }] }` via `parentPort.postMessage`
+- Receives `{ tasks: [{ genes, scenarios, rewardFunction, allocatorOptions }] }` via `workerData`
+- Returns `{ results: [{ fitness, metrics, rawMetrics }] }` via `parentPort.postMessage`
+- `allocatorOptions` (e.g. `{ useCostAdjustedAllocation: true, costAdjustedTopN: 3 }`) is merged into params after gene decode in the worker
 
-`evaluatePopulationParallel(individuals, scenarios, rewardFunction, numWorkers)` in `geneticAlgorithm.js`:
+`evaluatePopulationParallel(individuals, scenarios, rewardFunction, numWorkers, allocatorOptions)` in `geneticAlgorithm.js`:
 - Splits population into `numWorkers` chunks
-- Spawns one Worker per chunk
+- Spawns one Worker per chunk, passing `allocatorOptions` in each task
 - Collects and flattens results in original order
 - Falls back to synchronous evaluation when `numWorkers <= 1`
 
@@ -231,6 +246,8 @@ Key flags explained:
 | `GA_SEED_PERTURBATION` | `1.0` | Probability [0,1] that each loaded seed (slots 1+) is perturbed |
 | `GA_SEED_SIGMA` | `0.1` | Gaussian sigma as fraction of gene value when perturbing seeds |
 | `GA_EVAL_EVERY` | `0` | Every N generations, run full tournament on seed scenarios and write a checkpoint file. `0` = disabled. |
+| `GA_COST_ALLOC` | off | Enable cost-adjusted allocator (efficiency = Δscore / (1 + inputManhourCost)) |
+| `GA_COST_ALLOC_TOP_N` | `3` | Number of top-scoring resources to consider in cost-adjusted mode |
 
 **Seeding logic** (`ga_runner.test.js` + `buildInitialPopulation` in `geneticAlgorithm.js`):
 - Slot 0 is always `DEFAULT_AI_PARAMS` (unperturbed baseline, never perturbed)

@@ -50,7 +50,7 @@ const GA_DEFAULTS = {
     populationSize:         50,
     generations:            200,
     eliteCount:             3,       // top N individuals survive unchanged
-    tournamentSize:         3,       // k for tournament selection
+    tournamentSize:         4,       // k for tournament selection
     mutationRate:           0.15,    // probability of mutating each gene
     mutationSigma:          0.15,    // Gaussian noise std dev as fraction of current value
     crossoverRate:          0.7,     // probability of crossover vs cloning
@@ -63,6 +63,7 @@ const GA_DEFAULTS = {
     seedSigma:              0.1,     // Gaussian sigma as fraction of gene value when perturbing seeds
     numWorkers:             null,    // null = auto (os.cpus().length), 1 = synchronous, N = N workers
     evalEvery:              0,       // if > 0, run full tournament on evalScenarios every N gens and call onCheckpoint
+    allocatorOptions:       null,    // if set, merged into params after gene decode (e.g. { useCostAdjustedAllocation: true })
     onGeneration:           null,    // optional callback: (generation, bestIndividual) => void
     onInitialPopulation:    null,    // optional callback: (population) => void — fired after initial eval
     onCheckpoint:           null,    // optional callback: (result, generation) => void — fired every evalEvery gens
@@ -113,8 +114,9 @@ function initPopulation(size) {
  * @param {string|function} rewardFunction
  * @returns {{ fitness: number, metrics: object }}
  */
-function evaluateIndividual(genes, trainingScenarios, rewardFunction) {
+function evaluateIndividual(genes, trainingScenarios, rewardFunction, allocatorOptions = null) {
     const params = clampParams(arrayToParams(genes));
+    if (allocatorOptions) Object.assign(params, allocatorOptions);
     return evaluateParams(params, trainingScenarios, rewardFunction);
 }
 
@@ -193,10 +195,10 @@ function gaussianRandom(mean, stdDev) {
  * @param {number} numWorkers - number of parallel workers (1 = synchronous)
  * @returns {Promise<Array<{fitness: number, metrics: object}>>}
  */
-async function evaluatePopulationParallel(individuals, scenarios, rewardFunction, numWorkers) {
+async function evaluatePopulationParallel(individuals, scenarios, rewardFunction, numWorkers, allocatorOptions = null) {
     // Synchronous fallback
     if (numWorkers <= 1) {
-        return individuals.map(ind => evaluateIndividual(ind.genes, scenarios, rewardFunction));
+        return individuals.map(ind => evaluateIndividual(ind.genes, scenarios, rewardFunction, allocatorOptions));
     }
 
     // Clamp workers to population size (no point having more workers than individuals)
@@ -217,6 +219,7 @@ async function evaluatePopulationParallel(individuals, scenarios, rewardFunction
             genes: ind.genes,
             scenarios,
             rewardFunction: typeof rewardFunction === 'string' ? rewardFunction : 'balanced',
+            allocatorOptions: allocatorOptions ?? null,
         }));
 
         const worker = new Worker(workerScript, { workerData: { tasks } });
@@ -404,7 +407,7 @@ function runGASync(cfg) {
         rewardFunction, trainingScenarios,
         scenariosPerGeneration, seedScenarios, seedParams,
         seedPerturbation, seedSigma,
-        evalEvery,
+        evalEvery, allocatorOptions,
         onGeneration, onInitialPopulation, onCheckpoint, onDone,
     } = cfg;
 
@@ -418,7 +421,7 @@ function runGASync(cfg) {
 
     // Evaluate initial population on fixed eval scenarios
     for (const individual of population) {
-        const r = evaluateIndividual(individual.genes, evalScenarios, rewardFunction);
+        const r = evaluateIndividual(individual.genes, evalScenarios, rewardFunction, allocatorOptions);
         individual.fitness = r.fitness;
         individual.metrics = r.metrics;
         individual.rawMetrics = r.rawMetrics;
@@ -439,7 +442,7 @@ function runGASync(cfg) {
         const nextGen = [];
 
         for (let i = 0; i < eliteCount && i < population.length; i++) {
-            const r = evaluateIndividual(population[i].genes, genScenarios, rewardFunction);
+            const r = evaluateIndividual(population[i].genes, genScenarios, rewardFunction, allocatorOptions);
             nextGen.push({ genes: population[i].genes.slice(), fitness: r.fitness, metrics: r.metrics, rawMetrics: r.rawMetrics });
         }
 
@@ -449,7 +452,7 @@ function runGASync(cfg) {
                 ? uniformCrossover(parentA.genes, tournamentSelect(population, tournamentSize).genes)
                 : parentA.genes.slice();
             childGenes = mutate(childGenes, mutationRate, mutationSigma);
-            const r = evaluateIndividual(childGenes, genScenarios, rewardFunction);
+            const r = evaluateIndividual(childGenes, genScenarios, rewardFunction, allocatorOptions);
             nextGen.push({ genes: childGenes, fitness: r.fitness, metrics: r.metrics, rawMetrics: r.rawMetrics });
         }
 
@@ -471,7 +474,7 @@ function runGASync(cfg) {
         // Periodic checkpoint: run tournament on evalScenarios and call onCheckpoint
         if (evalEvery > 0 && (gen + 1) % evalEvery === 0 && onCheckpoint) {
             const cpEvalResults = generationBests.map(genes =>
-                evaluateIndividual(genes, evalScenarios, rewardFunction)
+                evaluateIndividual(genes, evalScenarios, rewardFunction, allocatorOptions)
             );
             const checkpoint = buildCheckpointResult(
                 generationBests, cpEvalResults, population,
@@ -485,7 +488,7 @@ function runGASync(cfg) {
     let tournamentWinner = null;
     let tournamentWinnerFitness = -Infinity;
     for (const genes of generationBests) {
-        const r = evaluateIndividual(genes, evalScenarios, rewardFunction);
+        const r = evaluateIndividual(genes, evalScenarios, rewardFunction, allocatorOptions);
         if (r.fitness > tournamentWinnerFitness) {
             tournamentWinnerFitness = r.fitness;
             tournamentWinner = { genes, fitness: r.fitness, metrics: r.metrics, rawMetrics: r.rawMetrics };
@@ -531,7 +534,7 @@ async function runGAAsync(cfg, numWorkers) {
         rewardFunction, trainingScenarios,
         scenariosPerGeneration, seedScenarios, seedParams,
         seedPerturbation, seedSigma,
-        evalEvery,
+        evalEvery, allocatorOptions,
         onGeneration, onInitialPopulation, onCheckpoint, onDone,
     } = cfg;
 
@@ -544,7 +547,7 @@ async function runGAAsync(cfg, numWorkers) {
     let population = buildInitialPopulation(populationSize, seedParams, seedPerturbation, seedSigma);
 
     // ── Initial population evaluation (parallel) ───────────────────────────
-    const initResults = await evaluatePopulationParallel(population, evalScenarios, rewardFunction, numWorkers);
+    const initResults = await evaluatePopulationParallel(population, evalScenarios, rewardFunction, numWorkers, allocatorOptions);
     for (let i = 0; i < population.length; i++) {
         population[i].fitness = initResults[i].fitness;
         population[i].metrics = initResults[i].metrics;
@@ -581,7 +584,7 @@ async function runGAAsync(cfg, numWorkers) {
 
         // Evaluate all individuals in this generation in parallel
         const unevaluated = nextGenGenes.map(genes => ({ genes }));
-        const genResults = await evaluatePopulationParallel(unevaluated, genScenarios, rewardFunction, numWorkers);
+        const genResults = await evaluatePopulationParallel(unevaluated, genScenarios, rewardFunction, numWorkers, allocatorOptions);
 
         population = nextGenGenes.map((genes, i) => ({
             genes,
@@ -607,7 +610,7 @@ async function runGAAsync(cfg, numWorkers) {
         // Periodic checkpoint: run tournament on evalScenarios (parallel) and call onCheckpoint
         if (evalEvery > 0 && (gen + 1) % evalEvery === 0 && onCheckpoint) {
             const candidates = generationBests.map(genes => ({ genes }));
-            const cpEvalResults = await evaluatePopulationParallel(candidates, evalScenarios, rewardFunction, numWorkers);
+            const cpEvalResults = await evaluatePopulationParallel(candidates, evalScenarios, rewardFunction, numWorkers, allocatorOptions);
             const checkpoint = buildCheckpointResult(
                 generationBests, cpEvalResults, population,
                 initialBestFitness, initialBestMetrics, history.slice(), gen
@@ -619,7 +622,7 @@ async function runGAAsync(cfg, numWorkers) {
     // ── Final tournament (parallel) ────────────────────────────────────────
     const tournamentCandidates = generationBests.map(genes => ({ genes }));
     const tournamentResults = await evaluatePopulationParallel(
-        tournamentCandidates, evalScenarios, rewardFunction, numWorkers
+        tournamentCandidates, evalScenarios, rewardFunction, numWorkers, allocatorOptions
     );
 
     let tournamentWinner = null;

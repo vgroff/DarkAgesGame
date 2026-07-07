@@ -24,6 +24,11 @@
  *   GA_EVAL_EVERY=N               Every N generations, run the full tournament on seed scenarios and overwrite
  *                                 the checkpoint file (<reward>_checkpoint_<timestamp>.json). Default: 0 (disabled).
  *                                 Enables safe overnight runs — interrupt any time without losing progress.
+ *   GA_COST_ALLOC=1               Enable cost-adjusted allocator.
+ *                                 Uses actual settlement building productivity for cost calculation.
+ *   GA_COST_ALLOC_MODE=cost|delta Mode: 'cost' (default) = top resource by score, cheapest building;
+ *                                 'delta' = top-N resources, best |Δscore|/(1+cost) across candidates
+ *   GA_COST_ALLOC_TOP_N=3         Number of top-scoring resources in delta mode (default: 3)
  *
  * Results are saved to dark_ages/src/ai/ga_results/<reward>_final_<timestamp>.json
  * Checkpoints (if GA_EVAL_EVERY>0) saved to dark_ages/src/ai/ga_results/<reward>_checkpoint_<timestamp>.json
@@ -70,6 +75,11 @@ test('genetic algorithm finds good job allocation params', async () => {
     const evalEvery = process.env.GA_EVAL_EVERY
         ? parseInt(process.env.GA_EVAL_EVERY)
         : 0;
+    const useCostAdjustedAllocation = process.env.GA_COST_ALLOC === '1';
+    const costAdjustedMode = process.env.GA_COST_ALLOC_MODE || 'cost';
+    const costAdjustedTopN = process.env.GA_COST_ALLOC_TOP_N
+        ? parseInt(process.env.GA_COST_ALLOC_TOP_N)
+        : 3;
 
     // Load seed entries { params, fitness } from previous runs based on flags.
     // DEFAULT_AI_PARAMS is always included as a seed (slot 0, unperturbed).
@@ -176,6 +186,7 @@ test('genetic algorithm finds good job allocation params', async () => {
     print(`  Seeds:              ${seedParams.length} (slot 0 = DEFAULT_AI_PARAMS${seedFilename ? `, rest from ${seedFilename}` : ''})`);
     print(`  Seed perturbation:  ${(seedPerturbation * 100).toFixed(0)}% chance per seed, sigma=${seedSigma}`);
     print(`  Checkpoints:        ${evalEvery > 0 ? `every ${evalEvery} generation${evalEvery === 1 ? '' : 's'}` : 'disabled (GA_EVAL_EVERY not set)'}`);
+    print(`  Allocator:          ${useCostAdjustedAllocation ? `cost-adjusted mode=${costAdjustedMode}${costAdjustedMode === 'delta' ? ` (top ${costAdjustedTopN})` : ''}` : 'standard'}`);
     print('');
     print('  Gen  | fit    | supp   | hlth   | happ   | econ   | res    | mil');
     print('       |        | sup    | hlt    | hap    |        | r/cap  | a/cap');
@@ -194,6 +205,15 @@ test('genetic algorithm finds good job allocation params', async () => {
         return fname;
     };
 
+    // Inject allocator mode into all seed params so the GA evaluates with the right mode
+    const effectiveSeedParams = useCostAdjustedAllocation
+        ? seedParams.map(p => ({ ...p, useCostAdjustedAllocation: true, costAdjustedTopN }))
+        : seedParams;
+
+    const allocatorOptions = useCostAdjustedAllocation
+        ? { useCostAdjustedAllocation: true, costAdjustedMode, costAdjustedTopN }
+        : null;
+
     const result = await runGA({
         trainingScenarios: scenarios,
         rewardFunction,
@@ -201,10 +221,11 @@ test('genetic algorithm finds good job allocation params', async () => {
         populationSize,
         scenariosPerGeneration,
         seedScenarios: SEED_TRAINING_SCENARIOS,
-        seedParams,
+        seedParams: effectiveSeedParams,
         seedPerturbation,
         seedSigma,
         evalEvery,
+        allocatorOptions,
         onGeneration: (gen, best) => {
             const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
             const m = best.metrics || {};
