@@ -61,19 +61,19 @@ Immediate fixes:
 
 MVP AI:
 - Immediate fixes:
-    - check the cost adjusted ai does actually perform better than non-cost adjusted
+    - doesn't look like it's loading all the old seeds anymore? only one file?
+    - check the cost adjusted ai does actually perform better than non-cost adjusted (it (almost) always should)
+    - might need to re-evaluate the old models
+        - make a feature for this where I can call the script and have it load in the models and re-evaluate the fitness scores on all the results files and overwrite them with the new value
     - reward function change
         - not always seeing tool use - this is bad
-            - should happen in all cases really? - not NONE, there's not researched
+            - should happen in all cases really? - not NONE, it's not researched
         - Not testing steels tools yet
         - not seeing (much) apothecary use?
-        - Are the hyperparams for the GA well chosen?
-        - I think they're still failing to get support in the shittier scenarios
+        - I think they're still failing to get positive support in the shittier scenarios
         - In the economic reward function we should give and extra to boost wood, labour and food+coal to a lesser extent
         - Add random penalties/boosts to productivity and/or legitimacy. Research/unresearch random stuff. Destroy or reduce the size of certain buildings
         - special buildings like peat bogs should get more buildings with basic and advanced
-    - might need to re-evaluate the old models
-        - make a feature for this where I can call the script and have it load in the models and re-evaluate the fitness scores on all the results files and overwrite them with the new value
 - Improve reward functions 
     - start encouraging military (improve reward function+initial conditions)
     - do some more interesting AI "moods" (everyone should care about popular support quite a bit)

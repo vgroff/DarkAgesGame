@@ -57,12 +57,12 @@ export class Farmlands extends Terrain {
 export class Woodlands extends Terrain {
     constructor() {
         super({name: "Woodlands", bonuses: [
-            new SpecificBuildingProductivityBonus({building: Farm.name, amount: 0.9}),
-            new SpecificBuildingProductivityBonus({building: ConstructionSite.name, amount: 0.9}),
-            new SpecificBuildingProductivityBonus({building: HuntingCabin.name, amount: 1.25}),
+            new SpecificBuildingProductivityBonus({building: Farm.name, amount: 0.85}),
+            new SpecificBuildingProductivityBonus({building: ConstructionSite.name, amount: 0.85}),
+            new SpecificBuildingProductivityBonus({building: HuntingCabin.name, amount: 1.2}),
             new SpecificBuildingMaxSizeBonus({building: HuntingCabin.name, amount: 3}),
-            new SpecificBuildingProductivityBonus({building: Apothecary.name, amount: 1.35}),
-            new SpecificBuildingProductivityBonus({building: LumberjacksHut.name, amount: 1.25})
+            new SpecificBuildingProductivityBonus({building: Apothecary.name, amount: 1.25}),
+            new SpecificBuildingProductivityBonus({building: LumberjacksHut.name, amount: 1.2})
         ]})
     }
 }
@@ -71,12 +71,11 @@ export class Marshlands extends Terrain {
     constructor() {
         super({name: "Marshlands", bonuses: [
             new AddNewBuildingBonus({buildingType: BogIronPit}),
-            new AddNewBuildingBonus({buildingType: PeatBog, size: 1, unlocked: true}),
+            new AddNewBuildingBonus({buildingType: PeatBog, size: 2, unlocked: true}),
             new SpecificBuildingMaxSizeBonus({building: CoalMine.name, amount: 3}),
-            new SpecificBuildingProductivityBonus({building: Farm.name, amount: 0.93}),
+            new SpecificBuildingProductivityBonus({building: Farm.name, amount: 0.95}),
             new SpecificBuildingProductivityBonus({building: ConstructionSite.name, amount: 0.8}),
             new SpecificBuildingProductivityBonus({building: Apothecary.name, amount: 1.2}),
-            new SpecificBuildingProductivityBonus({building: LumberjacksHut.name, amount: 1.25}),
         ]})
     }
 }

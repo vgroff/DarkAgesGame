@@ -15,9 +15,9 @@
  * We vary:
  *   - Terrain (Farmlands, Woodlands, Marshlands, Mountains)
  *   - Research unlocks (none, basic, advanced)
- *   - Population size (small: 40, medium: 80, large: 120)
+ *   - Population size: paired with research level (none→40, basic→60, advanced→80)
  *
- * This gives 4 × 3 × 3 = 36 training scenarios.
+ * This gives 4 × 3 = 12 training scenarios.
  * The GA fitness is the average reward across all scenarios.
  */
 
@@ -195,54 +195,48 @@ const TERRAINS = [
     Mountains.name,
 ];
 
+// Population paired with research level: none→40, basic→60, advanced→80
 const RESEARCH_PRESETS = [
-    { label: 'none',     preResearched: RESEARCH_NONE,     upgrades: {} },
-    { label: 'basic',    preResearched: RESEARCH_BASIC,    upgrades: BUILDING_UPGRADES_BASIC },
-    { label: 'advanced', preResearched: RESEARCH_ADVANCED, upgrades: BUILDING_UPGRADES_ADVANCED },
+    { label: 'none',     preResearched: RESEARCH_NONE,     upgrades: {},                        pop: 40 },
+    { label: 'basic',    preResearched: RESEARCH_BASIC,    upgrades: BUILDING_UPGRADES_BASIC,   pop: 60 },
+    { label: 'advanced', preResearched: RESEARCH_ADVANCED, upgrades: BUILDING_UPGRADES_ADVANCED, pop: 80 },
 ];
 
-const POPULATIONS = [40, 80];
-
 /**
- * The full training scenario matrix: 4 terrains × 3 research levels × 3 populations = 36 scenarios.
+ * The full training scenario matrix: 4 terrains × 3 research levels = 12 scenarios.
+ * Population is paired with research level: none→40, basic→60, advanced→80.
  * @type {Array<object>}
  */
 export const TRAINING_SCENARIOS = [];
 
 for (const terrain of TERRAINS) {
     for (const researchPreset of RESEARCH_PRESETS) {
-        for (const pop of POPULATIONS) {
-            TRAINING_SCENARIOS.push({
-                ...SHARED_BASE,
-                id: `ai_training_${terrain}_${researchPreset.label}_pop${pop}`,
-                name: `AI Training: ${terrain} / ${researchPreset.label} research / pop ${pop}`,
-                description: `AI training scenario: ${terrain} terrain, ${researchPreset.label} research, population ${pop}.`,
-                playerTerrain: terrain,
-                startingPopulation: pop,
-                preResearched: researchPreset.preResearched,
-                startingBuildingSizes: buildingSizesForPop(pop),
-                startingBuildingUpgrades: researchPreset.upgrades,
-            });
-        }
+        const pop = researchPreset.pop;
+        TRAINING_SCENARIOS.push({
+            ...SHARED_BASE,
+            id: `ai_training_${terrain}_${researchPreset.label}_pop${pop}`,
+            name: `AI Training: ${terrain} / ${researchPreset.label} research / pop ${pop}`,
+            description: `AI training scenario: ${terrain} terrain, ${researchPreset.label} research, population ${pop}.`,
+            playerTerrain: terrain,
+            startingPopulation: pop,
+            preResearched: researchPreset.preResearched,
+            startingBuildingSizes: buildingSizesForPop(pop),
+            startingBuildingUpgrades: researchPreset.upgrades,
+        });
     }
 }
 
 /**
  * A smaller subset of training scenarios for quick evaluation during development.
- * Uses only Farmlands + Marshlands, basic research, medium population.
+ * Uses only Farmlands + Marshlands, basic research.
  */
 export const QUICK_TRAINING_SCENARIOS = TRAINING_SCENARIOS.filter(s =>
     (s.playerTerrain === Farmlands.name || s.playerTerrain === Marshlands.name) &&
-    s.id.includes('_basic_') &&
-    s.startingPopulation === 80
+    s.id.includes('_basic_')
 );
 
 /**
  * Seed scenarios for initial population evaluation and final tournament.
- * 12 representative scenarios: all 4 terrains × all 3 research levels × pop=80.
- * Covers the full research spectrum at the most common population size, giving a
- * stable and diverse fitness signal without evaluating all 24 scenarios.
+ * All 12 training scenarios (one per terrain × research level).
  */
-export const SEED_TRAINING_SCENARIOS = TRAINING_SCENARIOS.filter(s =>
-    s.startingPopulation === 80
-);
+export const SEED_TRAINING_SCENARIOS = TRAINING_SCENARIOS;

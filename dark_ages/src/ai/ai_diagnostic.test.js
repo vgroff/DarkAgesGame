@@ -2,7 +2,7 @@
  * ai_diagnostic.test.js
  *
  * Runs the AI with a given parameter set on the training scenarios and
- * dumps a detailed JSON report to src/ai/ga_results/diagnostic_<timestamp>.json
+ * prints a summary. Optionally saves a detailed JSON report to disk.
  *
  * By default uses DEFAULT_AI_PARAMS. Pass a results file to use trained params:
  *
@@ -17,13 +17,14 @@
  *                         matching DIAG_REWARD (default: balanced)
  *   DIAG_REWARD=balanced  Reward function prefix to match when using DIAG_SEED_LATEST (default: balanced)
  *   DIAG_SCENARIO=Marshlands_basic
- *                         Filter scenarios by substring match on scenario ID (default: _none_ pop80)
+ *                         Filter scenarios by substring match on scenario ID (default: all training scenarios)
  *   DIAG_COST_ALLOC=1     Enable cost-adjusted allocator for the diagnostic run
  *   DIAG_COST_ALLOC_MODE=cost|delta
  *                         Allocator sub-mode: 'cost' (default) = top resource by score, cheapest building;
  *                         'delta' = top-N resources, best |Δscore|/(1+cost) across all candidates
  *   DIAG_COST_ALLOC_TOP_N=3
  *                         Number of top-scoring resources in delta mode (default: 3)
+ *   DIAG_TRACE=1          Include the per-step allocation trace in the saved JSON (default: omitted)
  */
 
 import fs from 'fs';
@@ -31,7 +32,7 @@ import path from 'path';
 import { HeadlessRunner, readMetrics } from './headlessRunner.js';
 import { DEFAULT_AI_PARAMS } from './aiParams.js';
 import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenarios.js';
-import { REWARD_FUNCTIONS } from './rewardFunctions.js';
+import { REWARD_FUNCTIONS, readRawValues } from './rewardFunctions.js';
 
 // jsdom stubs
 global.URL.createObjectURL = jest.fn(() => 'blob:mock');
@@ -101,11 +102,13 @@ test('diagnostic: run AI with params and dump JSON report', () => {
         process.stdout.write(`[diagnostic] Allocator: standard\n`);
     }
 
-    // Filter scenarios: DIAG_SCENARIO substring match, or default to _none_ pop80
+    const includeTrace = process.env.DIAG_TRACE === '1';
+
+    // Filter scenarios: DIAG_SCENARIO substring match, or default to all training scenarios
     const diagFilter = process.env.DIAG_SCENARIO || null;
     const diagnosticScenarios = diagFilter
         ? TRAINING_SCENARIOS.filter(s => s.id.includes(diagFilter))
-        : TRAINING_SCENARIOS.filter(s => s.id.includes('_none_') && s.startingPopulation === 80);
+        : TRAINING_SCENARIOS;
 
     if (diagnosticScenarios.length === 0) {
         process.stdout.write(`[diagnostic] WARNING: No scenarios matched filter "${diagFilter}"\n`);
@@ -122,7 +125,7 @@ test('diagnostic: run AI with params and dump JSON report', () => {
         const s = runner.settlement;
 
         // Day-0: allocate jobs, read reward immediately (no ticks)
-        const trace = [];
+        const trace = includeTrace ? [] : null;
         runner.allocateJobs(params, trace);
 
         // Capture production rates
@@ -151,6 +154,7 @@ test('diagnostic: run AI with params and dump JSON report', () => {
 
         const metrics = readMetrics(s, runner.game);
         const fitness = REWARD_FUNCTIONS['balanced'](s, runner.game);
+        const rawValues = readRawValues(s, runner.game);
 
         const scenarioReport = {
             id: scenario.id,
@@ -158,12 +162,10 @@ test('diagnostic: run AI with params and dump JSON report', () => {
             unemployed: s.unemployed.currentValue,
             fitness,
             metrics,
-            happiness: s.happiness.currentValue,
-            health: s.health.currentValue,
-            support: s.support?.currentValue ?? null,
+            rawValues,
             production,
             jobs,
-            allocationTrace: trace,
+            ...(includeTrace ? { allocationTrace: trace } : {}),
         };
 
         report.scenarios.push(scenarioReport);
@@ -176,13 +178,12 @@ test('diagnostic: run AI with params and dump JSON report', () => {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const filepath = path.join(resultsDir, `diagnostic_${timestamp}.json`);
     fs.writeFileSync(filepath, JSON.stringify(report, null, 2));
-
     process.stdout.write(`\nDiagnostic saved to: src/ai/ga_results/diagnostic_${timestamp}.json\n`);
 
     // Print a quick summary
     for (const sr of report.scenarios) {
         process.stdout.write(`\n${sr.id}\n`);
-        process.stdout.write(`  fitness=${sr.fitness.toFixed(4)} health=${sr.health.toFixed(3)} happiness=${sr.happiness.toFixed(3)} support=${(sr.support ?? 0).toFixed(3)}\n`);
+        process.stdout.write(`  fitness=${sr.fitness.toFixed(4)}  raw: support=${(sr.rawValues?.support ?? 0).toFixed(3)} health=${(sr.rawValues?.health ?? 0).toFixed(3)} happiness=${(sr.rawValues?.happiness ?? 0).toFixed(3)} research/cap=${(sr.rawValues?.researchPerCapita ?? 0).toFixed(4)}\n`);
 
         process.stdout.write(`  ${'building'.padEnd(22)} | filled | total\n`);
         process.stdout.write(`  ${''.padEnd(22,'-')} | ------ | -----\n`);
@@ -209,6 +210,8 @@ test('diagnostic: day-0 reward per scenario (all training scenarios)', () => {
     const scenarios = TRAINING_SCENARIOS;
     const rewardFn = REWARD_FUNCTIONS['balanced'];
 
+    // Each column is padded to match header width (between ' | ' separators):
+    // fitness(8) support(8) health(8) happiness(9) economic(8) research(8)
     process.stdout.write(`\nDay-0 reward per scenario (params: ${source}):\n`);
     process.stdout.write(`  ${'scenario id'.padEnd(44)} | fitness  | support  | health   | happiness | economic | research\n`);
     process.stdout.write(`  ${''.padEnd(44, '-')} | -------- | -------- | -------- | --------- | -------- | --------\n`);
@@ -220,10 +223,20 @@ test('diagnostic: day-0 reward per scenario (all training scenarios)', () => {
             runner.allocateJobs(params);
             const fitness = rewardFn(runner.settlement, runner.game);
             const m = readMetrics(runner.settlement, runner.game);
-            results.push({ id: scenario.id, fitness, metrics: m });
-            const f = (v, d=4) => (v ?? 0).toFixed(d);
+            const r = readRawValues(runner.settlement, runner.game);
+            results.push({ id: scenario.id, fitness, metrics: m, rawValues: r });
+            // f: 8-char wide value; g: 9-char wide (happiness col)
+            const f = (v) => (v ?? 0).toFixed(4).padStart(8);
+            const g = (v) => (v ?? 0).toFixed(4).padStart(9);
+            const blank8 = '        '; // 8 spaces
+            const blank9 = '         '; // 9 spaces
+            // Row 1: reward scores
             process.stdout.write(
-                `  ${scenario.id.padEnd(44)} | ${f(fitness)} | ${f(m.support)} | ${f(m.health)} | ${f(m.happiness)}  | ${f(m.economic)} | ${f(m.research)}\n`
+                `  ${scenario.id.padEnd(44)} | ${f(fitness)} | ${f(m.support)} | ${f(m.health)} | ${g(m.happiness)} | ${f(m.economic)} | ${f(m.research)}\n`
+            );
+            // Row 2: raw values (blank for fitness/economic columns)
+            process.stdout.write(
+                `  ${''.padEnd(44)} | ${blank8} | ${f(r.support)} | ${f(r.health)} | ${g(r.happiness)} | ${blank8} | ${f(r.researchPerCapita)}\n`
             );
         } finally {
             runner.destroy();
