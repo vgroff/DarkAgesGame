@@ -54,7 +54,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 15. **Terrain activation**
 16. **`forceResetTrend()`** called twice each for health and happiness
 17. **Ideal prices** and **Market** construction
-18. **Settlement events** (currently only `CourtIntrigue`)
+18. **Settlement events** (`createSettlementEvents()` in `events/index.js`, only for the player)
 19. **Leader assignment** via `setLeader()`
 20. **Coal demand adjustment** subscription
 21. **Auto-sell excess goods** subscription (calls `autoSellExcessGoods()` each tick)
@@ -145,7 +145,7 @@ Loop: repeatedly assigns/removes 1 worker to highest-priority building until une
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
 - `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
-- `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population
+- `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population. Returns the unit name of each of them
 - `props.battleCasualtyDeathRate` — passed from `Game` constructor (from `scenario.battleCasualtyDeathRate`); forwarded to `BanditRaid` constructor. Controls what fraction of battle casualties are permanent deaths (default 0.4).
 
 ### Coal Demand Adjustment
@@ -374,7 +374,7 @@ Finds demand by `idealDesiredProp` reference, removes the modifier from `demand.
 ### Military Unit Resources
 10 unit resources in `Resources`: `stoneSpears`, `ironSpears`, `ironSwords`, `steelSpears`, `steelShortSwords`, `steelLongSwords`, `shortbowmen`, `warbowmen`, `longbowmen`. All have `cumulates: true`.
 
-**Note on bow unit naming**: The JS object keys in `Resources` remain `shortbowmen`, `warbowmen`, `longbowmen` (unchanged), but their `.name` string properties (used for display and all lookup tables) are `"short bows"`, `"war bows"`, `"long bows"`. All lookup tables in `MilitaryUnits` and `BOW_UNITS` in events.js use the `.name` string.
+**Note on bow unit naming**: The JS object keys in `Resources` remain `shortbowmen`, `warbowmen`, `longbowmen` (unchanged), but their `.name` string properties (used for display and all lookup tables) are `"short bows"`, `"war bows"`, `"long bows"`. All lookup tables in `MilitaryUnits` use the `.name` string.
 
 `ironWeaponry.startingAmount = 5` (player starts with 5 iron weapons).
 
@@ -683,7 +683,8 @@ Bonus (abstract)
 │   │   ├── GeneralProductivityBonus
 │   │   ├── HealthBonus
 │   │   ├── HappinessBonus
-│   │   └── LocalLegitimacyBonus
+│   │   ├── LocalLegitimacyBonus
+│   │   └── CoalDemandBonus              (the coal that people need for heating)
 │   ├── SpecificBuildingProductivityBonus
 │   ├── SpecificBuildingEfficiencyBonus  (fewer inputs, same output)
 │   ├── SpecificBuildingMaxSizeBonus
