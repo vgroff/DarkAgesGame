@@ -30,6 +30,9 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `default_buildings.js` | Dummy building instances for price calculation |
 | `faction.js` | *(empty / unused — Faction is in `character.js`)* |
 | `settlement.test.js` | Unit tests for the settlement subsystem (75 tests) |
+| `resource.test.js`, `production.test.js`, `resource_flow.test.js` | How the resource system should work: one storage, buildings together, whole games |
+| `resource_quirks.test.js` | What the resource system does today in odd cases, and its known bugs |
+| `resourceTestHelpers.js` | Shared by those four |
 
 ---
 
@@ -124,7 +127,7 @@ Priority calculation per building:
 - `-0.2 * amount/storageSizeMultiplier` or `-amount/population` (prefer buildings whose output is low)
 - `+0.3` if building produces a pop demand resource
 - `×1.5` or `×0.66` if pop demand resource (amplifies priority)
-- `×0.1` if `minPropDemandSatisfied < 1` (deprioritize buildings lacking inputs)
+- `×0.1` if `minPropDemandSatisfied` is not 0. So buildings that do have their inputs get a lower priority than those without, which looks like the wrong way round (quirk 4.11)
 
 Loop: repeatedly assigns/removes 1 worker to highest-priority building until unemployed=0 or no valid moves. Checks `alerts` before/after to avoid assigning workers to buildings that would trigger an alert.
 
@@ -438,9 +441,62 @@ All military unit data lives in `MilitaryUnits` as static class members. Import 
 ### Known Issues
 
 1. **`updateDemands` called on every supply/demand change**: can cause cascading recalculations; the `indent` parameter is passed through to `setNewBaseValue` to help track depth
-2. **`labourTime` has `storageMultiplier: 0`**: `totalStorage = 0 × size = 0` — labour time storage is always 0, meaning `amount` is always clamped to 0 by the max. This seems intentional (labour time is a flow) but the `storageMultiplier: 0` is confusing vs `null`
+2. **`labourTime` has `storageMultiplier: 0`**: that works the same as `null`, so labour time accumulates without a limit. Its `totalStorage` is 0, but isn't used
 3. **`research` has `storageMultiplier: null`**: no max storage, so research accumulates indefinitely — this is intentional
 4. **`ResourceStorage` subscribes to `supply` and `demand` changes**: but `supply` and `demand` are `VariableModifier`s (not Variables), so their `subscribe` method is `AbstractModifier.subscribe` which has the priority bug (see variable system notes)
+
+### Catalogue of quirks
+
+Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group with the same number, with exact numbers. Planned: (a) at a tick, bank every storage before sharing out again (but after the population is banked and its new demand shared out, otherwise people eat more than there is, see `resource_flow.test.js`); (b) one allocation pass per settlement, producers before consumers. After fixing one, its `knownBug` test says so: make it a normal `test` and delete the "today" test.
+
+**1. Bugs that (a) should fix**
+1. The output of the day on which an input runs out is lost, for every building whose output comes after its input in `Resources`: all except the charcoal kiln. The input is gone.
+2. If the first of two inputs (by that order) runs out, it is used up, but the second isn't and nothing is made.
+3. The treasury banks after the storages have shared out again, so it gets the market income of the next day. Selling out 14 iron pays for tomorrow's 4. Needs the treasury to bank along with the storages.
+4. On day 1 happiness and health jump, so food running out lowers what the later storages bank that same day.
+
+**2. Bugs that (b) should fix**
+1. Tavern and brewery both need food, and the tavern needs beer. The tavern was added first, so with little food the calculation goes round in circles until `Variable` gives up: both run short with food left over, and can stay stuck at 0 for days.
+2. The result then depends on the last click, and beer can come from nothing: 5 or 12 beer from the same 1 food.
+3. If using a resource changes its own supply (tools → productivity → production), used and available differ slightly, at most a few tenths of a percent. A pass needs to repeat, or use yesterday's productivity.
+
+**3. Other bugs**
+1. `expectedExcess` isn't updated when a storage fills up at a tick: 5 of 10 is sold on the first day, and also on every day after. This partly hides 1.3 for overflow.
+2. For the same reason, demolishing a full storage building sells the same goods again every day, forever.
+3. Setting `amount` directly (`disarmSoldiers()`, starting resources of a scenario) doesn't share out the new stock until something else changes or the next tick.
+4. After an upgrade or downgrade the "Insufficient input" alert only updates when the number of workers changes.
+5. An upgrade or downgrade moves a building to the end of the queue for its inputs, so the order of upgrading decides who gets a scarce input.
+6. Changes below 0.002% of a stock are lost at the tick. Only matters for labour time and research, which have no limit.
+7. After building or researching something, the tooltip of the stock says "Turn start + undefined".
+
+**4. Unclear, ask the developer**
+1. The population is banked before the food, so someone who arrives overnight already ate the day before.
+2. Production that doesn't fit is sold, but a trade delivery that doesn't fit is lost.
+3. Overflow is sold without the trade limit, also when bankrupt.
+4. Buying into a full storage buys high and sells low, every day.
+5. Buying isn't limited by the treasury, only stopped the day after it is below 0.
+6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
+7. "Sell" while bankrupt can leave you buying and selling the same resource afterwards.
+8. An upgrade destroys the stock of old goods, except what is used that day.
+9. A downgrade is free, gives nothing back and destroys the new goods.
+10. Demands of equal priority are served in the order of adding, not shared.
+11. `adjustJobs()` prefers buildings without input over those with input.
+12. Housing and other flow resources can be offered in a trade agreement, which then always fails.
+13. `oneOffSupply()` of a flow resource shows as excess forever, but can't be used. Nothing does this now.
+14. `setNewFilledJobs()` can give more jobs than there are people, until `adjustJobs()` runs.
+15. Fractions of workers work.
+
+**5. Probably intended**
+1. A demand of 0 counts as 0% satisfied. So `minPropDemandSatisfied` is 0 for a building with inputs but without workers. Alerts and `adjustJobs()` depend on this.
+2. A change just before the tick counts for the whole day.
+3. Building and upgrading is paid from the stock at the start of the day, and goes before all other use.
+4. A storage that shrinks below its contents keeps them until the tick, and they can still be used. Size 0 stores nothing, but production can be used the same day.
+5. Buildings keep using inputs when the output storage is full (the output is sold).
+6. Buildings go before citizens, and those before the market. A shortage of food is spread equally. The market saves nothing for tomorrow.
+7. Trade is per inhabitant, up to `marketAmountFactor`. What is bought or made today can be used today.
+8. Everyone uses one tool of each kind per day, also if they already have better ones.
+9. Coal use follows the season from its first day.
+10. Demolishing sends workers away, and rebuilding doesn't bring them back. Housing ignores productivity.
 
 ---
 
@@ -653,6 +709,12 @@ All tests use `new Game(scenario)` as the entry point to get a fully-wired `Sett
 | `Settlement — support and legitimacy` | `support` is numeric, `localLegitimacy` reflects leader, support formula |
 | `Settlement — construction produces no WARN/ERROR logs` | default and easy scenarios |
 | `Settlement — auto-sell excess goods` | structure: `autoSellIncome`/`totalAutoSellIncome`/`expectedExcess` exist and start at 0; **reactivity** (tight tests): `expectedExcess` and `autoSellIncome` update immediately (no tick) when supply is added to full storage, return to 0 when supply removed; price: uses `marketSellPrice` not buy price; architecture: no `addToTreasury` call; regression: `Cumulator.aggregate()` produces non-zero `excessAmount` end-to-end |
+
+### Resource system tests
+
+`resource.test.js`, `production.test.js` and `resource_flow.test.js` say how it should work, and must keep passing after a rework. `resource_quirks.test.js` says what it does today, and parts of it must change. The helpers in `resourceTestHelpers.js` know some internals: `watchBanking()` wraps `amount.aggregate()`, and `inputsTaken()` / `readLedger()` read `propDemandsSatisfied` and `storage.demands`. If those change, adapt the helpers, not the tests.
+
+In a git worktree below `.claude/` Jest finds no tests on Windows; add `--testMatch "**/*.test.js"`.
 
 ### Notes on test design
 
