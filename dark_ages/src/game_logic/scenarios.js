@@ -35,7 +35,7 @@ import {
  *   // --- Settlement setup ---
  *   startingPopulation: number,  // player settlement starting population (default 37)
  *   startingTreasury: number,    // starting treasury gold (default 10)
- *   startingResources: {         // extra resources to add on top of defaults
+ *   startingResources: {         // the amount of these resources, instead of the default
  *     [resourceName]: number     // e.g. { wood: 200, iron: 50 }
  *   },
  *   startingBuildingSizes: {     // force specific building sizes at start
@@ -84,7 +84,7 @@ import {
 
 /**
  * Available terrain options for the player settlement in a New Game.
- * The id is the terrain class name — game.js resolves it via TERRAIN_CLASS_MAP.
+ * The id is the terrain class name — game.js resolves it via Terrains (terrain.js).
  */
 export const TERRAIN_OPTIONS = [
     {

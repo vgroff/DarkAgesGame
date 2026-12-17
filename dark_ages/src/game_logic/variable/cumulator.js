@@ -11,19 +11,16 @@ export class Cumulator extends Variable {
         }
         let self = this;
         this.previousAgg = -1;
-        this.expectedChange = 0;
         this.excessAmount = 0; // Amount produced this tick that couldn't be stored (storage full)
         this.valueAtTurnStart = this.baseValue;
         this.timer.subscribe(() => {
             // console.log("aggregated on timer");
             self.aggregate();
         }, props.timerPriority || 0);
-        this.subscribe(() => {
-            this.recalculateLastChange();
-        }, 1);
     }
-    recalculateLastChange() {
-        this.expectedChange = this.currentValue - this.baseValue;
+    /** What will be added (or taken, if negative) at the end of the day */
+    get expectedChange() {
+        return this.currentValue - this.baseValue;
     }
     aggregate() {
         this.valueAtTurnStart = this.currentValue;
@@ -44,16 +41,11 @@ export class Cumulator extends Variable {
         }
         if (this.baseValue !== this.currentValue) {
             this.setNewBaseValue(this.currentValue, `Turn start: ${roundNumber(this.valueAtTurnStart, this.displayRound)}`, 0);
-            this.recalculateLastChange();
         }
     }
 }
 
 export class CumulatorComponent extends VariableComponent {
-    constructor(props) {
-        super(props)
-        this.variable = props.variable;
-    }
     render () {
         let expectedChange = 0;
         if (this.variable.expectedChange) {

@@ -87,21 +87,7 @@ export class VariableModifier extends AbstractModifier {
     constructor(props) {
         super(props);
         this.customPriority = props.customPriority;
-        this.object = props.object || null;
-        this.keys = props.keys || null;
-        if (this.keys && !Array.isArray(this.keys)) {
-            throw Error('VariableModifier keys should be an array')
-        }
-        if (props.variable && (props.keys || props.object)) {
-            throw Error('cant take both')
-        }
-        if (this.object && !this.keys) {
-            throw Error('inconsistent')
-        }
-        this.variable = props.variable;
-        if (!this.variable && !(this.keys && this.object)) {
-            this.variable = new Variable(props);
-        }
+        this.variable = props.variable || new Variable(props);
         if (!(this.variable instanceof Variable)) {
             throw Error("variable should be a variable, is it a modifier? pass modifier.variable instead")
         }
@@ -119,7 +105,6 @@ export class VariableModifier extends AbstractModifier {
             this.exponent = props.exponent || 1;
         }
         this.variableSubscription = null;
-        this.resubscribeToVariable();
     }
     // A modifier only listens to its variable while something is subscribed to the modifier itself. So a
     // modifier that has been removed everywhere leaves nothing behind, and adding it back just works.
@@ -175,9 +160,6 @@ export class VariableModifier extends AbstractModifier {
         return {value: scaledValue, text:`${scaleText}${biasText}${expText}`}
     }
     modify(value, indent=0, displayRound = 3) {
-        if (this.keys && this.object) {
-            this.resubscribeToVariable();
-        }
         let ownerText = this.variable.owner ? `${this.variable.owner.name}'s ` : '';
         if (this.type === addition) {
             return {
@@ -286,39 +268,6 @@ export class VariableModifier extends AbstractModifier {
             return priority[this.type];
         } else {
             throw Error(`VariableModifier type "${this.type}" (modifier: "${this.name}") is not in the priority map — you probably need to set customPriority explicitly.`);
-        }
-    }
-    resubscribeToVariable(indent = 0) {
-        if (!(this.keys && this.object)) {
-            return; // The variable is fixed
-        }
-        let variable = this.getVariable();
-        if (this.variable === variable) {
-            return; // No need to re sub
-        }
-        let oldValue = this.variable.currentValue;
-        this._stopListening();
-        this.variable = variable;
-        if (this.subscriptions.length > 0) {
-            this._startListening();
-        }
-        let eps = 1e-8;
-        if (Math.abs(this.variable.currentValue - oldValue) > eps) {
-            this.callSubscribers(indent); // new variable -> call subs again
-        }
-    }
-    getVariable() {
-        let variable = this.object;
-        for (let key of this.keys) {
-            variable = variable[key];
-            if (variable === undefined) {
-                throw Error("undefined variable");
-            }
-        }
-        if (variable instanceof Variable) {
-            return variable;
-        } else {
-            throw Error("expect variable");
         }
     }
 }

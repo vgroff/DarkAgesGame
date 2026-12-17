@@ -42,6 +42,8 @@ import {
 } from './settlement/building';
 import { Research } from './settlement/research';
 import { MilitaryUnits } from './settlement/military';
+import { startingBuildings } from './settlement/settlement';
+import { Terrains } from './settlement/terrain';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -56,6 +58,11 @@ function fromSliderValue(field, sliderVal) {
     const limits = DIFFICULTY_SLIDER_LIMITS[field];
     if (limits.nullMeaning !== undefined && sliderVal === limits.nullMeaning) return null;
     return sliderVal;
+}
+
+/** What a scenario that doesn't mention the building gets: the size of a new settlement */
+function getStartingSize(Building) {
+    return startingBuildings.find(([StartingBuilding]) => StartingBuilding === Building)?.[1] ?? 0;
 }
 
 function difficultyFromScenario(scenario, currentTerrain) {
@@ -463,7 +470,7 @@ function DifficultyPanel({ difficulty, activePreset, difficultyOpen, onToggleDif
 // ─── CustomScenarioPanel ─────────────────────────────────────────────────────
 
 // All building definitions for the custom scenario builder.
-// Each entry: { cls: BuildingClass, label, maxSize, upgrades: [{label, index}] }
+// Each entry: { cls: BuildingClass, label, maxSize, upgrades: [{label, index}] }. The game can allow less than maxSize, see Terrain.getMaxSize()
 // Using class static .name properties — no raw strings.
 const CUSTOM_BUILDINGS = [
     { cls: Farm,             label: 'Farm',                    maxSize: 15, upgrades: [] },
@@ -651,14 +658,16 @@ function CustomScenarioPanel({
                         Set building sizes. Upgrades are applied sequentially (e.g. selecting "Brick Houses" also applies "Wooden Huts").
                     </Typography>
                     {CUSTOM_BUILDINGS.map(b => {
-                        const currentSize = custom.startingBuildingSizes[b.cls.name] ?? 0;
+                        // A larger size than the game allows would be reduced to that by the game, so show what it will be
+                        const maxSize = Math.min(b.maxSize, new Terrains[custom.playerTerrain]().getMaxSize(b.cls));
+                        const currentSize = Math.min(maxSize, custom.startingBuildingSizes[b.cls.name] ?? getStartingSize(b.cls));
                         const currentUpgrade = custom.startingBuildingUpgrades[b.cls.name] ?? -1;
                         return (
                             <Box key={b.cls.name} sx={{ marginBottom: '10px' }}>
                                 <DifficultySlider
                                     label={b.label}
                                     value={currentSize}
-                                    min={0} max={b.maxSize} step={1}
+                                    min={0} max={maxSize} step={1}
                                     formatValue={v => v === 0 ? 'None' : `Size ${v}`}
                                     onChange={v => onSetBuildingSize(b.cls.name, v)}
                                 />

@@ -7,7 +7,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { LOG_LEVELS, Logger, LoggerComponent } from './logger';
-import { knownBug } from './settlement/resourceTestHelpers';
 import { Variable } from './variable/variable';
 
 /** A logger with one message of each level */
@@ -69,10 +68,19 @@ describe('The inspector', () => {
         expect(logger.inspect).toBe('a');
     });
 
-    knownBug('"go back" shows the previous object', () => {
+    test('"go back" shows the previous object, one at a time, until the first', () => {
         const logger = inspectInOrder(['a', 'b', 'c']);
+        ['b', 'a', 'a'].forEach(expected => {
+            logger.backOne();
+            expect(logger.inspect).toBe(expected);
+        });
+    });
+
+    test('inspecting the same object twice in a row is one step', () => {
+        // A click on a Variable in a tooltip inspects it twice: once for the number, once for the line around it
+        const logger = inspectInOrder(['a', 'b', 'b']);
         logger.backOne();
-        expect(logger.inspect).toBe('b'); // Is "a", as it skips one
+        expect(logger.inspect).toBe('a');
     });
 
     test('shows the inspected object, and clicking on a part of it inspects that', () => {

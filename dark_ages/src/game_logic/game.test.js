@@ -331,7 +331,7 @@ describe('The scenarios and difficulties that the player can choose', () => {
 
 // Jest can't check a production build itself. That shortens the names of classes, except for those with a static name.
 test('the classes that scenarios find by their name have a static name', () => {
-    const classes = [...Object.entries(terrains).filter(([key]) => key !== 'TerrainComponent').map(([, type]) => type),
+    const classes = [...Object.values(terrains.Terrains),
         ...new Game().settlements[0].settlementEvents.map(event => event.constructor)];
     expect(classes.length).toBeGreaterThan(15);
     expect(classes.filter(type => !Object.keys(type).includes('name'))).toEqual([]);

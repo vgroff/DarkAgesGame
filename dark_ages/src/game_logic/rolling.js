@@ -5,25 +5,23 @@ export const majorSuccessText = "major success";
 export const majorFailureText = "major failure";
 export const defaultMajorModifier = 0.33;
 
+/** Rolls with exactly the chances of getProbabilities(), as those are what the player sees */
 export function rollSuccess(successChance, majorModifier=defaultMajorModifier) {
-    let roll = Math.random();
-    if (roll < successChance) {
-        if (roll < successChance*majorModifier) {
-            return majorSuccessText
-        } else {
-            return successText
-        }
+    const chances = getProbabilities(successChance, majorModifier);
+    const anySuccess = chances.majorSuccessText + chances.successText;
+    const roll = Math.random();
+    if (roll < chances.majorSuccessText) {
+        return majorSuccessText;
+    } else if (roll < anySuccess) {
+        return successText;
+    } else if (roll < anySuccess + chances.majorFailureText) {
+        return majorFailureText;
     } else {
-        let overlap = roll - successChance;
-        let majorFailureChance = (1 - successChance)*majorModifier;
-        if (overlap < majorFailureChance) {
-            return majorFailureText
-        } else {
-            return failureText
-        }
+        return failureText;
     }
 }
 
+/** The chance of each result. Skills can push the chance of success below 0 or above 1, which counts as 0 or 1. */
 export function getProbabilities(successChance, majorModifier=defaultMajorModifier) {
     successChance = Math.min(1, Math.max(0, successChance));
     return {

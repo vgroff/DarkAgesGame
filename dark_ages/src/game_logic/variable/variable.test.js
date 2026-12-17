@@ -429,10 +429,6 @@ describe('Cumulator', () => {
         const timer = makeTimer();
         const supply = new VariableModifier({ startingValue: 3, type: addition });
         const c = new Cumulator({ name: 'c', startingValue: 10, timer, modifiers: [supply] });
-        // recalculateLastChange() is the method that computes expectedChange.
-        // The self-subscription fires only when currentValue changes (epsilon guard).
-        // Since the value hasn't changed since construction, call it directly.
-        c.recalculateLastChange();
         expect(c.expectedChange).toBeCloseTo(3);
     });
 
@@ -860,12 +856,7 @@ describe('ListAggModifier', () => {
 // ─── SumAggModifier (extended) ────────────────────────────────────────────────
 
 describe('SumAggModifier — extended', () => {
-    // NOTE: useModifiers=false is a known broken path — the SumAggModifier callback
-    // returns { value, text } but AggregatorModifier.aggregate() reads result.explanation
-    // (undefined), causing "Need explanation" to throw. This is a known bug documented
-    // in the variable system knowledge.md. We test only the working path (useModifiers=true).
-
-    test('useModifiers=true (default) uses modifier-based aggregation', () => {
+    test('uses modifier-based aggregation', () => {
         const a = v(4, 'a');
         const b = v(6, 'b');
         const root = { items: [{ val: a }, { val: b }] };
@@ -875,7 +866,6 @@ describe('SumAggModifier — extended', () => {
             aggregate: root,
             keys: [['items'], ['val']],
             type: addition,
-            // useModifiers defaults to true
         });
         target.addModifier(sumMod);
         expect(target.currentValue).toBeCloseTo(10);
@@ -899,18 +889,6 @@ describe('SumAggModifier — extended', () => {
         expect(target.currentValue).toBeCloseTo(14);
     });
 
-    test('useModifiers=false throws due to known bug (result.text vs result.explanation)', () => {
-        // SumAggModifier with useModifiers=false returns { value, text } but
-        // AggregatorModifier.aggregate() reads result.explanation — this is a known bug.
-        const a = v(4, 'a');
-        const root = { items: [{ val: a }] };
-        expect(() => new SumAggModifier({
-            aggregate: root,
-            keys: [['items'], ['val']],
-            type: addition,
-            useModifiers: false,
-        })).toThrow('Need explanation');
-    });
 });
 
 // ─── Regression tests ─────────────────────────────────────────────────────────

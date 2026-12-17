@@ -8,7 +8,7 @@ import {
     chooseRandomly, failureText, getProbabilities, majorFailureText, majorSuccessText, rollSuccess, successText, successToNumber,
     successToQualityText, successToTruthy,
 } from './rolling';
-import { knownBug, withSeededRandom } from './settlement/resourceTestHelpers';
+import { withSeededRandom } from './settlement/resourceTestHelpers';
 
 const RESULTS = [majorSuccessText, successText, failureText, majorFailureText]; // From best to worst
 const CHANCES = [0, 0.15, 0.5, 0.7, 1];
@@ -52,20 +52,14 @@ describe('The chances', () => {
         });
     });
 
-    test('outside 0 to 1 are shown as certain, and it is certain whether it succeeds', () => {
+    test('outside 0 to 1 count as 0 or 1, for what is shown and for the roll', () => {
+        // Skills are added to a chance, so this happens
         [[1.5, 1], [-0.5, 0]].forEach(([chance, certain]) => {
             expect(getExpected(chance)).toEqual(getExpected(certain));
-            const [majorSuccess, success] = measure(chance);
+            const [majorSuccess, success, ...failures] = measure(chance);
             expect(majorSuccess + success).toBe(certain);
+            expectEqualChances([majorSuccess, success, ...failures], getExpected(certain));
         });
-    });
-
-    knownBug('a chance above 1 gives as many major successes as shown', () => {
-        // Skills are added to a chance, so this happens: at 1.5 the player sees 33%, but it is 49.5%
-        expectEqualChances(measure(1.5), getExpected(1.5));
-    });
-    knownBug('a chance below 0 gives as many major failures as shown', () => {
-        expectEqualChances(measure(-0.5), getExpected(-0.5));
     });
 });
 

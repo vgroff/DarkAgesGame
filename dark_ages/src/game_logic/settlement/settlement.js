@@ -16,6 +16,13 @@ import { Character, copyCulture, copyReligion, getRandomCharacterName } from '..
 
 const constant = value => new Variable({name: `${value}`, startingValue: value});
 
+/** The buildings of a new settlement and their sizes, besides those of its terrain. Scenarios can change the sizes */
+export const startingBuildings = [
+    [Storage, 1], [Farm, 4], [Housing, 4], [HuntingCabin, 1], [CharcoalKiln, 2], [LumberjacksHut, 2], [ConstructionSite, 1], [Library, 1],
+    [Tavern, 0], [Church, 0], [Toolmaker, 0], [Roads, 1], [Brewery, 0], [Apothecary, 0], [Quarry, 0],
+    [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
+];
+
 export class Settlement {
     constructor(props) {
         this.name = props.name;
@@ -109,7 +116,8 @@ export class Settlement {
     }
     setupBuildings() {
         this.otherBuildings = [];
-        let storageBuilding = new Storage({startingSize: 1});
+        const [[StorageType, storageSize], ...resourceBuildings] = startingBuildings;
+        let storageBuilding = new StorageType({startingSize: storageSize});
         this.addBuilding(storageBuilding);
         this.storageSize = storageBuilding.size;
         const allocator = new ResourceAllocator(this.gameClock);
@@ -141,11 +149,7 @@ export class Settlement {
         ); 
         this.generalProductivity = new Variable({name: "general productivity", owner: this, startingValue: 1});
         this.generalProductivityModifier = new VariableModifier({variable: this.generalProductivity, type: multiplication});
-        [
-            [Farm, 4], [Housing, 4], [HuntingCabin, 1], [CharcoalKiln, 2], [LumberjacksHut, 2], [ConstructionSite, 1], [Library, 1],
-            [Tavern, 0], [Church, 0], [Toolmaker, 0], [Roads, 1], [Brewery, 0], [Apothecary, 0], [Quarry, 0],
-            [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
-        ].forEach(([BuildingType, startingSize]) => {
+        resourceBuildings.forEach(([BuildingType, startingSize]) => {
             this.addBuilding(new BuildingType({startingSize, productivityModifiers: [], resourceStorages: this.resourceStorages}));
         });
         this.unemployed = new Variable({name: "Unemployed", startingValue: 0, modifiers: [
@@ -294,7 +298,7 @@ export class Settlement {
             this.removeLeader()
         }
         this.leader = leader;
-        this.bankrupt.setModifiers([new VariableModifier({variable: leader.faction.bankrupt, type: addition})]);
+        this.followFaction();
         this.army.setLeader(leader);
         this.localLegitimacy = new Variable({name: "Local legitimacy", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.leader.legitimacy, type: addition})
@@ -329,6 +333,10 @@ export class Settlement {
         // trait bonuses targeting rebellionSupport (a settlement variable) are applied to the
         // correct (newly created) Variable instance.
         this.leader.addSettlement(this);
+    }
+    /** Its market stops buying while the faction of its leader is bankrupt. Called again when the leader changes faction */
+    followFaction() {
+        this.bankrupt.setModifiers([new VariableModifier({variable: this.leader.faction.bankrupt, type: addition})]);
     }
     /** One-off income or cost, for the faction that this settlement belongs to */
     addToTreasury(amount, reason) {

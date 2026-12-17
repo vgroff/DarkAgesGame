@@ -293,10 +293,7 @@ export function applyRationingModifiers(rationAchieved, demand, health, happines
 export class RationingComponent extends UIBase {
     constructor(props){
         super(props);
-        this.demandedRation = props.demandedRation;
-        this.recievedRation = props.recievedRation;
-        this.idealRation = props.idealRation;
-        this.addVariables([props.demandedRation, props.recievedRation])
+        this.addVariableGetters(['demandedRation', 'recievedRation'].map(key => ({ key, get: props => props[key] })));
     }
     childRender() {
         this.demandedRation = this.props.demandedRation;

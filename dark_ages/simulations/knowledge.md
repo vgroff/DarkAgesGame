@@ -101,7 +101,7 @@ All 79 tests pass. Test suites mirror `variable/variable.test.js`:
 
 - **`min`/`max`/`minBase`/`roundTo`/`invLogit` priorities**: these types are NOT in the `PRIORITY` map (same as JS). They require `customPriority` to be set explicitly. Omitting it raises `ValueError`. In tests, always pass `customPriority=6` (or any value) for these types.
 
-- **`SumAggModifier` with `useModifiers=False`**: known broken path — returns `{value, text}` but `aggregate()` reads `result["explanation"]` (KeyError). Documented and tested as a known bug. Do not fix without confirming with the developer.
+- **`SumAggModifier` with `useModifiers=False`**: known broken path — returns `{value, text}` but `aggregate()` reads `result["explanation"]` (KeyError). Documented and tested as a known bug. The JS no longer has this option (removed 2026-12-17, it was unused); the Python port still has it.
 
 - **`Cumulator.excess_amount`**: computed by applying all modifiers to `base_value` directly (without min/max clamping) to get the true uncapped value. This is the fix for the JS bug where `excessAmount` was always 0 when storage was full.
 

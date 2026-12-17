@@ -14,7 +14,7 @@ import Game from './game';
 import { daysInYear } from './seasons';
 import { addition, multiplication } from './variable/modifier';
 import { CharacterBonus, SimpleSettlementModifier } from './settlement/bonus';
-import { knownBug, makeVillage, nextDay, setUpEnvironment, setValue } from './settlement/resourceTestHelpers';
+import { makeVillage, nextDay, setUpEnvironment, setValue } from './settlement/resourceTestHelpers';
 import { Resources } from './settlement/resource';
 
 setUpEnvironment();
@@ -301,12 +301,38 @@ describe('Privileges', () => {
         expect(npcCharacter.faction.privileges[NOBLE].num).toBe(4);
     });
 
-    knownBug('a character can join the faction of another', () => {
-        // Neither on creation nor later, as setFaction() removes the traits of the old faction twice. Nothing does this yet.
+    test('a character can join the faction of another, when created or later', () => {
+        // Nothing in the game does this yet
         const { game: { gameClock }, faction } = makeLeader();
         const makeCharacter = props => new Character({ name: 'member', culture: new Cultures.Celtic(), gameClock, ...props });
-        expect(() => makeCharacter().setFaction(faction)).not.toThrow();
-        expect(() => makeCharacter({ faction })).not.toThrow();
+        const getTraitNames = character => character.traits.map(trait => trait.name).sort();
+        const first = makeCharacter({ faction });
+        const second = makeCharacter();
+        const ownFaction = second.faction;
+        second.setFaction(faction);
+        expect(faction.members).toEqual([faction.leader, first, second]);
+        expect(ownFaction.members).toEqual([]);
+        expect(getTraitNames(second)).toEqual(getTraitNames(first));
+        second.setFaction(ownFaction);
+        expect(getTraitNames(second)).toEqual(getTraitNames(makeCharacter()));
+        expect(faction.members).toEqual([faction.leader, first]);
+    });
+
+    test('a member brings its settlements, their income and their bankruptcy', () => {
+        const { game: { npcCharacter }, faction, player } = makeLeader();
+        const [npcSettlement] = npcCharacter.settlements;
+        const oldFaction = npcCharacter.faction;
+        const income = npcSettlement.market.netMarketIncome;
+        setValue(income, 3);
+        const before = [faction, oldFaction].map(({ treasury }) => treasury.expectedChange);
+        npcCharacter.setFaction(faction);
+        expect(faction.settlements).toEqual([...player.settlements, npcSettlement]);
+        expect(faction.treasury.expectedChange).toBeCloseTo(before[0] + 3);
+        expect(oldFaction.treasury.expectedChange).toBeCloseTo(before[1] - 3);
+        setValue(faction.bankrupt, 1);
+        expect(npcSettlement.bankrupt.currentValue).toBe(1);
+        setValue(oldFaction.bankrupt, 0);
+        expect(npcSettlement.bankrupt.currentValue).toBe(1);
     });
 
     test('a faction needs a leader', () => {

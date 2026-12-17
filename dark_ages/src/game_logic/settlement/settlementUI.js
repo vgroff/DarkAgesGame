@@ -18,8 +18,10 @@ import { TerrainComponent } from './terrain';
 export class SettlementComponent extends UIBase {
     constructor(props) {
         super(props);
-        this.settlement = props.settlement;
-        this.addVariables([this.settlement.happiness, this.settlement.unemployed]);
+        this.addVariableGetters([
+            { key: 'happiness', get: ({ settlement }) => settlement.happiness },
+            { key: 'unemployed', get: ({ settlement }) => settlement.unemployed },
+        ]);
         // Default to Production tab (index 0)
         this.state = { ...this.state, tab: 0 };
     }
