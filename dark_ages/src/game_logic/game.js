@@ -383,21 +383,9 @@ class Game {
                 for (const researchName of scenario.preResearched) {
                     const item = allItems.find(r => r.name === researchName);
                     if (item && !item.researched) {
-                        // Bypass cost check — just activate directly
+                        // Without paying for it
                         item.researched = true;
-                        // Apply bonuses to all member settlements
-                        for (const settlement of faction.settlements) {
-                            for (const [, researchList] of Object.entries(settlement.research)) {
-                                const match = researchList.find(r => r.name === researchName);
-                                if (match && !match.researched) {
-                                    for (const bonus of match.researchBonuses) {
-                                        settlement.activateBonus(bonus);
-                                    }
-                                    match.researched = true;
-                                    break;
-                                }
-                            }
-                        }
+                        faction.settlements.forEach(settlement => faction.shareResearch(settlement));
                     } else if (!item) {
                         console.warn(`[Scenario] Research item not found: "${researchName}"`);
                     }

@@ -248,3 +248,61 @@ test('the mines and pits that research can unlock are the ones that exist', () =
     expect(getPits('Farmlands').sort()).toEqual([CoalMine.name, CoalPit.name].sort());
     expect(getPits('Woodlands')).toEqual([CoalMine.name]);
 });
+
+describe('A settlement that changes faction', () => {
+    const researchAll = (faction, settlement, items) => items.forEach(item => {
+        setResearch(settlement, 1e6);
+        faction.activateResearch(item);
+    });
+    const researchedNames = tree => Object.values(tree).flat().filter(item => item.researched).map(({ name }) => name);
+    // The modifiers of research, and what it unlocked. The leader's traits change too, so not everything stays the same.
+    const researchBonusNames = new Set(allItems({ researchTree: createResearchTree() }).flatMap(item => item.researchBonuses.map(({ name }) => name)));
+    const describeResearch = settlement => JSON.stringify([
+        settlement.getBuildings().map(b => [b.unlocked, b.upgrades.map(upgrade => upgrade.unlocked), b.size.max ? b.size.max.currentValue : null]),
+        [settlement.generalProductivity, ...settlement.resourceBuildings.flatMap(b => [b.productivity, b.efficiency])]
+            .flatMap(variable => variable.modifiers.map(({ name }) => name).filter(name => researchBonusNames.has(name)).sort()),
+    ]);
+
+    test('after a rebellion, the rebels know what the faction that they left knows, and the settlement stays the same', () => {
+        const { game, settlement } = makeVillage();
+        const faction = getFaction(game);
+        researchAll(faction, settlement, [...faction.researchTree.agriculture.slice(0, 2), faction.researchTree.productivity[0]]);
+        const before = describeResearch(settlement);
+        settlement.rebel();
+        const rebels = settlement.leader.faction;
+        expect(rebels).not.toBe(faction);
+        expect(researchedNames(rebels.researchTree)).toEqual(researchedNames(faction.researchTree));
+        expect(researchedNames(settlement.research)).toEqual(researchedNames(faction.researchTree));
+        expect(describeResearch(settlement)).toBe(before); // Nothing twice, and nothing lost
+        expect(researchedNames(faction.researchTree)).toHaveLength(3); // The old faction keeps it too
+    });
+
+    test('a settlement that joins a faction gets all its research, once', () => {
+        const { game, settlement } = makeVillage();
+        const faction = getFaction(game);
+        const npcSettlement = game.settlements[1];
+        researchAll(faction, settlement, faction.researchTree.agriculture.slice(0, 2));
+        const farm = npcSettlement.resourceBuildings.find(({ name }) => name === 'farm');
+        const before = farm.productivity.modifiers.length;
+        npcSettlement.setLeader(game.playerCharacter);
+        expect(researchedNames(npcSettlement.research)).toEqual(researchedNames(faction.researchTree));
+        expect(farm.productivity.modifiers.length).toBe(before + 2);
+        researchAll(faction, settlement, [faction.researchTree.agriculture[2]]);
+        expect(farm.productivity.modifiers.length).toBe(before + 3);
+    });
+
+    test('research that only the settlement has stays, and the faction does not get it', () => {
+        const { game, settlement } = makeVillage();
+        const npc = game.npcCharacter.faction;
+        const npcSettlement = game.settlements[1];
+        const [first] = npc.researchTree.agriculture;
+        researchAll(npc, npcSettlement, [first]);
+        const before = describeResearch(npcSettlement);
+        npcSettlement.setLeader(game.playerCharacter);
+        expect(describeResearch(npcSettlement)).toBe(before);
+        expect(researchedNames(getFaction(game).researchTree)).toEqual([]);
+        // When the faction researches it too, the settlement doesn't get it twice
+        researchAll(getFaction(game), settlement, [getFaction(game).researchTree.agriculture[0]]);
+        expect(describeResearch(npcSettlement)).toBe(before);
+    });
+});

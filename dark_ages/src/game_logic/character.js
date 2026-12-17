@@ -144,6 +144,7 @@ export class Faction {
             return;
         }
         this.members.push(member);
+        member.settlements.forEach(settlement => this.shareResearch(settlement));
     }
     updatePrivileges() {
         // need to update every member
@@ -220,20 +221,27 @@ export class Faction {
         // Mark faction research as done
         research.researched = true;
 
-        // Apply bonuses to all member settlements
-        settlements.forEach(settlement => {
-            // Find matching research item in settlement's internal tree by name
-            for (const [, researchList] of Object.entries(settlement.research)) {
-                const match = researchList.find(r => r.name === research.name);
-                if (match && !match.researched) {
-                    // Apply bonuses directly without deducting cost again
-                    for (const bonus of match.researchBonuses) {
-                        settlement.activateBonus(bonus);
-                    }
-                    match.researched = true;
-                    break;
-                }
+        settlements.forEach(settlement => this.shareResearch(settlement));
+    }
+
+    /**
+     * Gives a settlement the bonuses of everything that the faction has researched. Settlement.research remembers what
+     * it already has, so nothing is applied twice. Research that only the settlement has stays, and the faction doesn't get it.
+     */
+    shareResearch(settlement) {
+        for (const research of Object.values(this.researchTree).flat().filter(({ researched }) => researched)) {
+            const own = Object.values(settlement.research).flat().find(({ name }) => name === research.name);
+            if (!own.researched) {
+                own.researchBonuses.forEach(bonus => settlement.activateBonus(bonus));
+                own.researched = true;
             }
+        }
+    }
+
+    /** Rebels start with what the faction that they leave knows */
+    copyResearchOf(faction) {
+        Object.values(faction.researchTree).flat().filter(({ researched }) => researched).forEach(({ name }) => {
+            Object.values(this.researchTree).flat().find(research => research.name === name).researched = true;
         });
     }
 }
@@ -920,6 +928,7 @@ export class Character {
     addSettlement(settlement) {
         this.settlements.push(settlement);
         this.faction.settlementsChanged();
+        this.faction.shareResearch(settlement);
         this.traits.forEach(trait => {
             let effects = trait.pastEffects ? trait.pastEffects : trait.getEffects()
             effects.forEach(effect => {

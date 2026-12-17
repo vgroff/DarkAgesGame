@@ -136,7 +136,7 @@ Called at the end of the constructor when a scenario is provided. All game syste
 1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
 2. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
 3. **Starting resources** — sets the amount of each resource in `scenario.startingResources` (not on top of the default). After the upgrades, as those can destroy the old output resource
-4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `settlement.activateBonus()` for each bonus on the matching settlement research item
+4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `faction.shareResearch()` for its settlements
 5. **Pre-arm soldiers** — calls `settlement.armSoldiers(unitResource, count)` for each entry in `scenario.startingArmy` (weapon resources must already be in storage from step 3)
 6. **Player traits** — if `skipTraitSelection`, fills all 5 trait groups using `scenario.playerTraits` names (looked up case-insensitively) or falls back to first available trait in each group
 6b. **Player religion** — if `scenario.playerReligion` is set, looks up the religion class by name across all Religion subclasses and calls `playerCharacter.changeReligion(new ReligionClass())`
@@ -473,7 +473,10 @@ Tested in `faction.test.js`.
 - `researchTree`: one `createResearchTree()` call per faction; this is the canonical tree the player interacts with
 - `getTotalResearch()`: sums `resourceStorage.amount.baseValue` for `Resources.research` across all member settlements
 - `canResearch(research)`: checks `research.researched`, sequential unlock (previous item in category must be researched), and `getTotalResearch() >= researchCost`
-- `activateResearch(research)`: drains cost proportionally from each settlement's research storage via `oneOffDemand`; marks faction item `researched = true`; applies bonuses to all member settlements by finding matching item in each settlement's internal `research` tree by name and calling `settlement.activateBonus()` on each bonus
+- `activateResearch(research)`: drains cost proportionally from each settlement's research storage via `oneOffDemand`; marks faction item `researched = true`; then `shareResearch()` for each member settlement
+- `shareResearch(settlement)`: applies the bonuses of everything that the faction has researched and the settlement's own `research` tree doesn't have yet. Used by `activateResearch`, pre-research of scenarios, `Character.addSettlement` (a settlement that joins gets everything) and `joinFaction`
+- After a rebellion the rebels' new faction starts with a copy of the research of the old one (`copyResearchOf`), so the settlement keeps exactly the bonuses it had
+- Research that a settlement has and its new faction doesn't: the settlement keeps the bonuses, and the faction doesn't get it (question for the developer). If the faction researches it later, the settlement doesn't get it twice
 
 ### `FactionResearchComponent`
 - `UIBase` component subscribing to `props.internalTimer` (re-renders each tick)

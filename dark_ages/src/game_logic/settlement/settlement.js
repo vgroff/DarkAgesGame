@@ -367,6 +367,7 @@ export class Settlement {
         const newLeaderName = getRandomCharacterName(newLeaderCulture);
         let newLeader = new Character({name: newLeaderName, culture: newLeaderCulture, religion: newLeaderReligion, gameClock: this.gameClock});
         let oldLeader = this.leader;
+        newLeader.faction.copyResearchOf(oldLeader.faction); // So the bonuses of this settlement stay as they are
         this.setLeader(newLeader);
         // The rebels take half of the gold, but none of the debt
         const goldTaken = Math.max(0, oldLeader.faction.treasury.baseValue) / 2;
