@@ -273,6 +273,9 @@ export function readPromisedChanges(lines) {
         if (goldGain) add('gold', Number(goldGain[1]));
         const population = line.match(/^(Increase|Decrease) population of the settlement by ([\d.]+)/);
         if (population) add('population', (population[1] === 'Decrease' ? -1 : 1) * Number(population[2]));
+        // Less what is used today, so only known afterwards: null means that it may change by an unknown amount
+        const destroyed = line.match(/^Destroys the stock of ([^:]+):/);
+        if (destroyed) changes[destroyed[1]] = null;
     }
     return changes;
 }
@@ -315,6 +318,7 @@ function checkPromisedChanges(game, before, { name: actionName, changes }, repor
         ['population', settlement.populationSizeInternal],
     ]);
     for (const [name, variable] of stocks) {
+        if (changes[name] === null) continue; // The text says that it changes, but not exactly how much
         const { base, current } = before.values.get(variable);
         const actual = variable.baseValue - base;
         const promised = changes[name] || 0;

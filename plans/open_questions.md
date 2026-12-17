@@ -74,6 +74,7 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 19. **Goods lost without a word.** A downgrade destroyed 281 iron tools, and disarming soldiers into full storage lost their bows (that last one is now sold, question 12). Neither text says so.
     *Suggestion: say it in the text of the button and in the message log, with the amount.* - sure
     **→ Will do.**
+    **→ Done. Upgrade and Downgrade say "Destroys the stock of iron tools: 281, less what is used today" (the exact amount is only known afterwards), and the message log then says "Downgrading the Blacksmith (Iron) of Village 1 destroyed 279.5 iron tools", without a pop-up. Demolishing a storage says which goods no longer fit, and that they are sold as overflow up to the trade limit at the end of the day and the rest is lost. I found no other goods that disappear without a text: overflow is shown in red, rats and bandits have their own texts.**
 20. **Research can unlock a building that your terrain doesn't have**, such as the coal pit.
     *Suggestion: the same as question 5: the text says so.* - sure
     **→ Already done with question 5: research that does nothing for your settlements says so in its text.**

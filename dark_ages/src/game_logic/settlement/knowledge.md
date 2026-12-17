@@ -245,6 +245,7 @@ Methods:
 - `demolish()`: decrements size
 - `forceNewSize(newSize)`: used by events to change size directly
 - `upgrade(resourceStorages, force)` / `downgrade(resourceStorages)`: do nothing if `canUpgrade()` / `canDowngrade()` is false, otherwise delegate to `BuildingUpgrade`. `force` (used by scenarios) ignores research and missing resources
+- `getUpgradeText()`, `getDowngradeText()`, `getDemolishText()`: the tooltips of the buttons. They say which goods are destroyed (`getStockDestroyed()`: the stock of what the building makes now, if an upgrade changes that), or no longer fit after demolishing a storage. The `upgrade` and `downgrade` actions write how much was destroyed in the message log (`Game.logMessage()`, no pop-up)
 
 ### `ResourceBuilding` (extends `Building`)
 
@@ -499,8 +500,8 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 5. Buying isn't limited by the treasury, only stopped the day after it is below 0.
 6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
 7. ~~"Sell" while bankrupt can leave you buying and selling the same resource afterwards.~~ Fixed: Buy and Sell look at the amounts that you chose, not at the 0 of being bankrupt. Buying more is refused while bankrupt (`playerActions.js`), buying less and selling are not.
-8. An upgrade destroys the stock of old goods, except what is used that day.
-9. A downgrade is free, gives nothing back and destroys the new goods.
+8. An upgrade destroys the stock of old goods, except what is used that day. The Upgrade button says so, and the message log says how much afterwards (`Building.getStockDestroyed()`).
+9. A downgrade is free, gives nothing back and destroys the new goods. The Downgrade button says so (`getDowngradeText()`), and the message log says how much.
 10. ~~Demands of equal priority are served in the order of adding, not shared.~~ Decided: shared, everyone gets the same proportion.
 11. `adjustJobs()` prefers buildings without input over those with input.
 12. ~~Housing and other flow resources can be offered in a trade agreement, which then always fails.~~ Decided: they can't be offered or requested (`getTradeGoods()` in `playerActions.js`). Nor can labour time (`Resource.canBeTransported` is false), decided 2026-12-17. Research can.

@@ -97,7 +97,32 @@ export class Building {
         if (!this.upgrades || !this.upgrades[this.currentUpgradeIndex]) {
             return [];
         }
-        return this.upgrades[this.currentUpgradeIndex].upgradeText(resourceStorages, this);
+        return this.upgrades[this.currentUpgradeIndex].upgradeText(resourceStorages, this).concat(this.getDestroyedText(resourceStorages, 1));
+    }
+    getDowngradeText(resourceStorages) {
+        const upgrade = this.upgrades[this.currentUpgradeIndex - 1];
+        if (!upgrade || !upgrade.upgraded) {
+            return [];
+        }
+        return [`Undo ${upgrade.name}, which gives nothing back`, ...this.getDestroyedText(resourceStorages, -1)];
+    }
+    getDemolishText(resourceStorages) {
+        return ['Will reduce size by 1'];
+    }
+    /**
+     * The stock that an upgrade or downgrade destroys: a building that makes other goods destroys the stock of what it
+     * made before (quirks 4.8 and 4.9). Both ways that is what it makes now. Returns { storage, amount } or null.
+     */
+    getStockDestroyed(resourceStorages, direction) {
+        const upgrade = this.upgrades[direction > 0 ? this.currentUpgradeIndex : this.currentUpgradeIndex - 1];
+        const changesOutput = upgrade && upgrade.changes.some(change => change instanceof NewOutputResource);
+        const storage = changesOutput && resourceStorages.find(storage => storage.resource === this.outputResource);
+        return storage && storage.cumulates && storage.amount.baseValue > 0 ? { storage, amount: storage.amount.baseValue } : null;
+    }
+    getDestroyedText(resourceStorages, direction) {
+        const destroyed = this.getStockDestroyed(resourceStorages, direction);
+        // What is used today is not destroyed, so the exact amount is only known afterwards
+        return destroyed ? [`Destroys the stock of ${destroyed.storage.resource.name}: ${roundNumber(destroyed.amount, 1)}, less what is used today`] : [];
     }
     /** `force` ignores research and missing resources, but there still has to be another upgrade */
     upgrade(resourceStorages, force=false) {
@@ -550,7 +575,7 @@ export class BuildingComponent extends UIBase {
             </Grid>
             </CustomTooltip> : null}
             {this.props.isPlayerOwned ?
-            <CustomTooltip items={["reduce size by 1"]} style={{textAlign: "left"}}>
+            <CustomTooltip items={this.props.demolishText || []} style={{textAlign: "left"}}>
             <Grid item xs={6} style={{textAlign:"center", padding: "2px",alignItems: "center", justifyContent: "center"}}>
                 <Button variant="outlined" disabled={!this.props.canDemolish} onClick={(e) => this.props.addToBuildingSize(e, -1)} sx={btnSx}>Demolish</Button>
             </Grid>
@@ -562,9 +587,11 @@ export class BuildingComponent extends UIBase {
             </Grid>
             </CustomTooltip>  : null}
             {this.props.isPlayerOwned ?
+            <CustomTooltip items={this.props.downgradeText || []} style={{textAlign: "left"}}>
             <Grid item xs={6} style={{textAlign:"center",  padding: "2px",alignItems: "center", justifyContent: "center"}}>
                 <Button variant="outlined" disabled={!this.props.canDowngrade} onClick={(e) => this.props.upgradeBuilding(e, -1)} sx={btnSx}>Downgrade</Button>
-            </Grid>  : null}
+            </Grid>
+            </CustomTooltip>  : null}
         </Grid>
     }
 }
@@ -578,6 +605,17 @@ export class Storage extends Building {
             buildInputs: [[Resources.labourTime, 25], [Resources.wood, 50]],
             ...props
         })
+    }
+    /** What no longer fits after a demolition. It stays for today, and is then overflow (quirk 5.4) */
+    getDemolishText(resourceStorages) {
+        const lines = super.getDemolishText(resourceStorages);
+        for (const storage of resourceStorages.filter(storage => storage.cumulates && storage.resource.storageMultiplier)) {
+            const tooMuch = storage.amount.currentValue - (storage.totalStorage.currentValue - storage.resource.storageMultiplier);
+            if (tooMuch > 0 && this.size.currentValue > 0) {
+                lines.push(`${roundNumber(tooMuch, 1)} ${storage.resource.name} will no longer fit: at the end of the day, it is sold as overflow up to the trade limit, and the rest is lost`);
+            }
+        }
+        return lines;
     }
 }
 

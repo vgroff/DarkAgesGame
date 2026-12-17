@@ -690,6 +690,10 @@ class Game {
      */
     addGameMessage(message) {
         this.gameMessages.push(message);
+        this.logMessage(message);
+    }
+    /** Only in the message log, without a pop-up: for what the player just did, such as goods destroyed by a downgrade */
+    logMessage(message) {
         const day = this.gameClock ? this.gameClock.currentValue : 0;
         this.messageLog.push({ text: message, day });
         // Log at GAME_MSG level so the "GAME" filter in the message log shows only these

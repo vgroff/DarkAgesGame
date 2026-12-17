@@ -46,10 +46,9 @@ export const KNOWN_PROBLEMS = [
             && /^effect of .* on (leader\/)?legitimacy in %$/.test(about),
     },
     {
-        id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
-        description: 'What does not fit in the storage is lost, e.g. after a downgrade. No text says so. (The weapons of a soldier who is disarmed are sold instead, as far as the trade limit allows, but this check only sees that the stock did not grow.)',
-        // An upgrade or downgrade destroys the stock of the goods that the building no longer makes (quirks 4.8 and 4.9)
-        matches: ({ check, about, explanation }) => check === 'promised cost' && (explanation.includes(NO_SPACE) || / by "(upgrade|downgrade) /.test(about)),
+        id: 'goods that do not fit are sold', where: 'here',
+        description: 'The weapons of a soldier who is disarmed into a full storage are sold as overflow, as far as the trade limit allows, and the rest is lost. This check only sees that the stock did not grow by what the text says.',
+        matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
     },
 ];
 

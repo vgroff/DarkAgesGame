@@ -7,7 +7,9 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Game from '../game';
-import { Housing, Toolmaker, BuildingComponent } from './building';
+import { Housing, Storage, Toolmaker, BuildingComponent } from './building';
+import { playerActions } from '../playerActions';
+import { roundNumber } from '../utils';
 import { Resources } from './resource';
 
 beforeAll(() => {
@@ -42,7 +44,7 @@ function setUp() {
         buildCost: building.buildInputs.map(([resource, amount]) => [resource.name, amount]),
         inputs: building.inputResources.map(input => input.resource.name), upgradeIndex: building.currentUpgradeIndex,
     });
-    return { settlement, building, getAmount, getState, fillStorages };
+    return { game, settlement, building, getAmount, getState, fillStorages };
 }
 
 describe('upgrading a building', () => {
@@ -99,6 +101,53 @@ describe('upgrading a building', () => {
         settlement.upgradeBuilding(housing, 1);
         expect(housing.displayName).toBe(Housing.brickHouses);
         expect(housing.currentUpgradeIndex).toBe(housing.upgrades.length);
+    });
+});
+
+describe('goods that are destroyed are mentioned', () => {
+    const findStorage = (settlement, resource) => settlement.resourceStorages.find(storage => storage.resource === resource);
+
+    test('an upgrade says that it destroys the stock of the old goods, and the message log says how much', () => {
+        const { game, settlement, building, getAmount } = setUp();
+        building.upgrades[0].unlocked = true;
+        expect(building.getUpgradeText(settlement.resourceStorages)).toContain('Destroys the stock of stone tools: 200, less what is used today');
+        playerActions.upgrade.do(game, { settlement, building });
+        expect(getAmount(Resources.stoneTools)).toBeLessThan(200);
+        expect(game.messageLog.slice(-1)[0].text).toBe(`Upgrading the toolmaker of ${settlement.name} destroyed ${roundNumber(200 - getAmount(Resources.stoneTools), 1)} stone tools.`);
+        expect(game.gameMessages).not.toContain(game.messageLog.slice(-1)[0].text); // No pop-up
+    });
+
+    test('a downgrade says that it gives nothing back and destroys the new goods', () => {
+        const { game, settlement, building, getAmount } = setUp();
+        building.upgrade(settlement.resourceStorages, true);
+        findStorage(settlement, Resources.ironTools).amount.setNewBaseValue(150, 'test');
+        expect(building.getDowngradeText(settlement.resourceStorages)).toEqual([
+            `Undo ${building.upgrades[0].name}, which gives nothing back`, 'Destroys the stock of iron tools: 150, less what is used today',
+        ]);
+        playerActions.downgrade.do(game, { settlement, building });
+        expect(game.messageLog.slice(-1)[0].text).toMatch(/^Downgrading the Blacksmith \(Iron\) of .* destroyed [\d.]+ iron tools\.$/);
+        expect(building.getDowngradeText(settlement.resourceStorages)).toEqual([]);
+        expect(getAmount(Resources.ironTools)).toBeLessThan(150);
+    });
+
+    test('nothing is destroyed by an upgrade that keeps the goods, or when there are none', () => {
+        const { settlement, building } = setUp();
+        const housing = settlement.getBuildingByName(Housing.name);
+        expect(housing.getStockDestroyed(settlement.resourceStorages, 1)).toBeNull(); // Homes aren't stored
+        findStorage(settlement, Resources.stoneTools).amount.setNewBaseValue(0, 'test');
+        expect(building.getStockDestroyed(settlement.resourceStorages, 1)).toBeNull();
+    });
+
+    test('demolishing a storage says which goods no longer fit', () => {
+        const { settlement } = setUp();
+        const storage = settlement.getBuildingByName(Storage.name);
+        const wood = findStorage(settlement, Resources.wood);
+        wood.amount.setNewBaseValue(wood.totalStorage.currentValue, 'test');
+        const text = storage.getDemolishText(settlement.resourceStorages);
+        expect(text[0]).toBe('Will reduce size by 1');
+        const line = text.find(line => line.includes(' wood will no longer fit'));
+        expect(line).toMatch(/^[\d.]+ wood will no longer fit: at the end of the day, it is sold as overflow up to the trade limit, and the rest is lost$/);
+        expect(Number(line.split(' ')[0])).toBeCloseTo(wood.amount.currentValue - wood.totalStorage.currentValue + Resources.wood.storageMultiplier, 1);
     });
 });
 

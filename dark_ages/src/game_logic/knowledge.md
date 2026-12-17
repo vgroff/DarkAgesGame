@@ -167,7 +167,7 @@ Called after `loadGame()`. Order matters:
 Called every tick. Calls `triggerChecks()` of the `globalEvents`.
 
 ### `addGameMessage(message)`
-Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
+Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method. `logMessage(message)` only adds it to the log, without a pop-up: for what the player just did, such as goods destroyed by an upgrade.
 
 
 
