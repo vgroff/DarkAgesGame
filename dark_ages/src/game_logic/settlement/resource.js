@@ -127,6 +127,11 @@ export class ResourceStorage {
         this.updateDemands(0);
         return amount;
     }
+    /** Adds goods from outside the settlement. What doesn't fit in the storage is lost. */
+    oneOffSupply(amount, explanation) {
+        this.amount.setNewBaseValue(this.amount.baseValue + amount, "Turn start + " + explanation);
+        this.updateDemands(0);
+    }
     updateDemands(indent) {
         let amountAtTurnStart = this.resource.cumulates ? this.amount.baseValue : 0;
         let totalSupply = amountAtTurnStart + this.supply.variable.currentValue;

@@ -359,6 +359,10 @@ for each demand (sorted by priority):
 
 Immediately reduces `amount.baseValue` by `amount`. Used for building costs and research costs. Only works for cumulating resources.
 
+### `oneOffSupply(amount, explanation)`
+
+The opposite: adds goods that come from outside the settlement (trade agreements) to `amount.baseValue`. What doesn't fit in the storage is lost.
+
 ### `addSupply(supplyVariable)` / `removeSupply(supplyVariable)`
 
 Adds/removes a `VariableModifier` to `supply.variable`.

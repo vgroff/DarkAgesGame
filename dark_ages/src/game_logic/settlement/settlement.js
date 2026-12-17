@@ -943,8 +943,8 @@ export class SettlementComponent extends UIBase {
                 toResource: tradeOffer.requestResource,
                 toAmount: tradeOffer.requestAmount,
                 gameClock: game.gameClock,
-                onCancel: (a) => {
-                    game.addGameMessage(`Trade agreement cancelled: could not fulfil ${tradeOffer.offerResource.name} delivery.`);
+                onCancel: (a, reason) => {
+                    game.addGameMessage(`Trade agreement cancelled: ${reason}.`);
                     game.tradeAgreements = game.tradeAgreements.filter(x => x !== a);
                 }
             });
@@ -959,7 +959,7 @@ export class SettlementComponent extends UIBase {
                 : activeAgreements.map((a, i) => (
                     <div key={i} style={{ fontSize: '0.8rem', marginBottom: '2px' }}>
                         📦 {a.fromAmount} {a.fromResource.name}/yr → {a.toAmount} {a.toResource.name}/yr
-                        <button style={{ marginLeft: '6px', fontSize: '0.7rem' }} onClick={() => { a.cancel(); this.forceUpdate(); }}>Cancel</button>
+                        <button style={{ marginLeft: '6px', fontSize: '0.7rem' }} onClick={() => { a.cancel('you ended it'); this.forceUpdate(); }}>Cancel</button>
                     </div>
                 ))
             }

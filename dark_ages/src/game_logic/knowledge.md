@@ -21,7 +21,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game.js` | `Game` class — top-level orchestrator; accepts optional scenario config |
 | `scenarios.js` | Scenario definitions (plain data objects, no game class imports) |
 | `ScenarioSelectUI.js` | Scenario selection screen shown before game starts |
-| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Kept separate from `game.js` to avoid circular imports. |
+| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are lost. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
 | `seasons.js` | Season constants; `daysInYear = 12` |
 | `rolling.js` | Probabilistic roll helpers |

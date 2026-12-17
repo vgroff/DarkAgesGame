@@ -520,7 +520,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
 
 
-- **Trade agreements give the player nothing**: the requested goods are added to the NPC's storage, and the offered goods disappear.
 - **NPC overflow sales are paid into the player's treasury**: income sums over all settlements. **ask**
 
 ### Minor
