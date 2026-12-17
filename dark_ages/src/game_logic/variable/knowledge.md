@@ -25,7 +25,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `sumAgg.js` | `SumAggModifier` — sums a list of variables |
 | `cumulator.js` | `Cumulator` — Variable that banks its value each timer tick |
 | `trendingVariable.js` | `TrendingVariable` — Variable that smoothly trends toward a target |
-| `variable.test.js` | Unit tests for all variable system files (132 tests) |
+| `variable.test.js` | Unit tests for all variable system files |
 
 ---
 
@@ -58,8 +58,9 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 - `explanations`: full array of explanation objects (for expanded tooltip)
 - `abridgedExplanations`: only explanations where value actually changed
 - `baseValueExplanations`: explanation for the base value itself
-- `currentDepth`: recursion guard (reset to 0 after each `recalculate` call)
-- `_subscriptionSources`: `WeakMap<source, subscription>` for cleanup tracking
+- `currentDepth`: recursion guard (how many `recalculate` calls of this Variable are currently running)
+- `_changedWhileNotifying`: set when the guard held back a notification, see `recalculate`
+- `_subscriptionSources`: `WeakMap<source, subscription>`: our subscription to each modifier and to `min`/`max`
 
 ### `setNewBaseValue(baseValue, explanations, indent=0)`
 
@@ -75,34 +76,38 @@ Sets `baseValue` and triggers `recalculate` if the value changed. Throws if `exp
 4. Clamps to `min`/`max`
 5. Epsilon check: only updates `currentValue` and calls subscribers if change is significant:
    - `absChange > 1e-8` AND `absChange / |currentValue| > 2e-5`
-6. If `currentDepth < 2`: calls `callSubscribers(indent + 1)`
-7. Resets `currentDepth` to 0 (unless `quietly=true`)
+6. If `currentDepth < 2`: calls the subscribers. Otherwise only sets `_changedWhileNotifying`
+7. Decreases `currentDepth` again (unless `quietly=true`), also if something threw. The error still propagates
 
 The depth guard (`currentDepth < 2`) prevents infinite recursion when subscribers trigger further recalculations. This means a chain of A→B→C→A will be cut at depth 2.
+
+**Notifying until settled**: when the guard cuts a chain, A has a new value but the subscribers that already ran still use the old one. So once A is done notifying, it notifies again, until A no longer changes (`_notifyUntilSettled`, at most `maxNotifyRounds` = 10 rounds; normally 1-4 are needed). For a real feedback loop (population → homelessness → population decline → population) each round is one step of a fixed-point iteration. Without this, e.g. a village's coal demand stayed at 9.3 instead of 17.5. Before 2026-12-17 this was hidden by leaked duplicate subscriptions, which happened to recalculate everything several times.
 
 ### `addModifier(modifier)` / `removeModifier(modifier)` / `setModifiers(modifiers)`
 
 - `addModifier`: appends to modifiers list, calls `setModifiers`
-- `removeModifier`: validates modifier exists, removes subscription source, filters list, calls `setModifiers`
-- `setModifiers`: cleans up old subscriptions, sets new modifiers, calls `subscribeToModifiers`, triggers `recalculate`
+- `removeModifier`: validates modifier exists, filters list, calls `setModifiers`
+- `setModifiers`: unsubscribes from modifiers that are no longer in the list, subscribes to the new ones, triggers `recalculate`. Modifiers that stay keep their subscription. The list is copied
 
 ### `subscribeToModifiers()`
 
-For each modifier, calls `modifier.init()` if it exists, then subscribes to the modifier. When the modifier changes, calls `self.recalculate(...)`. Stores subscription in `_subscriptionSources` via `_addSubscriptionSource`.
+Subscribes to each modifier that we aren't subscribed to yet. When the modifier changes, calls `this.recalculate(...)`. Stores the subscription via `_addSubscriptionSource`. An error in that `recalculate` is logged with `console.error`, not thrown further, and the subscription stays. `subscribeToMinMax()` does the same for `min`/`max` (priority 1).
 
 ### `subscribe(callback, priority, reason)` / `unsubscribe(callbackOrSub)`
 
-- `subscribe`: pushes `{callback, priority}` to `subscriptions`, re-sorts by priority descending, returns the subscription object
+- `subscribe`: adds `{callback, priority}` to `subscriptions`, sorted by priority descending (default 0; equal priorities run in the order they subscribed), returns the subscription object. Mind the argument order: the reason comes last
 - `unsubscribe`: filters by reference equality (accepts either the subscription object or the callback function)
 
 ### `callSubscribers(indent)`
 
 Calls each subscription's callback. If a callback returns `false`, the subscription is removed (self-unsubscribing pattern used by `TemporaryModifierBonus`).
 
+Subscribers may subscribe or unsubscribe others meanwhile: ones that were removed are skipped, new ones are first called on the next change.
+
 ### `init()`
 
 Called after deserialization to re-establish subscriptions. Order:
-1. Clears all subscriptions and `modifierCallbacks`
+1. Clears all subscriptions, both by others to this Variable and by this Variable to its modifiers/`min`/`max`
 2. Initializes `min` and `max` if they have `init()`
 3. Initializes each modifier
 4. Calls `subscribeToModifiers()`
@@ -234,9 +239,7 @@ Modifiers are applied in ascending priority order. Lower number = applied first.
 
 Base class. Props: `name`, `type` (required).
 
-- `subscribe(callback, priority=0)`: pushes `{callback, priority}` to subscriptions, re-sorts by priority descending, returns the subscription object
-- `callSubscribers(indent)`: calls all subscription callbacks
-- `unsubscribe(callback)`: filters by reference
+- `subscribe(callback, priority=0)`, `unsubscribe(subscription)`, `callSubscribers(indent)`: work like those of `Variable`, but `unsubscribe` only takes the subscription object
 
 ### `UnaryModifier`
 
@@ -294,10 +297,12 @@ result = scaleValue(result)
 ```
 The midpoint variable controls where the S-curve crosses 0.5. `invLogitSpeed` controls steepness.
 
-**`resubscribeToVariable(indent)`**:
-- If using `object`/`keys` lookup: resolves the variable, re-subscribes if it changed
-- Subscribes to `variable` changes; when variable changes, calls `callSubscribers`
-- If variable value changed during re-subscription, immediately calls `callSubscribers`
+**Lifecycle**: a modifier listens to its `variable` only while something is subscribed to the modifier itself. The first `subscribe()` starts listening, the last `unsubscribe()` stops it. So:
+- a modifier that was removed everywhere can be garbage collected and leaves nothing behind on its variable
+- it can be added back later and works again
+- it can sit on several Variables at once (e.g. `generalProductivityModifier`)
+
+**`resubscribeToVariable(indent)`**: only does something with `object`/`keys` lookup. Resolves the variable and moves the subscription over if it is a different one. If that changed the value, calls `callSubscribers`.
 
 **`getVariable()`**: traverses `object[keys[0]][keys[1]]...` to find the Variable.
 
@@ -326,9 +331,7 @@ For each object in `aggregatorList`, navigates `keysList[index]` (array of key a
 
 ### `resubscribeToVariables(indent)`
 
-**BUG** (line 67): `for (let i = 0; i < this.variable.length; i++)` — `this.variable` is a `Variable` instance, not an array. `Variable.length` is `undefined`, so the loop never runs. The unsubscribe step is completely skipped. Old subscriptions accumulate on every call.
-
-After the broken loop: resolves variables, subscribes each to call `aggregate()`, calls `aggregate()` immediately.
+Resolves the variables. If the list is different from before, moves the subscriptions over to the new ones. Always calls `aggregate()`. An aggregator is always subscribed to its source variables, also when nothing uses it as a modifier, because `aggregator.variable` is often used directly (e.g. `settlement.jobsTaken.variable`).
 
 ### `modify(value, indent)`
 
@@ -376,7 +379,7 @@ If `modifiers=false` (or `useModifiers=false`):
 - Returns `{value: sum of currentValues, text: description string}`
 
 If `modifiers=true` (default):
-- Returns `{modifiers: variables.map(v => new VariableModifier({variable: v, type: 'addition'}))}`
+- Returns `{modifiers}` with one `addition` `VariableModifier` per variable. They are only rebuilt when the list of variables changes
 - This sets the target variable's modifiers to be the sum of all source variables
 
 The modifier approach is preferred as it maintains reactivity — the target Variable automatically updates when any source changes.
@@ -584,7 +587,7 @@ From the developer's handwritten notes:
 1. ✅ **Done**: `roundTo 3` modifier added to every `ResourceBuilding.productivity` Variable in `building.js` constructor (priority 200). This reduces subscriber cascade frequency when productivity changes by tiny amounts.
 2. Cache `currentValue` and only recalculate when a modifier's variable actually changes (already partially done via epsilon check)
 3. Batch subscription notifications (currently each change immediately propagates)
-4. The `resubscribeToVariables` bug in `AggregatorModifier` means subscriptions accumulate — fixing this would reduce memory usage and is a confirmed bug fix
+4. ✅ **Done**: subscriptions no longer accumulate (modifier lifecycle + `SumAggModifier` reusing its modifiers)
 
 ### Variable History / Plotting (Developer Idea)
 
@@ -604,9 +607,15 @@ This is a design idea — the implementation approach is not specified. Ask befo
 
 ### Moderate
 
+0. ~~**Subscription cleanup and priority**~~ — **Fixed** (2026-12-17). Removed modifiers stayed subscribed, `SumAggModifier` leaked new modifiers on every recalculation, a missing priority broke the subscriber order, and an error left `currentDepth` too high so that the next change notified nobody.
+
+0b. **Temporary Variables are not cleaned up**: a Variable stays subscribed to its modifiers and `min`/`max` for good, as it has no `destroy()`. So Variables that are created on the fly and then dropped leave a few subscriptions behind (e.g. `durationFactor` of temporary bonuses, upgraded buildings, a replaced leader). This is a few per event, not per recalculation.
+
+0c. **Notification order is not topological**: a Variable that depends on another one through several paths can be recalculated several times, some of them with half-updated inputs. It ends up right because of `_notifyUntilSettled`, but subscribers with side effects (like `adjustJobs`) can see the values in between.
+
 1. **`variable.js` epsilon check with zero** (line 256): `absChange / Math.abs(this.currentValue)` when `currentValue = 0` produces `Infinity`, which is always `> 2e-5`. This means any change from 0 always triggers subscribers — probably correct but unintentional. The epsilon check guards against this: `Math.abs(this.currentValue) < eps || absChange / Math.abs(this.currentValue) > 2e-5`.
 
-6. **`VariableModifier` with `object`/`keys`**: calls `resubscribeToVariable()` on every `modify()` call. If the variable hasn't changed, it returns early — but this still does a property traversal on every tick for every such modifier.
+6. **`VariableModifier` with `object`/`keys` doesn't work**: the constructor always throws ("variable should be a variable..."), as it checks `this.variable` before looking it up. Nothing in the game uses this.
 
 ### Minor
 
@@ -626,7 +635,7 @@ This is a design idea — the implementation approach is not specified. Ask befo
 
 ## Unit Tests
 
-Tests are in `variable/variable.test.js` (132 tests). Run from `dark_ages/`:
+Tests are in `variable/variable.test.js`. Run from `dark_ages/`:
 
 ```sh
 PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --testPathPattern="variable/variable" --watchAll=false --no-coverage
@@ -650,3 +659,9 @@ PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --testPat
 | `AggregatorModifier` | throws on missing props, `aggregate()` callback, reactive updates, `modifiers` result |
 | `ListAggModifier` | throws on wrong keys length / aggregatorList size, key path navigation, non-Variable throws, undefined throws, empty list |
 | `SumAggModifier — extended` | `useModifiers=true` default, reactive updates, `useModifiers=false` known bug documented |
+| `Subscriptions are cleaned up` | removing, re-adding and sharing modifiers, overlapping `setModifiers`, `init()`, `SumAggModifier` |
+| `Subscriber order` | default priority, `min`/`max` priority |
+| `Errors while recalculating` | a throwing subscriber or modifier doesn't silence later changes |
+| `Changes made by subscribers while notifying` | adding/removing subscribers, changing the Variable again, endless feedback |
+
+`../characterisation.test.js` checks the same things on a whole running game.

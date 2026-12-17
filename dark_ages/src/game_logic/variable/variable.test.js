@@ -198,7 +198,8 @@ describe('Variable — addModifier / removeModifier', () => {
         const m = new VariableModifier({ variable: inner, type: addition });
         x.addModifier(m);
         x.removeModifier(m);
-        const subsBefore = inner.subscriptions.length;
+        expect(inner.subscriptions).toHaveLength(0);
+        expect(m.subscriptions).toHaveLength(0);
         // Changing inner should no longer affect x
         inner.setNewBaseValue(99, 'change after remove');
         expect(x.currentValue).toBeCloseTo(10);
@@ -909,5 +910,203 @@ describe('SumAggModifier — extended', () => {
             type: addition,
             useModifiers: false,
         })).toThrow('Need explanation');
+    });
+});
+
+// ─── Regression tests ─────────────────────────────────────────────────────────
+
+describe('Subscriptions are cleaned up', () => {
+    test('a removed modifier no longer recalculates its old parent', () => {
+        const x = v(10);
+        const inner = v(5, 'inner');
+        const m = new VariableModifier({ variable: inner, type: addition });
+        x.addModifier(m);
+        x.removeModifier(m);
+        const recalculate = jest.spyOn(x, 'recalculate');
+        inner.setNewBaseValue(99, 'change after remove');
+        expect(recalculate).not.toHaveBeenCalled();
+    });
+
+    test('a modifier that is removed and added back works again', () => {
+        const x = v(10);
+        const inner = v(5, 'inner');
+        const m = new VariableModifier({ variable: inner, type: addition });
+        for (let i = 0; i < 3; i++) {
+            x.addModifier(m);
+            x.removeModifier(m);
+        }
+        inner.setNewBaseValue(6, 'changed while the modifier was removed');
+        x.addModifier(m);
+        expect(x.currentValue).toBe(16);
+        inner.setNewBaseValue(7, 'changed after adding back');
+        expect(x.currentValue).toBe(17);
+        expect(inner.subscriptions).toHaveLength(1);
+    });
+
+    test('a modifier on two Variables keeps working on one after removal from the other', () => {
+        const x = v(10);
+        const y = v(20);
+        const inner = v(5, 'inner');
+        const m = new VariableModifier({ variable: inner, type: addition });
+        x.addModifier(m);
+        y.addModifier(m);
+        x.removeModifier(m);
+        inner.setNewBaseValue(6, 'changed');
+        expect(x.currentValue).toBe(10);
+        expect(y.currentValue).toBe(26);
+    });
+
+    test('setModifiers with an overlapping list keeps exactly one subscription per modifier', () => {
+        const x = v(10);
+        const [a, b, c] = [1, 2, 3].map(value => v(value));
+        const [modA, modB, modC] = [a, b, c].map(variable => new VariableModifier({ variable, type: addition }));
+        x.setModifiers([modA, modB]);
+        x.setModifiers([modB, modC]);
+        expect([a, b, c].map(variable => variable.subscriptions.length)).toEqual([0, 1, 1]);
+        b.setNewBaseValue(20, 'changed');
+        c.setNewBaseValue(30, 'changed');
+        expect(x.currentValue).toBe(60);
+    });
+
+    test('a modifier that was never added to anything does not subscribe to its variable', () => {
+        const inner = v(5);
+        new VariableModifier({ variable: inner, type: addition });
+        expect(inner.subscriptions).toHaveLength(0);
+    });
+
+    test('init() does not subscribe to min/max a second time', () => {
+        const minVar = v(0);
+        const maxVar = v(10);
+        const x = new Variable({ startingValue: 5, min: minVar, max: maxVar });
+        minVar.init = maxVar.init = undefined; // Their own init() would clear the subscriptions we're counting
+        x.init();
+        expect(minVar.subscriptions).toHaveLength(1);
+        expect(maxVar.subscriptions).toHaveLength(1);
+        maxVar.setNewBaseValue(3, 'lower max');
+        expect(x.currentValue).toBe(3);
+    });
+
+    test('SumAggModifier does not add subscriptions when its sources change', () => {
+        const items = [{ amount: v(1) }, { amount: v(2) }];
+        const sum = new SumAggModifier({ aggregate: { items }, keys: [['items'], ['amount']], type: addition });
+        const x = new Variable({ startingValue: 0, modifiers: [sum] });
+        const before = items.map(item => item.amount.subscriptions.length);
+        const modifiersBefore = [...sum.variable.modifiers];
+        for (let i = 0; i < 20; i++) {
+            items[0].amount.setNewBaseValue(10 + i, 'changed');
+        }
+        expect(items.map(item => item.amount.subscriptions.length)).toEqual(before);
+        expect(x.currentValue).toBe(31);
+        expect(sum.variable.modifiers.every((modifier, i) => modifier === modifiersBefore[i])).toBe(true); // Not rebuilt
+    });
+
+    test('SumAggModifier follows items being added and removed', () => {
+        const [a, b, c] = [1, 2, 3].map(value => ({ amount: v(value) }));
+        const owner = { items: [a, b] };
+        const sum = new SumAggModifier({ aggregate: owner, keys: [['items'], ['amount']], type: addition });
+        owner.items = [b, c];
+        sum.resubscribeToVariables();
+        expect(sum.variable.currentValue).toBe(5);
+        expect(a.amount.subscriptions).toHaveLength(0);
+        c.amount.setNewBaseValue(30, 'changed');
+        expect(sum.variable.currentValue).toBe(32);
+    });
+});
+
+describe('Subscriber order', () => {
+    test('a missing priority counts as 0', () => {
+        const x = v(0);
+        const order = [];
+        for (let i = 0; i < 15; i++) {
+            x.subscribe(() => order.push('default'));
+        }
+        x.subscribe(() => order.push('low'), -1);
+        x.subscribe(() => order.push('high'), 1000);
+        x.setNewBaseValue(1, 'trigger');
+        expect(order).toEqual(['high', ...Array(15).fill('default'), 'low']);
+    });
+
+    test('min/max subscriptions have a numeric priority, also after init()', () => {
+        const bound = v(10);
+        const x = new Variable({ startingValue: 5, max: bound });
+        const y = new Variable({ startingValue: 15, min: bound });
+        expect(bound.subscriptions.map(sub => sub.priority)).toEqual([1, 1]);
+        bound.init = undefined; // Its own init() would clear the subscriptions we're checking
+        x.init();
+        y.init();
+        expect(bound.subscriptions.every(sub => sub.priority === 1)).toBe(true);
+    });
+});
+
+describe('Errors while recalculating', () => {
+    test('a throwing subscriber does not silence the next change', () => {
+        const x = v(0);
+        const cb = jest.fn(() => { throw Error('broken subscriber'); });
+        x.subscribe(cb);
+        expect(() => x.setNewBaseValue(1, 'first')).toThrow('broken subscriber');
+        expect(() => x.setNewBaseValue(2, 'second')).toThrow('broken subscriber');
+        expect(cb).toHaveBeenCalledTimes(2);
+    });
+
+    test('a Variable recovers after one of its modifiers threw', () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const divisor = v(2);
+        const x = new Variable({ startingValue: 10, modifiers: [new VariableModifier({ variable: divisor, type: division })] });
+        const cb = jest.fn();
+        x.subscribe(cb);
+        divisor.setNewBaseValue(0, 'cannot divide by this');
+        expect(consoleError).toHaveBeenCalledTimes(1);
+        divisor.setNewBaseValue(5, 'fine again');
+        expect(x.currentValue).toBe(2);
+        expect(cb).toHaveBeenCalledTimes(1);
+        consoleError.mockRestore();
+    });
+});
+
+describe('Changes made by subscribers while notifying', () => {
+    test('a subscriber added while notifying does not shift the others', () => {
+        const x = v(0);
+        const order = [];
+        x.subscribe(() => {
+            order.push('a');
+            if (order.length === 1) {
+                x.subscribe(() => order.push('new'), 5);
+            }
+        });
+        x.subscribe(() => order.push('b'));
+        x.setNewBaseValue(1, 'first');
+        expect(order).toEqual(['a', 'b']);
+        x.setNewBaseValue(2, 'second');
+        expect(order).toEqual(['a', 'b', 'new', 'a', 'b']);
+    });
+
+    test('a subscriber removed while notifying is not called any more', () => {
+        const x = v(0);
+        const cb = jest.fn();
+        x.subscribe(() => x.unsubscribe(cb), 1);
+        x.subscribe(cb, 0);
+        x.setNewBaseValue(1, 'trigger');
+        expect(cb).not.toHaveBeenCalled();
+    });
+
+    test('if a subscriber changes the Variable again, earlier subscribers get the final value', () => {
+        const x = v(0);
+        const copy = new Variable({ startingValue: 0, modifiers: [new VariableModifier({ variable: x, type: addition })] });
+        x.subscribe(() => {
+            if (x.baseValue > 10) {
+                x.setNewBaseValue(10, 'too high');
+            }
+        });
+        x.setNewBaseValue(50, 'trigger');
+        expect(x.currentValue).toBe(10);
+        expect(copy.currentValue).toBe(10);
+    });
+
+    test('a feedback loop that never settles still stops', () => {
+        const x = v(0);
+        const cb = jest.fn(() => x.setNewBaseValue(x.baseValue + 1, 'up'));
+        x.subscribe(cb);
+        x.setNewBaseValue(1, 'trigger');
+        expect(cb.mock.calls.length).toBeLessThan(20);
     });
 });

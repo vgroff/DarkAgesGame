@@ -4,6 +4,7 @@ import { roundNumber, HTMLTooltip, titleCase } from '../utils';
 import {Logger} from '../logger'
 
 export const unnamedVariableName = 'unnamed variable';
+const maxNotifyRounds = 10; // Normally 1-4 are needed, this only stops feedback loops that are slow (or never) to settle
 
 var textFile;
 export function makeTextFile(text){
@@ -34,24 +35,19 @@ export class Variable {
         this.owner = props.owner || '';
         this.currentValue = this.baseValue;
         this.subscriptions = [];
+        this._subscriptionSources = new WeakMap(); // modifier/min/max -> our subscription to it
         this.currentDepth = 0;
+        this._changedWhileNotifying = false;
         this.explanations = [];
         this.abridgedExplanations = [];
         this.baseValueExplanations = [];
         this.max = props.max;
         this.min = props.min;
-        let self = this;
-        if (this.max) {
-            this.max.subscribe((indent) => self.recalculate('max changed', indent), 'using as a max', 1);
-        }
-        if (this.min) {
-            this.min.subscribe((indent) => self.recalculate('min changed', indent), 'using as a min', 1);
-        }
+        this.subscribeToMinMax();
         this.printSubs = props.printSubs || false;
         this.displayRound = props.displayRound || 2;
 
         this.modifiers = [];
-        this.modifierCallbacks = [];
         let startingValue = props.startingValue || 0
         this.setNewBaseValue( startingValue, `init base value: ${roundNumber(startingValue, this.displayRound)}`, 0);
         if (props.modifiers) {
@@ -101,9 +97,6 @@ export class Variable {
         if (!(this.modifiers.find(modifier => modifier === removedModifier))) {
             throw Error("don't have this");
         }
-        // Clean up subscriptions for this modifier
-        this._removeSubscriptionSource(removedModifier);
-        
         let modifiers = this.modifiers.filter(modifier => modifier !== removedModifier);
         this.setModifiers(modifiers)       
     }
@@ -125,64 +118,47 @@ export class Variable {
             return;
         }
         
-        // Clean up old subscriptions
-        if (this.modifiers) {
-            for (const modifier of this.modifiers) {
-                if (modifier) {
-                    this._removeSubscriptionSource(modifier);
-                }
+        // Modifiers that stay keep their subscription, and so their place in the notification order
+        for (const modifier of this.modifiers) {
+            if (!modifiers.includes(modifier)) {
+                this._removeSubscriptionSource(modifier);
             }
         }
-        this.modifierCallbacks = [];
-        
-        this.modifiers = modifiers;
+        this.modifiers = [...modifiers]; // Copy, as recalculate() sorts this array in place
         this.subscribeToModifiers();
-        
-        if (this.modifierCallbacks.length !== this.modifiers.length || undefined in this.modifierCallbacks) {
-            throw Error("Subscription mismatch");
-        }
-        
         this.recalculate('new modifiers', indent);
     }
     subscribeToModifiers() {
-        if (!this.modifiers) {
-            return;
-        }
-
-        let self = this;
-        for (let modifier of this.modifiers) {
-            if (!modifier) {
-                continue;
+        for (const modifier of this.modifiers) {
+            if (this._subscriptionSources.has(modifier)) {
+                continue; // Already subscribed
             }
-
-            try {
-                // Make sure modifier is initialized
-                if (modifier.init) {
-                    modifier.init();
+            this._addSubscriptionSource(modifier, modifier.subscribe((indent) => {
+                try {
+                    this.recalculate(`modifier ${modifier.name} changed`, indent);
+                } catch(error) {
+                    // Stay subscribed, the next change may well work again
+                    console.error('Error in modifier subscription:', error);
                 }
-
-                const callback = modifier.subscribe((indent) => {
-                    try {
-                        self.recalculate(`modifier ${modifier.name} changed`, indent);
-                    } catch(error) {
-                        console.error('Error in modifier subscription:', error);
-                        self._removeSubscriptionSource(modifier);
-                    }
-                }, 10);
-                
-                if (callback) {
-                    this._addSubscriptionSource(modifier, callback);
-                    this.modifierCallbacks.push(callback);
-                }
-            } catch(error) {
-                console.warn('Failed to subscribe to modifier:', error);
-            }
+            }, 10));
         }
     }
-    subscribe(callback, priority, reason = '') {
+    subscribeToMinMax() {
+        if (this.max) {
+            this._addSubscriptionSource(this.max,
+                this.max.subscribe((indent) => this.recalculate('max changed', indent), 1, 'using as a max')
+            );
+        }
+        if (this.min) {
+            this._addSubscriptionSource(this.min,
+                this.min.subscribe((indent) => this.recalculate('min changed', indent), 1, 'using as a min')
+            );
+        }
+    }
+    subscribe(callback, priority = 0, reason = '') {
         let obj = {callback, priority};
-        this.subscriptions.push(obj);
-        this.subscriptions = this.subscriptions.sort((a,b) => b.priority - a.priority);
+        // Make a new array instead of changing this one, callSubscribers() may be looping over it
+        this.subscriptions = [...this.subscriptions, obj].sort((a,b) => b.priority - a.priority);
         if (this.printSubs) {
             console.log("sub to "  + this.name + ' ' + this.currentValue + ' ' + this.subscriptions.length + ' ' + reason)
         }
@@ -197,33 +173,47 @@ export class Variable {
         const previousLen = this.subscriptions.length;
         this.subscriptions = this.subscriptions.filter(c => c !== callbackOrSub && c.callback !== callbackOrSub);
         
-        // Only throw if we actually expected to remove something
-        if (previousLen !== this.subscriptions.length) {
-            this.subscriptions = this.subscriptions.sort((a,b) => b.priority - a.priority);
-            if (this.printSubs) {
-                console.log("unsubs from "  + this.name + ' ' + this.currentValue + ' ' + this.subscriptions.length);
-            }
+        if (previousLen !== this.subscriptions.length && this.printSubs) {
+            console.log("unsubs from "  + this.name + ' ' + this.currentValue + ' ' + this.subscriptions.length);
         }
     }
     callSubscribers(indent) {
-        let unsubscribers = this.subscriptions.map(subscription => {
-            let result = subscription.callback(indent);
-            if (result === false) {
-                return subscription.callback;
-            } else {
-                return null;
+        // Subscribers may subscribe/unsubscribe others while we loop. That replaces this.subscriptions, so
+        // this still loops over the original list: new subscribers wait for the next change.
+        for (const subscription of this.subscriptions) {
+            if (!this.subscriptions.includes(subscription)) {
+                continue; // An earlier subscriber just removed it
             }
-        })
-        unsubscribers.forEach(unsub => {
-            if (unsub !== null) {
-                this.unsubscribe(unsub);
+            if (subscription.callback(indent) === false) {
+                this.unsubscribe(subscription);
             }
-        });
+        }
+    }
+    // A subscriber can make this variable change again while we are still notifying. To avoid endless recursion
+    // the depth guard in _updateValue() doesn't pass that second change on, which would leave subscribers that
+    // already ran with the old value. So notify again until nothing changes.
+    _notifyUntilSettled(indent) {
+        let rounds = 0;
+        do {
+            this._changedWhileNotifying = false;
+            this.callSubscribers(indent);
+            rounds += 1;
+        } while (this._changedWhileNotifying && rounds < maxNotifyRounds);
     }
     recalculate(reason='', indent=0, quietly=false) {
-        if (!quietly) {
-            this.currentDepth += 1;
+        if (quietly) {
+            this._updateValue(reason, indent, quietly);
+            return;
         }
+        this.currentDepth += 1;
+        try {
+            this._updateValue(reason, indent, quietly);
+        } finally {
+            // Must also happen if something threw, otherwise the next change wouldn't notify anyone
+            this.currentDepth -= 1;
+        }
+    }
+    _updateValue(reason, indent, quietly) {
         this.modifiers.sort((a, b) => {
             return a.priority() - b.priority();
         });
@@ -264,8 +254,9 @@ export class Variable {
                 if (Variable.logging) {
                     Variable.logText += `- calling subscribers\n`;
                 }
-                this.callSubscribers(indent + 1);
+                this._notifyUntilSettled(indent + 1);
             } else {
+                this._changedWhileNotifying = !quietly;
                 if (Variable.logging) {
                     Variable.logText += `- end recursion here\n`;
                 }
@@ -278,9 +269,6 @@ export class Variable {
             this.explanations = explanations;
             this.abridgedExplanations = abridgedExplanations;
         }
-        if (!quietly) {
-            this.currentDepth = 0;
-        }
     }
     init() {
         // Track initialization state to ensure proper order
@@ -292,7 +280,6 @@ export class Variable {
         try {
             // Clear any stale subscriptions first
             this.clearSubscriptions();
-            this.modifierCallbacks = [];
             
             // Initialize min/max first if they exist
             if (this.min && this.min.init) {
@@ -302,10 +289,11 @@ export class Variable {
                 this.max.init();
             }
             
-            // Track subscription sources for cleanup
-            if (!this._subscriptionSources) {
-                this._subscriptionSources = new WeakMap();
+            // Drop our old subscriptions, they are made again below
+            for (const source of [...(this.modifiers || []), this.min, this.max]) {
+                this._removeSubscriptionSource(source);
             }
+            this._subscriptionSources = new WeakMap(); // Missing on some loaded objects
             
             // Initialize modifiers first
             if (this.modifiers) {
@@ -329,16 +317,7 @@ export class Variable {
             }
             
             // Restore min/max subscriptions
-            if (this.max) {
-                this._addSubscriptionSource(this.max, 
-                    this.max.subscribe((indent) => this.recalculate('max changed', indent), 'using as a max', 1)
-                );
-            }
-            if (this.min) {
-                this._addSubscriptionSource(this.min,
-                    this.min.subscribe((indent) => this.recalculate('min changed', indent), 'using as a min', 1)
-                );
-            }
+            this.subscribeToMinMax();
             
             // Restore saved subscription priorities
             if (this._savedSubscriptionPriorities) {
@@ -379,7 +358,7 @@ export class Variable {
 
         const subscription = this._subscriptionSources.get(source);
         if (subscription) {
-            this.unsubscribe(subscription);
+            source.unsubscribe(subscription);
         }
         this._subscriptionSources.delete(source);
     }

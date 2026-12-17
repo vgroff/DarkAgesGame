@@ -26,7 +26,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 - React-based UI with Material-UI (MUI v5) components and Bootstrap CSS
 - Core state management via a custom reactive Variable/Modifier pattern (no Redux/Zustand)
 - Game clock drives all time-based mechanics via `setInterval`
-- Save/load via JSON serialization with circular-reference tracking (`$ref`/`$id`)
+- Save/load via JSON serialization with circular-reference tracking (`$ref`/`$id`) — **known not to work, and not needed yet** (see "Save/Load System" below)
 
 ## Running Tests
 
@@ -48,7 +48,9 @@ cd dark_ages/simulations && uv run pytest tests/ -v
 
 ### JavaScript (Jest via react-scripts)
 
-Tests use Jest via `react-scripts`. Because `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, use the nvm dot-source form (works in both `sh` and `zsh`):
+Tests use Jest via `react-scripts`. The commands below are from the old Linux machine (nvm). On the current Windows machine, Node and `node_modules` were not installed as of 2026-12-17, so the Jest suite could not be run there; once Node is installed, `npm install` then `npm test -- --watchAll=false` from `dark_ages/` should be all that is needed.
+
+On Linux, `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, so use the nvm dot-source form (works in both `sh` and `zsh`):
 
 ```sh
 export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd dark_ages && npm test -- --watchAll=false
@@ -65,6 +67,7 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `character_culture.test.js` — culture/religion trait activation, name lists, compatibility
 - `game_logic.test.js` — broader game logic: variables, rebellion, save/load round-trip
 - `variable/variable.test.js` — comprehensive unit tests for the entire variable system: `Variable`, `VariableModifier`, `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`
+- `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
 
 To run only specific test files:
@@ -166,10 +169,9 @@ There are two timers:
 Scenarios are plain data objects defined in `scenarios.js`. They are passed to `new Game(scenario)` and interpreted by `_applyScenario()`. No game classes are imported in `scenarios.js`.
 
 **Available scenarios** (`SCENARIOS` object, also exported as `SCENARIO_LIST` array):
-- `default` — standard start, 37 pop, 10 gold, no modifiers
-- `intended` — standard start + no events for first year (`eventBanUntilDay: 12`)
-- `easy` — 30 gold, +15% research rate, +5% productivity, +5% legitimacy, no events for 2 years (`eventBanUntilDay: 24`)
-- `banditRaid` — 80 pop, 500 gold, pre-built mid-game settlement, pre-set traits, army (10 iron spears, 8 short bows), BanditRaid forced on day 1; starts with 25 iron weaponry (increased from 20)
+- `newGame` — standard start, 37 pop, 10 gold; the player picks terrain and a difficulty preset or sliders (`DIFFICULTY_PRESETS.intended` / `.easy`)
+- `testScenario` — 80 pop, 500 gold, pre-built mid-game settlement, pre-set traits, army (10 iron spears, 8 short bows), normal events
+- `banditRaid` — same as `testScenario` but with `BanditRaid` forced on day 1
 
 **Scenario config fields:**
 | Field | Type | Description |
@@ -193,19 +195,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 | `startingLabourTime` | number \| null | Override the starting labour time resource amount. 500 = intended, 1000 = easy. Controlled by the difficulty slider in ScenarioSelectUI. |
 | `battleCasualtyDeathRate` | number | Fraction of battle casualties that are permanent deaths (rest recover as injured). Default 0.4 (40% die). Easy = 0.2. Controlled by difficulty slider. |
 
-**`_applyScenario(scenario)` steps (in order):**
-1. Starting resources — `rs.amount.setNewBaseValue(baseValue + amount)`
-2. Building sizes — `building.forceNewSize(targetSize)` + unlock if needed
-3. Building upgrades — `building.upgrade(resourceStorages, force=true)` sequentially up to index
-4. Pre-research — sets `item.researched = true` and calls `settlement.activateBonus()` for each bonus
-5. Pre-arm soldiers — calls `settlement.armSoldiers(unitResource, count)` (weapons must already be in storage from step 1)
-6. Player traits — fills all 5 trait groups; uses `playerTraits` names if specified, else first available
-7. Bandit raid ban override — sets `banditRaidEvent.bannedUntil`
-8. Force events on day 1 — timer subscription at priority 998 fires on tick 1
-9. Research rate multiplier — multiplication modifier on Library `productivity`
-10. General productivity bonus — multiplication modifier on `generalProductivity`
-11. Legitimacy bonus — addition modifier on `playerCharacter.legitimacy`
-12. Event ban until day N — sets `event.bannedUntil` on all player settlement events (only if new ban is longer)
+**`_applyScenario(scenario)` steps (in order):** building sizes → building upgrades → starting resources (sets the amount, not additive) → pre-research → pre-arm soldiers → player traits → player religion → bandit raid ban → forced day-1 events → research rate multiplier → general productivity bonus → legitimacy bonus → event ban → starting labour time → auto-assign workers. Sizes and upgrades come before resources because upgrades can destroy the old output resource. See `src/game_logic/knowledge.md` for detail.
 
 **`ScenarioSelectUI`** (React class component):
 - Props: `onStart: (scenarioConfig) => void`
@@ -274,7 +264,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `RegularSettlementEvent` adds variance to check interval
 - Events can `forcePause` the game clock until the player makes a choice
 - `EventChoice` / `ProbabilisticEventChoice` for player decisions
-- Active events: `CourtIntrigue` (only one currently active in settlements; others commented out)
+- Active events: all 15 settlement events are active for player settlements (see `settlementEvents` in `settlement.js`); NPC settlements have none
 - Global events: `HarvestEvent` fires every year, affects farm productivity and food prices
 
 #### Market
@@ -299,6 +289,9 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 ### Technical Architecture
 
 #### Save/Load System (`save_load.js`)
+
+> **Known not to work; the developer has said it does not need to yet (2026-12-17). Do not spend time fixing it, or treat it as a new bug, unless asked.** The points below describe the intended design. Loading currently fails because: `Variable` serialization keeps only base `Variable` fields, so subclasses lose theirs (e.g. `Timer.forceStops` and `Timer.every`, which makes `Game.init()` throw); many classes are missing from `CLASS_MAP` (e.g. `ResourceStorage`, `TrendingVariable`, newer events and bonuses); and `Storage` is saved under its display name (`"storage"`) because its static `name` overrides `constructor.name`. The existing Jest round-trip test only checks that nothing throws, so it does not catch this.
+
 - `serializeObject()` does a deep walk, tracking circular refs via `WeakMap` (assigns `$id`)
 - Circular references serialized as `{ $ref: id }`
 - Each object serialized as `{ $type, $id, $data }`
@@ -310,7 +303,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 #### Subscription Cleanup
 - `Variable._subscriptionSources` is a `WeakMap` tracking which subscriptions were created for which modifier/min/max sources
 - `_addSubscriptionSource` / `_removeSubscriptionSource` manage this map
-- `removeModifier()` calls `_removeSubscriptionSource` before filtering the modifier out
+- `setModifiers()` (and so `removeModifier()`) unsubscribes from modifiers that are no longer used
+- A `VariableModifier` listens to its variable only while something is subscribed to the modifier, so a dropped modifier leaves nothing behind, and it can be added back later
 - `UIBase` components unsubscribe in `componentWillUnmount`
 - `VariableComponent` handles prop changes via `componentDidUpdate` → `ingestProps`
 
@@ -400,7 +394,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 > These are design suggestions — do not implement without confirmation.
 
-- **Tabulate the settlement view**: ✅ **Implemented**. `SettlementComponent` now renders three MUI tabs: Production (stats + buildings), Distribution (rationing + resources), Trading (market). Research moved to top-level faction panel.
+- **Tabulate the settlement view**: ✅ **Implemented**. `SettlementComponent` now renders three MUI tabs: Production (stats, buildings, rationing, resources), Trading (market) and Military. Research moved to top-level faction panel.
 - **Move research into its own tab**: ✅ **Implemented**. Research is now a top-level `FactionResearchComponent` shown in the main panel when the "Research" button is clicked. Uses a shared faction research tree; bonuses propagate to all member settlements; cost drained proportionally from all settlements' research storage.
 - Add Paradox-style warnings for homelessness, unemployment, rebellions, etc.
 - **Browser-style back/forward navigation**: ✅ **Implemented**. `GameUI` maintains `_navHistory` array and `_navIndex`. `setSelected()` pushes to history (truncating forward). ← → buttons rendered above `MainUI`; disabled at history boundaries.
@@ -468,7 +462,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 3. Civilian and military rebellions — legitimacy system; low legitimacy + happiness triggers rebellions
 4. Paradox-style warnings for homelessness, unemployment, etc.
 5. Balance testing via automated tests — set up conditions and measure happiness
-6. Save/Load system (partially implemented — see `save_load.js`)
+6. Save/Load system (code exists but does not work; not needed yet — see "Save/Load System" above)
 7. UX improvements
 8. Playtesting
 
@@ -516,14 +510,22 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 ## Known Bugs & Issues
 
+> Found 2026-12-17 by running the real game code headlessly in a temporary harness (not the Jest suite). Fixed ones are struck through. Items marked **ask** may be intended or affect balance: check with the developer first.
+
 ### Critical
-*(none)*
+- **Yearly harvest crashes the clock tick.** `HarvestEvent` covers both settlements, but a bonus object stores only one `this.modifier`, so the second `activate()` overwrites the first and `deactivate()` throws "don't have this". Seen on days 12, 24, 36, 48, 60. The clock subscribers after it are skipped on that day. (The throw also used to make the whole **next** day do nothing, which is fixed.) The farm weather modifier stays at the first harvest's 1.0 forever, so later harvest rolls have no effect. Fixing it changes balance (harvests start to vary).
 
 ### Moderate
-*(none currently known)*
+- ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
+- ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
+- **Multi-year effects of one-day events vanish after a day** (seen for wolf attack and court intrigue). `TemporaryModifierBonus.deactivate()` removes the modifier when the event ends (changed in commit 18dbee6), while the UI promises e.g. "for up to 240 days". **ask**
+- **Bandit tribute is never charged**: `addToTreasury()` ignores amounts <= 0.
+- **Trade agreements give the player nothing**: the requested goods are added to the NPC's storage, and the offered goods disappear.
+- **NPC overflow sales are paid into the player's treasury**: income sums over all settlements. **ask**
+- **`tradeFactor` is linear**: `market.js` passes `exp: 0.75` but the modifier reads `exponent`. If corrected, guard against a negative `tradeFactor` (Blizzard), which would give NaN. **ask**
 
 ### Minor
-*(none currently known)*
+- `Faction.joinFaction` uses `in` on an array, so the leader is in `members` twice.
 
 ## Unit Testing Ideas
 

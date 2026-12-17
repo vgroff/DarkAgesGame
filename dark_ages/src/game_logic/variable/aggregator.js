@@ -1,6 +1,9 @@
 import { VariableModifier } from "./modifier";
 import { Variable } from "./variable";
 
+export function sameElements(a, b) {
+    return a.length === b.length && a.every((element, i) => element === b[i]);
+}
 
 export class AggregatorModifier extends VariableModifier {
     constructor(props) {
@@ -64,12 +67,12 @@ export class AggregatorModifier extends VariableModifier {
     }
  
     resubscribeToVariables(indent=0) {
-        for (let i = 0; i < this.variables.length; i++) {
-            this.variableSubscriptions.forEach(sub => this.variables[i].unsubscribe(sub, 'aggregator'));
+        const variables = this.getVariables(this.aggregatorList, this.keys);
+        if (!sameElements(variables, this.variables)) {
+            this.variables.forEach((variable, i) => variable.unsubscribe(this.variableSubscriptions[i]));
+            this.variables = variables;
+            this.variableSubscriptions = variables.map(variable => variable.subscribe((indent) => {this.aggregate(indent)}, 1, 'aggregator'));
         }
-        this.variables = this.getVariables(this.aggregatorList, this.keys);
-        this.variableSubscriptions = [];
-        this.variableSubscriptions = this.variables.map(variable => variable.subscribe((indent) => {this.aggregate(indent)}, 1, 'aggregator'));
         this.aggregate(indent);
     }
 }

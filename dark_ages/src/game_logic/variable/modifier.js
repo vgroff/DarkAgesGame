@@ -39,16 +39,19 @@ export class AbstractModifier {
     }
     subscribe(callback, priority=0) {
         let obj = {callback, priority};
-        this.subscriptions.push(obj);
-        this.subscriptions = this.subscriptions.sort((a,b) => b.priority - a.priority);
+        // New array, as callSubscribers() may be looping over the old one (same as in Variable)
+        this.subscriptions = [...this.subscriptions, obj].sort((a,b) => b.priority - a.priority);
         return obj;
     }
     callSubscribers(indent) {
-        this.subscriptions.forEach(subscription => subscription.callback(indent))
+        for (const subscription of this.subscriptions) {
+            if (this.subscriptions.includes(subscription)) { // An earlier subscriber may have removed it
+                subscription.callback(indent);
+            }
+        }
     }
-    unsubscribe(callback) {
-        this.subscriptions = this.subscriptions.filter(c => c !== callback);
-        this.subscriptions = this.subscriptions.sort((a,b) => b.priority - a.priority);
+    unsubscribe(subscription) {
+        this.subscriptions = this.subscriptions.filter(s => s !== subscription);
     }
     render () {
         return <div>
@@ -115,7 +118,34 @@ export class VariableModifier extends AbstractModifier {
             this.offset = props.offset || null;
             this.exponent = props.exponent || 1;
         }
+        this.variableSubscription = null;
         this.resubscribeToVariable();
+    }
+    // A modifier only listens to its variable while something is subscribed to the modifier itself. So a
+    // modifier that has been removed everywhere leaves nothing behind, and adding it back just works.
+    subscribe(callback, priority=0) {
+        const subscription = super.subscribe(callback, priority);
+        this._startListening();
+        return subscription;
+    }
+    unsubscribe(subscription) {
+        super.unsubscribe(subscription);
+        if (this.subscriptions.length === 0) {
+            this._stopListening();
+        }
+    }
+    _startListening() {
+        if (!this.variableSubscription) {
+            this.variableSubscription = this.variable.subscribe((indent) => {
+                this.callSubscribers(indent);
+            }, 5, 'modifier value ' + this.name);
+        }
+    }
+    _stopListening() {
+        if (this.variableSubscription) {
+            this.variable.unsubscribe(this.variableSubscription);
+            this.variableSubscription = null;
+        }
     }
     scaleValue(x) {
         let scaledValue;
@@ -259,24 +289,22 @@ export class VariableModifier extends AbstractModifier {
         }
     }
     resubscribeToVariable(indent = 0) {
-        let currentValue = this.variable.currentValue;
-        if (this.keys && this.object) {
-            let variable = this.getVariable();
-            if (this.variable === variable) {
-                return; // No need to re sub
-            }
-            if (this.variable) {
-                this.variable.unsubscribe(this.variableSubscription);
-            }
-            this.variable = variable;
+        if (!(this.keys && this.object)) {
+            return; // The variable is fixed
         }
-        let self = this;
-        this.variableSubscription = this.variable.subscribe((indent) => {
-            self.callSubscribers(indent);
-        }, 5, 'modifier value ' + this.name);
+        let variable = this.getVariable();
+        if (this.variable === variable) {
+            return; // No need to re sub
+        }
+        let oldValue = this.variable.currentValue;
+        this._stopListening();
+        this.variable = variable;
+        if (this.subscriptions.length > 0) {
+            this._startListening();
+        }
         let eps = 1e-8;
-        if (Math.abs(this.variable.currentValue - currentValue) > eps) {
-            self.callSubscribers(0, indent); // new variable -> call subs again
+        if (Math.abs(this.variable.currentValue - oldValue) > eps) {
+            this.callSubscribers(indent); // new variable -> call subs again
         }
     }
     getVariable() {
