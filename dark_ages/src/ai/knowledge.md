@@ -70,7 +70,7 @@ Details:
 
 ### Starvation trap
 
-Healthy people produce more food and coal, which keeps them healthy. So in some settlements the same allocation has two stable outcomes, e.g. in `Marshlands_none` a balanced reward of -0.30 or -1.39. Which one you get depends on the order in which jobs changed. On day 0 health and happiness jump to their final value at once, so it is easy to fall in.
+Healthy people produce more food and coal, which keeps them healthy. So the same allocation can have two stable outcomes, e.g. a balanced reward of 0.26 or -1.34. Which one you get depends on the order in which jobs changed. On day 0 health and happiness jump to their final value at once, so it is easy to fall in: since the resource rework, setting the AI's allocation building by building does so in all 12 training scenarios. After the first tick it recovers.
 
 `fromHealthyStart()` avoids this: it changes jobs while health and happiness are held at 1 or more, and then lets go. Use it for everything that is scored on day 0. The result is then the same whatever happened before.
 
