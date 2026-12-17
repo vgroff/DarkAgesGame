@@ -68,31 +68,43 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 
 18. **Effects multiply each other.** A bonus is applied in the order it was added, so later multiplications change it. A trait that says "Legitimacy changed by -8%" gave -2%, "Trade factor changed by 0.3" gave 0.24, and a fire's "Happiness changed by -0.08" gave -0.065. The tooltip shows the right total, but the text of the effect promises more than it does.
     *Suggestion: keep the maths, and change the texts to say what they really do, e.g. "-0.08 before other effects". Or should additions always come before multiplications, whatever their order?*
+    - I'm confused, I thought there was a priority system? If the maths is right then yeah, just adjust in tooltip
+    **→ There is a priority system, and it is what does this: within a Variable, all additions come first, then all multiplications. So a fire's -0.08 happiness is added, and then multiplied by everything that multiplies happiness, which made it -0.065. The maths is right in that sense. I'll find out exactly why the legitimacy trait's -8% gives -2% before changing any text, as that one is a multiplication itself; if it turns out to be a bug, I'll fix that instead. The texts will then say how big the effect is after the rest, or that it is scaled by the rest.**
 19. **Goods lost without a word.** A downgrade destroyed 281 iron tools, and disarming soldiers into full storage lost their bows (that last one is now sold, question 12). Neither text says so.
-    *Suggestion: say it in the text of the button and in the message log, with the amount.*
+    *Suggestion: say it in the text of the button and in the message log, with the amount.* - sure
+    **→ Will do.**
 20. **Research can unlock a building that your terrain doesn't have**, such as the coal pit.
-    *Suggestion: the same as question 5: the text says so.*
+    *Suggestion: the same as question 5: the text says so.* - sure
+    **→ Already done with question 5: research that does nothing for your settlements says so in its text.**
 
 ## New, from building your answers (17 December)
 
 21. **Research that only a settlement has, when it joins a faction** (question 6). It now stays on the settlement: the faction doesn't learn it, and if the faction researches it later, it isn't applied twice.
-    *Suggestion: the faction learns it for free.*
+    *Suggestion: the faction learns it for free.* - sure
+    **→ Will do.**
 22. **Research has no market price, so how much is it worth in a trade?** For now, like other goods: the ideal price of the library's output, times the market's buy or sell factor.
-    *Suggestion: fine as it is.*
+    *Suggestion: fine as it is.* - agreed
+    **→ OK.**
 23. **Day 1 is now a bit easier**, as people eat fully on day 1: health starts at about 1.03-1.06 instead of a bit lower, at 37 people.
-    *Suggestion: fine, that is what the stock is for.*
+    *Suggestion: fine, that is what the stock is for.* - make the stock not too high, a reasonable amounnt for a days work, so that things are stable
+    **→ It is one day at full ration for the population of the village, for food and coal only: what people would eat and burn on day 1. Nothing more.**
 
 ## New, from the settlement AI (17 December)
 
 The AI is now about twice as good as before, and loses no settlement in the training scenarios (the auto-assign loses 12 of 36). A slow search still finds allocations about 30% better: mostly a matter of training it on the current rules, which is planned last. Details: `plans/AI_planning/ceiling_results.md`.
 
 24. **The military part of the reward is always 0**: it counts armed soldiers, and the AI can't arm anyone. So `warlord` and `expansionist` miss part of what they are about.
-    *Suggestion: leave the reward, and let the AI arm soldiers later, when it gets more decisions than jobs.*
+    *Suggestion: leave the reward, and let the AI arm soldiers later, when it gets more decisions than jobs.* - sure
+    **→ OK.**
 25. **The economic reward counts inputs twice**: wood that becomes charcoal counts as wood and again as charcoal.
-    *Suggestion: count only what is left over for people, the market and storage.*
+    *Suggestion: count only what is left over for people, the market and storage.* - sure
+    **→ Will do.**
 26. **The training scenarios without research have breweries, iron mines and stonecutters.**
-    *Suggestion: make them respect research, like a real game.*
+    *Suggestion: make them respect research, like a real game.* - yes
+    **→ Will do.**
 27. **What does "playing well" mean for training?** One set of parameters for all rewards, or one per reward?
-    *Suggestion: one per reward, so an NPC's character can choose its style; `balanced` for the player's helper.*
+    *Suggestion: one per reward, so an NPC's character can choose its style; `balanced` for the player's helper.* - sure
+    **→ Will do.**
 28. **Don't reshuffle for nothing.** In the game, the AI should only move workers if it gains at least 5%. Measured: 2.9% of workers move per day instead of 3.7%, for almost the same score.
-    *Suggestion: yes, once it is used in the game.*
+    *Suggestion: yes, once it is used in the game.* - probe this at least, I'm a bit concerned about the discontinuity there
+    **→ Will do: I'll have it measured how often a settlement sits near the threshold and flips, and compare a smooth version (moving only some of the workers, in proportion to the gain).**
