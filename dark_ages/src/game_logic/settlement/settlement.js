@@ -623,14 +623,17 @@ export class Settlement {
      * @param {number} count
      */
     killSoldiers(unitNames, count) {
-        if (count <= 0) return;
+        if (count <= 0) return [];
         const soldiers = this.resourceStorages.filter(rs => unitNames.includes(rs.resource.name))
             .flatMap(unitStorage => Array(Math.floor(unitStorage.amount.baseValue)).fill(unitStorage));
+        const dead = [];
         for (let i = 0; i < count; i++) {
             const [unitStorage] = soldiers.splice(Math.floor(Math.random() * soldiers.length), 1);
             unitStorage.oneOffDemand(1, 'killed in battle');
+            dead.push(unitStorage.resource.name);
         }
         this.populationSizeInternal.setNewBaseValue(Math.max(1, this.populationSizeInternal.baseValue - count), `${count} killed in battle`);
+        return dead;
     }
 }
 

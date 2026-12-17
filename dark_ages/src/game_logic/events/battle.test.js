@@ -91,7 +91,7 @@ test('a victory', () => {
         'Melee round 5: Your forces have the upper hand. GA +45%. Attack: yours 10.9 vs enemy 4.8. 1 of your soldiers fell, 3 enemy soldiers fell.',
         '⚔ The bandits flee! Victory!',
     ]);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, round: 6, report: { casualties: 7, dead: 3, injured: 4, raidSummary: null } });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, round: 6, report: { casualties: 7, dead: 3, injured: 4, weapons: [{ name: 'iron weaponry', recovered: 2, broken: 1 }], raidSummary: null } });
     expect(readArmy(getBattle(event).playerArmy)).toEqual({ bow: [7, 8.4], melee: [4, 4.8], total: 13.2 });
     expect(readArmy(getBattle(event).enemyArmy)).toEqual({ bow: [0, 0], melee: [1, 1.2], total: 1.2 });
     expect(getUnits(settlement)).toEqual([['iron spears', 7], ['short bows', 8]]);
@@ -115,7 +115,7 @@ test('a defeat with only melee soldiers', () => {
         '💀 The battle drags on — your forces are exhausted and retreat.',
     ]);
     expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: false,
-        report: { casualties: 12, dead: 5, injured: 7, raidSummary: { buildingsDestroyed: ["lumberjack's hut", 'hunting cabin', 'farm'], civilianDeaths: 3 } } });
+        report: { casualties: 12, dead: 5, injured: 7, weapons: [], raidSummary: { buildingsDestroyed: ["lumberjack's hut", 'hunting cabin', 'farm'], civilianDeaths: 3 } } });
     expect(getUnits(settlement)).toEqual([['stone spears', 9]]);
     expect(settlement.populationSizeInternal.baseValue).toBeCloseTo(population - 5 - 3);
 });
@@ -133,7 +133,7 @@ test('only archers: they can win the melee without any losses', () => {
         'Melee round 6: Your forces have the upper hand. Attack: yours 5.8 vs enemy 2.2. 0 of your soldiers fell, 1 enemy soldiers fell.',
         '⚔ The bandits flee! Victory!',
     ]);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, report: { casualties: 0, dead: 0, injured: 0 } });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, report: { casualties: 0, dead: 0, injured: 0, weapons: [] } });
 });
 
 test('manoeuvres', () => {

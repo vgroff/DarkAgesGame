@@ -2,6 +2,7 @@ import { Logger } from "../logger";
 import { daysInYear } from "../seasons";
 import { ChangePopulationBonus, SpecificBuildingChangeSizeBonus, TemporaryHappinessBonus, TemporaryHealthBonus, TemporaryLocalLegitimacyBonus } from "../settlement/bonus";
 import { MilitaryUnits } from "../settlement/military";
+import { Resources } from "../settlement/resource";
 import { Battle, buildBanditArmy, buildPlayerArmy } from "./battle";
 import { Event, EventChoice } from "./event";
 
@@ -48,20 +49,39 @@ export class BanditRaid extends Event {
         const casualties = playerArmy.bows.fallen + playerArmy.melee.fallen;
         const dead = Math.round(casualties * this.battleCasualtyDeathRate);
         const deadArchers = Math.round(playerArmy.bows.fallen * this.battleCasualtyDeathRate);
-        settlement.killSoldiers(MilitaryUnits.bowUnitNames, deadArchers);
-        settlement.killSoldiers(MilitaryUnits.meleeUnitNames, dead - deadArchers);
+        const deadUnitNames = [
+            ...settlement.killSoldiers(MilitaryUnits.bowUnitNames, deadArchers),
+            ...settlement.killSoldiers(MilitaryUnits.meleeUnitNames, dead - deadArchers),
+        ];
         Logger.info(`Battle vs bandits ${playerWon ? 'won' : playerFled ? 'fled' : 'lost'}`, { round, casualties, dead, day: this.timer.currentValue });
         if (playerWon) {
             this.applyEffect(new TemporaryHappinessBonus({ name: "victory celebration", amount: 0.06, duration: daysInYear }));
             this.applyEffect(new TemporaryLocalLegitimacyBonus({ name: "defended the settlement", amount: 0.05, duration: daysInYear*2 }));
         }
-        return { casualties, dead, injured: casualties - dead, raidSummary: playerWon ? null : this.raid(settlement, playerFled) };
+        return { casualties, dead, injured: casualties - dead,
+            weapons: playerWon ? this.recoverWeapons(settlement, deadUnitNames) : [],
+            raidSummary: playerWon ? null : this.raid(settlement, { playerFled, deadSoldiers: dead }),
+        };
+    }
+    /** Puts the weapons of the dead back into storage, except for those that broke. Returns the numbers for each type of weapon. */
+    recoverWeapons(settlement, deadUnitNames) {
+        const proportionBroken = 0.2 + 0.1*Math.random();
+        const totals = {};
+        for (const { resourceName, amount } of deadUnitNames.map(name => MilitaryUnits.weaponCosts[name])) {
+            totals[resourceName] = (totals[resourceName] || 0) + amount;
+        }
+        return Object.entries(totals).map(([resourceName, total]) => {
+            const broken = Math.round(total * proportionBroken);
+            settlement.resourceStorages.find(({ resource }) => resource === Resources[resourceName])
+                .oneOffSupply(total - broken, 'weapons recovered after battle');
+            return { name: Resources[resourceName].name, recovered: total - broken, broken };
+        });
     }
     closeBattleReport() {
         this.occurrence.battle = null;
         this.resume();
     }
-    raid(settlement, playerFled = false) {
+    raid(settlement, { playerFled = false, deadSoldiers = 0 } = {}) {
         // Everything that is kept in the storage building. So not research, labour time or armed soldiers.
         settlement.resourceStorages.filter(({ resource }) => resource.storageMultiplier).forEach(storage =>
             storage.oneOffDemand(storage.amount.baseValue, 'bandit raid')
@@ -80,9 +100,10 @@ export class BanditRaid extends Event {
         const population = settlement.populationSizeExternal;
         const deathRate = playerFled ? (0.05 + 0.07*Math.random()) * 1.5 : 0.05 + 0.03*Math.random();
         const civilianDeaths = Math.round(population.currentValue * deathRate);
+        // The dead soldiers have already left the population
+        const proportionKilled = (deadSoldiers + civilianDeaths) / Math.max(1, population.currentValue + deadSoldiers);
         this.applyEffect(new ChangePopulationBonus({ name: "bandit raid civilian deaths", amount: -civilianDeaths }));
 
-        const proportionKilled = civilianDeaths / Math.max(1, population.currentValue);
         this.applyEffect(new TemporaryHappinessBonus({ name: "mourning battle losses", amount: -(0.1 + 0.5*proportionKilled), duration: daysInYear }));
         this.applyEffect(new TemporaryHealthBonus({ name: "injuries from battle", amount: -(0.05 + 0.3*proportionKilled), duration: daysInYear/2 }));
         if (playerFled) {

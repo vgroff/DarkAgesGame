@@ -99,6 +99,7 @@ describe('battle', () => {
         while (screen.queryByText('Attempt a manoeuvre (strategy check)')) click('Attempt a manoeuvre (strategy check)');
         expect(screen.getByText('⚔ Victory!')).toBeTruthy();
         expect(screen.getByText(/your settlement is safe/)).toBeTruthy();
+        expect(screen.getByText(/of the dead/).textContent).toBe('⚒ iron weaponry of the dead: 2 recovered, 0 broken');
         expect(game.gameClock.isForceStopped()).toBe(true);
         click('Close battle report');
         update();

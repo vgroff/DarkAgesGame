@@ -304,6 +304,66 @@ describe('BanditRaid', () => {
         expect(getAmount(settlement, Resources.ironSpears)).toBe(6 - event.occurrence.battle.report.dead);
     });
 
+    test.each([[0, 0.2], [0.999, 0.3]])('after a victory the weapons of the dead are recovered, except for those that broke (rolling %d)', (roll, proportionBroken) => {
+        const { game, settlement } = makeRaidGame(1);
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, 'Fight them off');
+        const { playerArmy, enemyArmy } = event.occurrence.battle;
+        [[Resources.ironSpears, 0], [Resources.ironSwords, 4], [Resources.longbowmen, 2], [Resources.shortbowmen, 0]]
+            .forEach(([unit, count]) => getStorage(settlement, unit).amount.setNewBaseValue(count, 'test'));
+        playerArmy.melee.takeCasualties(4);
+        playerArmy.bows.takeCasualties(2);
+        enemyArmy.bows.takeCasualties(1e9);
+        enemyArmy.melee.takeCasualties(1e9);
+        const before = [Resources.ironWeaponry, Resources.bows].map(resource => getAmount(settlement, resource));
+        jest.spyOn(Math, 'random').mockReturnValue(roll);
+        event.advanceBattle('clash');
+        const { playerWon, report } = event.occurrence.battle;
+        expect(playerWon).toBe(true);
+        // 4 swords of 2 iron weaponry each, and 2 long bows of 5 bows each
+        const [brokenSwords, brokenBows] = [8, 10].map(total => Math.round(total*proportionBroken));
+        expect(report.weapons).toEqual([
+            { name: 'bows', recovered: 10 - brokenBows, broken: brokenBows },
+            { name: 'iron weaponry', recovered: 8 - brokenSwords, broken: brokenSwords },
+        ]);
+        expect(getAmount(settlement, Resources.ironWeaponry)).toBe(before[0] + 8 - brokenSwords);
+        expect(getAmount(settlement, Resources.bows)).toBe(before[1] + 10 - brokenBows);
+    });
+
+    test.each(['lost', 'fled'])('the weapons of the dead are lost if the battle is %s', result => {
+        const { game, settlement } = makeRaidGame(1);
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, 'Fight them off');
+        const { playerArmy, enemyArmy } = event.occurrence.battle;
+        playerArmy.melee.takeCasualties(3);
+        enemyArmy.melee.strength.addModifier(new VariableModifier({ startingValue: 100, type: multiplication }));
+        playerArmy.bows.takeCasualties(4);
+        event.advanceBattle(result === 'fled' ? 'flee' : 'move_in');
+        const { playerWon, playerFled, report } = event.occurrence.battle;
+        expect([playerWon, playerFled]).toEqual([false, result === 'fled']);
+        expect(report.dead).toBe(result === 'fled' ? 7 : 10);
+        expect(report.weapons).toEqual([]);
+        expect([Resources.ironWeaponry, Resources.bows].map(resource => getAmount(settlement, resource))).toEqual([0, 0]);
+    });
+
+    test.each([['lost', 1], ['lost', 0.4], ['fled', 1], ['fled', 0]])('if the battle is %s, all the dead are mourned (death rate %d)', (result, deathRate) => {
+        const { game, settlement } = makeRaidGame(deathRate);
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, 'Fight them off');
+        const { playerArmy, enemyArmy } = event.occurrence.battle;
+        playerArmy.melee.takeCasualties(5);
+        enemyArmy.melee.strength.addModifier(new VariableModifier({ startingValue: 100, type: multiplication }));
+        playerArmy.bows.takeCasualties(4);
+        const population = settlement.populationSizeExternal.currentValue;
+        event.advanceBattle(result === 'fled' ? 'flee' : 'move_in');
+        const { dead, raidSummary: { civilianDeaths } } = event.occurrence.battle.report;
+        expect(dead > 0).toBe(deathRate > 0);
+        const getPenalty = (variable, name) => variable.modifiers.find(modifier => modifier.name.startsWith(name)).variable.currentValue;
+        const proportionKilled = (dead + civilianDeaths) / population;
+        expect(getPenalty(settlement.happiness, 'mourning battle losses')).toBeCloseTo(-(0.1 + 0.5*proportionKilled));
+        expect(getPenalty(settlement.health, 'injuries from battle')).toBeCloseTo(-(0.05 + 0.3*proportionKilled));
+    });
+
     test('fleeing shows the report, and the clock runs again once it is closed', () => {
         const { game } = makeRaidGame();
         const event = fireEvent(game, 'bandit raid');
@@ -525,7 +585,7 @@ describe('what a choice does', () => {
         ['bandit raid', 'Pay tribute (costs 48 gold)', NO_ROLL, ['Local legitimacy changed by -0.05 for up to 48 days'],
             ['legitimacy: seen as weak for paying tribute = -0.05', 'gold -48'], 1],
         ['bandit raid', 'Do nothing (they will raid)', NO_ROLL, [],
-            ['happiness: mourning battle losses = -0.136', 'health: injuries from battle = -0.071', 'population -4', 'food -100', 'buildings -2'], 1],
+            ['happiness: mourning battle losses = -0.133', 'health: injuries from battle = -0.07', 'population -4', 'food -100', 'buildings -2'], 1],
     ])('%s: %s, rolling %d', (name, choiceName, roll, text, effects, days) => {
         const result = play(makeFixedGame(0.5), name, choiceName, roll);
         expect(result.chosen).toEqual([choiceName, ...text]);

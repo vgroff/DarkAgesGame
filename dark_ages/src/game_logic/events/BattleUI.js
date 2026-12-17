@@ -89,7 +89,7 @@ function LogEntry({ entry: { text, vars } }) {
     });
 }
 
-function BattleReport({ battle: { playerWon, playerFled, report: { casualties, dead, injured, raidSummary } }, onClose }) {
+function BattleReport({ battle: { playerWon, playerFled, report: { casualties, dead, injured, weapons, raidSummary } }, onClose }) {
     const separator = <span style={{ ...grey, margin: '0 8px' }}>·</span>;
     return <div>
         <Typography sx={{ color: playerWon ? 'green' : 'red', fontWeight: 'bold', mb: 1 }}>
@@ -99,6 +99,8 @@ function BattleReport({ battle: { playerWon, playerFled, report: { casualties, d
             <span style={{ color: '#c62828' }}>⚰ {dead} killed</span>{separator}
             <span style={{ color: '#b26a00' }}>🩹 {injured} injured (will recover)</span>{separator}
             <span style={{ color: '#555' }}>{casualties} total casualties</span>
+            {weapons.map(({ name, recovered, broken }) =>
+                <div key={name} style={{ marginTop: '4px' }}>⚒ {name} of the dead: {recovered} recovered, {broken} broken</div>)}
         </ReportPanel>}
         {casualties === 0 && playerWon && <div style={{ fontSize: '13px', color: '#2e7d32', marginBottom: '10px' }}>
             No casualties — your forces emerged unscathed!
