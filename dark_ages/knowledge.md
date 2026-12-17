@@ -546,23 +546,16 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 ## Known Bugs & Issues
 
-> Found 2026-12-17 by running the real game code headlessly in a temporary harness (not the Jest suite). Fixed ones are struck through. Items marked **ask** may be intended or affect balance: check with the developer first.
+> Found 2026-12-17 by running the real game code headlessly in a temporary harness (not the Jest suite). Fixed ones are removed. Items marked **ask** may be intended or affect balance: check with the developer first.
 
 
 ### Moderate
-- ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
-- ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
-- ~~**Selling off a stock loses a day of income.**~~ Fixed 2026-12-17: at a tick, everything that was shown during the day is banked before anything is shared out again (`settlement/allocation.js`).
-- ~~**Event choices leak subscriptions**~~ Fixed 2026-12-17: choices are made once each time an event happens, and stop listening to the leader's skills when it ends.
-- ~~**Pestilence was too harsh.**~~ Fixed 2026-12-17: the damage is now the larger of the roll and the minimum of its severity, instead of their sum.
-- ~~**Archers couldn't be hurt in melee.**~~ Fixed 2026-12-17: the fighters fall first, and the casualties that are left over are archers, on both sides.
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
 - **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
 - **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
 
 ### Minor
-- ~~On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day.~~ Fixed 2026-12-17 by sharing out all resources in one pass.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 

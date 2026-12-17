@@ -119,7 +119,7 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 
 **Priority 1000 — `snapTrendsOnDayOne`** (timer subscription): fires on tick 1 only. Calls `forceResetTrend()` on all settlements' `happiness` and `health` after all supply/demand calculations have run for the first tick.
 
-**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, `snapTrendsOnDayOne`, and all direct snap subscriptions from `happiness`/`health`. Also removes the population freeze modifiers.
+**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, `snapTrendsOnDayOne`, and all direct snap subscriptions from `happiness`/`health`. Also removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
 
 **Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 2.
 
