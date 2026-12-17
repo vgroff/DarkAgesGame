@@ -1,13 +1,12 @@
 /**
  * variable_display.test.js
  *
- * What the player sees of a Variable: the number itself, and in its tooltip where it comes from. Includes known bugs
- * of Variable, Cumulator and TrendingVariable that make the player see something wrong.
+ * What the player sees of a Variable: the number itself, and in its tooltip where it comes from.
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { knownBug, setValue } from '../settlement/resourceTestHelpers';
+import { setValue } from '../settlement/resourceTestHelpers';
 import { Timer } from '../timer';
 import { Cumulator, CumulatorComponent } from './cumulator';
 import { addition, division, max, min, multiplication, subtraction, VariableModifier } from './modifier';
@@ -17,7 +16,7 @@ import { Variable, VariableComponent } from './variable';
 const make = (name, startingValue, props) => new Variable({ name, startingValue, ...props });
 const modifier = (variable, type) => new VariableModifier({ variable, type, customPriority: [min, max].includes(type) ? 50 : undefined });
 const makeClock = () => new Timer({ name: 'clock', every: 1000 });
-const getTooltip = variable => variable.explanations.map(({ text }) => text).join('\n');
+const getTooltip = variable => variable.explanations.map(explanation => explanation.text || explanation).join('\n');
 const change = (variable, value) => act(() => { setValue(variable, value); });
 const getText = element => element.textContent.replace(/📌/g, '');
 
@@ -68,12 +67,25 @@ describe('The number', () => {
         expect(getText(container)).toContain('0.4 (↑0.7)');
     });
 
-    knownBug('shows the new Variable when it gets another one', () => {
-        // It keeps showing the old one until one of them changes, e.g. after choosing another settlement or leader
-        const [first, second] = [make('first', 1), make('second', 2)];
-        const { container, rerender } = render(<VariableComponent variable={first} />);
-        rerender(<VariableComponent variable={second} />);
-        expect(getText(container)).toBe('Second: 2');
+    test('is that of the new Variable when it gets another one, and no longer follows the old one', () => {
+        // E.g. after choosing another settlement or leader
+        const clock = makeClock();
+        const makers = [
+            [VariableComponent, make],
+            [CumulatorComponent, (name, startingValue) => new Cumulator({ name, startingValue, timer: clock })],
+            [TrendingVariableComponent, (name, startingValue) => new TrendingVariable({ name, startingValue, timer: clock, trendingRoundTo: 3, trendingSpeed: 1, smallestTrend: 0.001 })],
+        ];
+        makers.forEach(([Component, makeOne]) => {
+            const [first, second] = [makeOne('first', 1), makeOne('second', 2)];
+            const { container, rerender, unmount } = render(<Component variable={first} />);
+            rerender(<Component variable={second} />);
+            expect(getText(container)).toMatch(/^Second: 2/);
+            change(second, 3);
+            expect(getText(container)).toMatch(/^Second: 3/);
+            expect(first.subscriptions).toEqual([]);
+            unmount();
+            expect(second.subscriptions).toEqual([]);
+        });
     });
 });
 
@@ -120,29 +132,31 @@ describe('The tooltip', () => {
 });
 
 describe('Numbers that are not updated', () => {
-    knownBug('the tooltip has the new base value, also when the result stays the same', () => {
+    test('the tooltip has the new base value, also when the result stays the same', () => {
         // E.g. the player changes how much to buy while bankrupt, which makes it 0 either way
         const amount = make('amount', 5, { modifiers: [modifier(make('can pay', 0), multiplication)] });
         amount.setNewBaseValue(8, 'chosen by player');
-        expect(getTooltip(amount)).toContain('chosen by player');
+        expect(getTooltip(amount)).toMatch(/^chosen by player\nMultiplied by can pay/);
+        amount.setNewBaseValue(8, 'chosen again');
+        expect(getTooltip(amount)).toMatch(/^chosen again\nMultiplied by can pay/);
     });
 
-    knownBug('the change of today is right when a Cumulator is at its maximum', () => {
+    test('the change of today is right when a Cumulator is at its maximum', () => {
         const store = new Cumulator({ name: 'store', startingValue: 90, max: make('size', 100), timer: makeClock() });
         store.addModifier(modifier(make('production', 50), addition));
         expect(store.expectedChange).toBe(10);
         setValue(store, 95);
         expect(store.currentValue).toBe(100);
-        expect(store.expectedChange).toBe(5); // Is still 10
+        expect(store.expectedChange).toBe(5);
     });
 
-    knownBug('the change of today is right for a Cumulator that is made with modifiers', () => {
+    test('the change of today is right for a Cumulator that is made with modifiers', () => {
         const store = new Cumulator({ name: 'store', startingValue: 5, modifiers: [modifier(make('production', 2), addition)], timer: makeClock() });
         expect(store.currentValue).toBe(7);
-        expect(store.expectedChange).toBe(2); // Is 0 until something changes
+        expect(store.expectedChange).toBe(2);
     });
 
-    knownBug('a TrendingVariable with one speed for both directions also rises slowly', () => {
+    test('a TrendingVariable with one speed for both directions also rises slowly', () => {
         const clock = makeClock();
         const target = make('target', 0.2);
         const mood = new TrendingVariable({ name: 'mood', startingValue: 0, modifiers: [modifier(target, addition)], timer: clock, trendingRoundTo: 3, trendingSpeed: 0.1, smallestTrend: 0.001 });
@@ -150,6 +164,6 @@ describe('Numbers that are not updated', () => {
         expect(mood.currentValue).toBeCloseTo(0.19);
         clock.forceTick();
         setValue(target, 0.8);
-        expect(mood.currentValue).toBeLessThan(0.3); // Jumps to 0.8
+        expect(mood.currentValue).toBeCloseTo(0.9 * 0.19 + 0.1 * 0.8);
     });
 });

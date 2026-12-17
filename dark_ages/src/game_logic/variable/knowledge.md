@@ -165,9 +165,10 @@ React component that subscribes to a `Variable` and re-renders when it changes.
 
 ### Lifecycle
 
-- `componentDidMount`: subscribes to variable, sets `subscribed = true`
+- `this.variable` is a getter for `this.props.variable`, so it always shows the Variable it was last given. Subclasses must not store their own copy
+- `componentDidMount`: subscribes to the variable
+- `componentDidUpdate`: if it got another variable, moves the subscription to that one
 - `componentWillUnmount`: unsubscribes
-- `componentDidUpdate`: if `props.variable` changed, calls `ingestProps` to re-subscribe
 
 ### `render(extraChildren, extraStyle, miscProps)`
 
@@ -257,7 +258,6 @@ The main modifier type. Wraps a `Variable` and applies an operation.
 **Constructor props**:
 - `variable`: existing Variable to use as the modifier value
 - OR `startingValue` + optional `modifiers`: creates a new `Variable` internally
-- `object` + `keys`: lazy Variable lookup (re-resolved on each `modify` call)
 - `type`: modifier type constant (required)
 - `customPriority`: overrides default priority for this type
 - `invLogitSpeed`: required for `invLogit` type
@@ -302,10 +302,6 @@ The midpoint variable controls where the S-curve crosses 0.5. `invLogitSpeed` co
 - a modifier that was removed everywhere can be garbage collected and leaves nothing behind on its variable
 - it can be added back later and works again
 - it can sit on several Variables at once (e.g. `generalProductivityModifier`)
-
-**`resubscribeToVariable(indent)`**: only does something with `object`/`keys` lookup. Resolves the variable and moves the subscription over if it is a different one. If that changed the value, calls `callSubscribers`.
-
-**`getVariable()`**: traverses `object[keys[0]][keys[1]]...` to find the Variable.
 
 **`priority()`**: returns `customPriority` if set, else looks up in `priority` constants dict.
 
@@ -374,16 +370,12 @@ new SumAggModifier({
 
 Extends `ListAggModifier`. Sums all variables in the list.
 
-### `aggregatorCallback(variable, variables, modifiers=props.useModifiers)`
+### `aggregatorCallback(variable, variables)`
 
-If `modifiers=false` (or `useModifiers=false`):
-- Returns `{value: sum of currentValues, text: description string}`
-
-If `modifiers=true` (default):
 - Returns `{modifiers}` with one `addition` `VariableModifier` per variable. They are only rebuilt when the list of variables changes
 - This sets the target variable's modifiers to be the sum of all source variables
 
-The modifier approach is preferred as it maintains reactivity — the target Variable automatically updates when any source changes.
+So the target Variable updates when any source changes, and its tooltip shows each of them. (A `useModifiers=false` option that summed the values instead was broken and unused, and has been removed.)
 
 ---
 
@@ -404,9 +396,7 @@ On each timer tick: `aggregate()` is called.
 - Computes `excessAmount`: if `max` is set, applies all modifiers to `baseValue` directly (without clamping) to get the true uncapped value, then `excessAmount = max(0, uncapped - max.currentValue)`. Otherwise `excessAmount = 0`.
 - If `baseValue !== currentValue`: calls `setNewBaseValue(currentValue, ...)` — "banks" the accumulated change
 
-`recalculateLastChange()`: `expectedChange = currentValue - baseValue` — the net change from all modifiers for this tick.
-
-Subscribes to itself (priority 1) to keep `expectedChange` up to date.
+`expectedChange`: getter for `currentValue - baseValue`, the net change from all modifiers for this tick.
 
 ### `excessAmount`
 
@@ -463,7 +453,7 @@ Overrides parent. Calls `super.recalculate(..., quietly=true)` to compute the ta
 currentlyTrendingTo = round(currentValue, trendingRoundTo)
 if trendingValueAtTurnStart undefined: trendingValueAtTurnStart = currentlyTrendingTo
 
-speed = trendingDownSpeed if trending down, trendingUpSpeed if trending up, else 1
+speed = trendingDownSpeed if trending down, trendingUpSpeed if trending up (or trendingSpeed if that isn't given), else 1
 
 currentValue = speed × currentlyTrendingTo + (1 - speed) × trendingValueAtTurnStart
 trendingChange = currentValue - trendingValueAtTurnStart
@@ -565,17 +555,6 @@ this.timer.subscribe(() => {
 });
 ```
 
-### Pattern 6: Lazy Variable Lookup
-
-```js
-new VariableModifier({
-    object: settlement,
-    keys: ["leader", "legitimacy"],  // resolved on each modify() call
-    type: addition
-})
-```
-Used when the target Variable may change (e.g. when a settlement's leader changes).
-
 ---
 
 ## Performance Considerations
@@ -618,8 +597,6 @@ This is a design idea — the implementation approach is not specified. Ask befo
 
 1. **`variable.js` epsilon check with zero** (line 256): `absChange / Math.abs(this.currentValue)` when `currentValue = 0` produces `Infinity`, which is always `> 2e-5`. This means any change from 0 always triggers subscribers — probably correct but unintentional. The epsilon check guards against this: `Math.abs(this.currentValue) < eps || absChange / Math.abs(this.currentValue) > 2e-5`.
 
-6. **`VariableModifier` with `object`/`keys` doesn't work**: the constructor always throws ("variable should be a variable..."), as it checks `this.variable` before looking it up. Nothing in the game uses this.
-
 ### Minor
 
 7. **`Variable.init()` restores `_savedSubscriptionPriorities`** but creates empty callbacks: the restored subscriptions call `() => {}` (no-op) — they exist only to maintain priority ordering, not to actually do anything useful.
@@ -627,10 +604,6 @@ This is a design idea — the implementation approach is not specified. Ask befo
 8. **`makeTextFile()`** uses a module-level `textFile` variable — only one text file URL can exist at a time. Multiple calls revoke the previous URL.
 
 9. **`Variable.defaultProps`** and **`VariableComponent.defaultProps`** are set after class definition — this is the old React pattern; modern React uses static class properties or function component defaults.
-
-10. **`VariableComponent` with another `variable` prop**: it subscribes to the new one in `componentDidUpdate`, so after it was rendered with the old one. It shows the old one until the next render. See the known bugs in `variable_display.test.js`, which also has those of stale tooltips, `Cumulator.expectedChange` and `trendingSpeed`.
-
-11. **`SumAggModifier` with `useModifiers=false`** (known bug, discovered during unit testing): the `aggregatorCallback` returns `{ value, text }` but `AggregatorModifier.aggregate()` reads `result.explanation` (undefined), causing a "Need explanation" throw. The `useModifiers=false` path is therefore broken. `useModifiers=true` (the default) works correctly. Documented in `variable.test.js` `SumAggModifier — extended` suite.
 
 12. ~~**`Cumulator.excessAmount` uses clamped `expectedChange`**~~ — **Fixed**. `aggregate()` previously computed `excessAmount = max(0, baseValue + expectedChange - max)`, but `expectedChange = currentValue - baseValue` and `currentValue` is already clamped to `max`, so `uncapped` always equalled `currentValue ≤ max`, giving `excessAmount = 0` always. Fix: `aggregate()` now applies all modifiers to `baseValue` directly (without the min/max clamp) to get the true uncapped value, then computes `excessAmount = max(0, uncapped - max)`. This is what makes auto-sell of excess goods work correctly. Regression test added in `settlement.test.js` (`'Cumulator.aggregate() sets excessAmount > 0 when storage is full and production overflows (end-to-end)'`).
 
@@ -661,7 +634,7 @@ PATH="/home/vincent/.nvm/versions/node/v20.10.0/bin:$PATH" npm test -- --testPat
 | `Variable — min/max bounds react to changes` | clamping at construction, lowering max, raising min |
 | `AggregatorModifier` | throws on missing props, `aggregate()` callback, reactive updates, `modifiers` result |
 | `ListAggModifier` | throws on wrong keys length / aggregatorList size, key path navigation, non-Variable throws, undefined throws, empty list |
-| `SumAggModifier — extended` | `useModifiers=true` default, reactive updates, `useModifiers=false` known bug documented |
+| `SumAggModifier — extended` | modifier per variable, reactive updates |
 | `Subscriptions are cleaned up` | removing, re-adding and sharing modifiers, overlapping `setModifiers`, `init()`, `SumAggModifier` |
 | `Subscriber order` | default priority, `min`/`max` priority |
 | `Errors while recalculating` | a throwing subscriber or modifier doesn't silence later changes |

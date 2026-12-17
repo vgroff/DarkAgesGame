@@ -6,7 +6,7 @@
 
 import Game from './game';
 import { daysInYear, seasons, seasonToTempFactor } from './seasons';
-import { knownBug, setUpEnvironment } from './settlement/resourceTestHelpers';
+import { setUpEnvironment } from './settlement/resourceTestHelpers';
 import { Timer } from './timer';
 
 setUpEnvironment();
@@ -92,22 +92,30 @@ describe('Forced stops', () => {
         expect(timer.isForceStopped()).toBe(false);
     });
 
-    knownBug('a running timer goes on by itself after two forced stops at the same time', () => {
+    test('a running timer goes on by itself after two forced stops at the same time', () => {
         const timer = makeTimer();
         timer.startTimer();
         timer.forceStopTimer('a');
         timer.forceStopTimer('b');
         timer.unforceStopTimer('a');
+        wait(2);
+        expect(timer.currentValue).toBe(0);
         timer.unforceStopTimer('b');
+        wait(2);
+        expect(timer.currentValue).toBe(2);
+        timer.stopTimer();
         wait(2);
         expect(timer.currentValue).toBe(2);
     });
 
-    knownBug('lifting a stop that was never there does not make a running timer faster', () => {
-        // It starts again without stopping first, so it ticks twice as often, and the pause button only stops one of the two
+    test('lifting a stop that was never there does not make a running timer faster', () => {
+        // It used to start again without stopping first, so it ticked twice as often, and pausing only stopped one of the two
         const timer = makeTimer();
         timer.startTimer();
         timer.unforceStopTimer('never stopped');
+        wait(3);
+        expect(timer.currentValue).toBe(3);
+        timer.stopTimer();
         wait(3);
         expect(timer.currentValue).toBe(3);
     });

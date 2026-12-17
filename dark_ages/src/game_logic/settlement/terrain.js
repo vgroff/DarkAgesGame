@@ -11,6 +11,14 @@ class Terrain {
         this.bonuses = props.bonuses;
         this.bonuses.forEach(bonus => bonus.setOrigin(`terrain ${this.name}`))
     }
+    /** The largest size that a building can have on this terrain (Infinity if there is no limit), like SpecificBuildingMaxSizeBonus does it */
+    getMaxSize(Building) {
+        const bonuses = this.bonuses.filter(bonus => bonus instanceof SpecificBuildingMaxSizeBonus && bonus.buildingName === Building.name);
+        if (Building.maxSize === undefined && bonuses.length === 0) {
+            return Infinity;
+        }
+        return bonuses.reduce((size, bonus) => size + bonus.amount, Building.maxSize ?? 0);
+    }
     getEffectList() {
         let effectList = []
         for (const bonus of this.bonuses) {
@@ -21,14 +29,10 @@ class Terrain {
 }
 
 export class TerrainComponent extends React.Component {
-    constructor(props) {
-        super(props);
-        this.terrain = props.terrain;
-    }
     render() {
-        this.toolTipVars = this.terrain.getEffectList();
-        return <CustomTooltip items={this.toolTipVars} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
-            <span style={{}} onClick={()=>{Logger.setInspect(this.terrain)}}>{this.props.prefix ? "Terrain: " : null}{titleCase(this.terrain.name)}</span>
+        const { terrain } = this.props;
+        return <CustomTooltip items={terrain.getEffectList()} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
+            <span style={{}} onClick={()=>{Logger.setInspect(terrain)}}>{this.props.prefix ? "Terrain: " : null}{titleCase(terrain.name)}</span>
         </CustomTooltip>
     }
 }
@@ -98,3 +102,6 @@ export class Mountains extends Terrain {
         ]})
     }
 }
+
+/** By class name, as scenarios name them */
+export const Terrains = { Marshlands, Farmlands, Woodlands, Mountains, NoTerrain };

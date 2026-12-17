@@ -43,8 +43,25 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 ## New, from the rework of the resources (17 December)
 
 12. **Weapons that don't fit in storage are lost** when soldiers are disarmed, and after a battle. Trade deliveries that don't fit are sold.
-    *Suggestion: sell these too, up to the trade limit.*
+    *Suggestion: sell these too, up to the trade limit.* - yep
+    **→ Will do.**
 13. **Labour time and research can be traded** with another settlement, as they count as storable.
-    *Suggestion: not allowed, as you can't put them on a cart.*
+    *Suggestion: not allowed, as you can't put them on a cart.* - agreed for labour time, research i'll allow
+    **→ Will do: labour time not allowed, research stays.**
 14. **Who gets scarce wood or food first.** Buildings whose product is needed by other buildings go first. That now puts the smiths and the tavern after the ones that come earlier in a chain, also if they have nothing to do with each other.
-    *Suggestion: fine. If not, we could let the player set priorities.*
+    *Suggestion: fine. If not, we could let the player set priorities.* -fine, don't worry about player priorities yet, make a note to do it laterXS
+    **→ Noted under "Later Builds" in `dark_ages/knowledge.md`.**
+
+## New, from fixing the known bugs (17 December)
+
+15. **Homelessness and health.** The homelessness multiplier on health was meant to come early, but its priority is never read. So it also scales every health bonus added later (events, traits). Making the priority work would change the balance a little.
+    *Suggestion: keep it as it plays now, and just remove the setting that is never read, so the code says what happens.* - why isn't the priority read?
+    **→ A typo of sorts. A modifier only reads `customPriority`, and these pass `priority: addition`: a key that nothing reads, with the name of a type as its value rather than a number. So each modifier gets the default of its type: additions (and scaled additions) come first, then multiplications. 8 modifiers in settlement.js have it. For the scaled additions nothing would change, as they come first anyway. Only the three scaled multiplications would move to the front: health on population growth (twice), and homelessness on health. Only the last one makes a difference today: the homelessness penalty would then no longer scale health bonuses from events and traits. Which do you prefer? (a) Leave it as it plays and remove the setting. (b) Make homelessness act first, as was probably meant.** - leave as it plays I think, maybe make a note of the oddity if you think it's worth it, but mightve been intetional
+    **→ Done: the unread setting is gone, nothing plays differently, and the modifier has a comment that says what it does.**
+16. **A character who moves to another faction** takes the settlements along, but their research and gold stay with the old faction.
+    *Suggestion: fine for now, the same as question 6 when it matters: the settlements keep what they had researched.* - fine
+17. **A faction whose leader leaves** keeps that leader, and a faction can end up with no members.
+    *Suggestion: a faction without members disappears; otherwise the oldest member becomes the leader. Only matters once characters can change faction in play.* - yeah something like that, or maybe we auto-generate a new leader. Don't worry too much, just make a note of it
+    **→ Noted under "Later Builds" in `dark_ages/knowledge.md`.**
+    
+

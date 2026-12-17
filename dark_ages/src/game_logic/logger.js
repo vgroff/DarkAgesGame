@@ -109,11 +109,16 @@ export class Logger {
         this.callSubscribers();
     }
     setInspect(inspect) {
-        this.inspects.push(this.inspect);
-        if (this.inspects.length > 35) {
-            this.inspects.shift();
+        // One click can set the same thing twice, from a span and the one around it: that is one step in the history
+        if (inspect !== this.inspect) {
+            if (this.inspect !== null) {
+                this.inspects.push(this.inspect);
+            }
+            if (this.inspects.length > 35) {
+                this.inspects.shift();
+            }
+            this.inspect = inspect;
         }
-        this.inspect = inspect;
         this.callSubscribers();
     }
     subscribe(callback, reason = '') {
@@ -126,10 +131,11 @@ export class Logger {
     callSubscribers(depth) {
         this.subscriptions.forEach(subscription => subscription(depth));
     }
+    /** Shows what was inspected before, one step back each time */
     backOne() {
-        if (this.inspects.length >= 2) {
-            this.inspects.pop();
-            this.setInspect(this.inspects.pop());
+        if (this.inspects.length > 0) {
+            this.inspect = this.inspects.pop();
+            this.callSubscribers();
         }
     }
 

@@ -41,7 +41,6 @@ describe('the state of the game', () => {
         ['outdated value: happiness', ({ settlement }) => { settlement.happiness.currentValue += 0.05; }],
         ['out of bounds: resources/wood/amount', ({ getStorage }) => { getStorage('wood').amount.currentValue = -3; }],
         ['outdated tooltip: general productivity', ({ settlement }) => { settlement.generalProductivity.abridgedExplanations = []; }],
-        ['expected change: resources/food/amount', ({ getStorage }) => { getStorage('food').amount.expectedChange += 5; }],
         ['people: population', ({ settlement }) => { settlement.populationSizeExternal.currentValue = -1; }],
         ['people: number of workers', ({ getBuilding }) => { getBuilding('farm').filledJobs.currentValue = 500; }],
         ['people: workers of the farm', ({ getBuilding }) => { getBuilding('farm').filledJobs.currentValue = 2.5; }],

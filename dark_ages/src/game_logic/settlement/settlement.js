@@ -16,6 +16,13 @@ import { Character, copyCulture, copyReligion, getRandomCharacterName } from '..
 
 const constant = value => new Variable({name: `${value}`, startingValue: value});
 
+/** The buildings of a new settlement and their sizes, besides those of its terrain. Scenarios can change the sizes */
+export const startingBuildings = [
+    [Storage, 1], [Farm, 4], [Housing, 4], [HuntingCabin, 1], [CharcoalKiln, 2], [LumberjacksHut, 2], [ConstructionSite, 1], [Library, 1],
+    [Tavern, 0], [Church, 0], [Toolmaker, 0], [Roads, 1], [Brewery, 0], [Apothecary, 0], [Quarry, 0],
+    [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
+];
+
 export class Settlement {
     constructor(props) {
         this.name = props.name;
@@ -109,7 +116,8 @@ export class Settlement {
     }
     setupBuildings() {
         this.otherBuildings = [];
-        let storageBuilding = new Storage({startingSize: 1});
+        const [[StorageType, storageSize], ...resourceBuildings] = startingBuildings;
+        let storageBuilding = new StorageType({startingSize: storageSize});
         this.addBuilding(storageBuilding);
         this.storageSize = storageBuilding.size;
         const allocator = new ResourceAllocator(this.gameClock);
@@ -141,11 +149,7 @@ export class Settlement {
         ); 
         this.generalProductivity = new Variable({name: "general productivity", owner: this, startingValue: 1});
         this.generalProductivityModifier = new VariableModifier({variable: this.generalProductivity, type: multiplication});
-        [
-            [Farm, 4], [Housing, 4], [HuntingCabin, 1], [CharcoalKiln, 2], [LumberjacksHut, 2], [ConstructionSite, 1], [Library, 1],
-            [Tavern, 0], [Church, 0], [Toolmaker, 0], [Roads, 1], [Brewery, 0], [Apothecary, 0], [Quarry, 0],
-            [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
-        ].forEach(([BuildingType, startingSize]) => {
+        resourceBuildings.forEach(([BuildingType, startingSize]) => {
             this.addBuilding(new BuildingType({startingSize, productivityModifiers: [], resourceStorages: this.resourceStorages}));
         });
         this.unemployed = new Variable({name: "Unemployed", startingValue: 0, modifiers: [
@@ -161,12 +165,12 @@ export class Settlement {
             new VariableModifier({variable: this.health, type: subtraction}),
             new VariableModifier({startingValue: 3, type: roundTo, customPriority: 99}),
         ]})
-        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, priority: addition, bias: 1.0, scale: 0.75, exponent:1.5}));
-        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, priority: addition, bias: 0.0, scale: 1, exponent:0.3}));
+        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, bias: 1.0, scale: 0.75, exponent:1.5}));
+        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, bias: 0.0, scale: 1, exponent:0.3}));
         let maxPopSizeDecline = 0.15; // 15% population death is as bad as it gets
         let healthOffset = 0.4;
-        this.populationSizeDecline.addModifier(new VariableModifier({name: "Poor Health", variable: this.unhealth, type: scaledAddition, priority: addition, offset:healthOffset*0.66,  bias: 0.0, scale: 0.25*maxPopSizeDecline/(1-healthOffset), exponent:2}));
-        this.populationSizeDecline.addModifier(new VariableModifier({name: "Catastrophic Health", variable: this.unhealth, type: scaledAddition, priority: addition, offset:healthOffset, bias: 0.0, scale: maxPopSizeDecline/(1-healthOffset), exponent:3}));
+        this.populationSizeDecline.addModifier(new VariableModifier({name: "Poor Health", variable: this.unhealth, type: scaledAddition, offset:healthOffset*0.66,  bias: 0.0, scale: 0.25*maxPopSizeDecline/(1-healthOffset), exponent:2}));
+        this.populationSizeDecline.addModifier(new VariableModifier({name: "Catastrophic Health", variable: this.unhealth, type: scaledAddition, offset:healthOffset, bias: 0.0, scale: maxPopSizeDecline/(1-healthOffset), exponent:3}));
         let maxHealthProductivityPenalty = 0.65;
         this.generalProductivity.addModifier(new VariableModifier({type: multiplication, name: "health effect", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.health, type: addition}),
@@ -243,10 +247,11 @@ export class Settlement {
             new VariableModifier({type: addition, variable: this.homeless}),
             new VariableModifier({type: division, variable: this.populationSizeInternal})
         ]});
-        this.happiness.addModifier(new VariableModifier({variable: this.homelessness, type: scaledAddition, priority: addition, offset:0, bias: 0.0, scale: -0.75, exponent:1 }));
-        this.health.addModifier(new VariableModifier({variable: this.homelessness, type: scaledMultiplication, priority: addition, offset:0, bias: 1.0, scale: -0.35, exponent:1.5 }));
+        this.happiness.addModifier(new VariableModifier({variable: this.homelessness, type: scaledAddition, offset:0, bias: 0.0, scale: -0.75, exponent:1 }));
+        // Multiplies health after its additions, so it also shrinks health bonuses from events and traits. Maybe intended; Vincent chose to keep it (2026-12-17)
+        this.health.addModifier(new VariableModifier({variable: this.homelessness, type: scaledMultiplication, offset:0, bias: 1.0, scale: -0.35, exponent:1.5 }));
 
-        this.populationSizeDecline.addModifier(new VariableModifier({name: "Homelessness", variable: this.homelessnessInternal, type: scaledAddition, priority: addition, offset:0,  bias: 0.0, scale: 0.05, exponent:1.2}));
+        this.populationSizeDecline.addModifier(new VariableModifier({name: "Homelessness", variable: this.homelessnessInternal, type: scaledAddition, offset:0,  bias: 0.0, scale: 0.05, exponent:1.2}));
     }
     /** Without auto-assignment, jobs are only changed if there are more workers than people */
     setupJobAssignment() {
@@ -294,14 +299,14 @@ export class Settlement {
             this.removeLeader()
         }
         this.leader = leader;
-        this.bankrupt.setModifiers([new VariableModifier({variable: leader.faction.bankrupt, type: addition})]);
+        this.followFaction();
         this.army.setLeader(leader);
         this.localLegitimacy = new Variable({name: "Local legitimacy", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.leader.legitimacy, type: addition})
         ]});
         let diplomacySupport = new Variable({name: "Leader Diplomacy effect", startingValue:0, modifiers: [
             new VariableModifier({variable: this.leader.diplomacy, type: scaledAddition,
-                priority: addition, offset:0,  bias: 0.0, scale: 0.1
+                offset:0,  bias: 0.0, scale: 0.1
             })
         ]});
         this.support = new Variable({startingValue: -1, name: "popular support", modifiers: [
@@ -329,6 +334,10 @@ export class Settlement {
         // trait bonuses targeting rebellionSupport (a settlement variable) are applied to the
         // correct (newly created) Variable instance.
         this.leader.addSettlement(this);
+    }
+    /** Its market stops buying while the faction of its leader is bankrupt. Called again when the leader changes faction */
+    followFaction() {
+        this.bankrupt.setModifiers([new VariableModifier({variable: this.leader.faction.bankrupt, type: addition})]);
     }
     /** One-off income or cost, for the faction that this settlement belongs to */
     addToTreasury(amount, reason) {

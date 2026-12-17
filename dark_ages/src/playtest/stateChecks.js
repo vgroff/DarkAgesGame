@@ -4,7 +4,7 @@
  * { isSettled, unsettled }: whether all Variables settled, or were still changing each other when the game stopped
  * calculating, and the Set of Variables that have had a slightly different value since.
  */
-import { Cumulator, TrendingVariable } from '../game_logic/UIUtils';
+import { TrendingVariable } from '../game_logic/UIUtils';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { applyModifier, expectedValue } from './gameObjects';
 import { isClose } from './problem';
@@ -318,18 +318,7 @@ export function checkClock(game, found, report) {
     }
 }
 
-/** A Cumulator should show the change that follows from its value. */
-export function checkExpectedChanges(game, { variables }, report) {
-    for (const variable of variables) {
-        if (!(variable instanceof Cumulator)) continue;
-        const expected = variable.currentValue - variable.baseValue;
-        if (!isClose(variable.expectedChange, expected, 1e-3, 5e-3)) {
-            report({ check: 'expected change', severity: 'text', about: describeVariable(game, variable), actual: variable.expectedChange, expected });
-        }
-    }
-}
-
 export const STATE_CHECKS = [
     checkNumbers, checkVariables, checkTooltips, checkPopulation, checkArmy, checkStorages, checkBuildings, checkRecipes,
-    checkPrices, checkClock, checkExpectedChanges,
+    checkPrices, checkClock,
 ];

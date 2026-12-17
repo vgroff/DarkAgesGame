@@ -144,6 +144,11 @@ export class Faction {
             return;
         }
         this.members.push(member);
+        this.settlementsChanged();
+    }
+    leaveFaction(member) {
+        this.members = this.members.filter(other => other !== member);
+        this.settlementsChanged();
     }
     updatePrivileges() {
         // need to update every member
@@ -860,16 +865,12 @@ export class Character {
         this.characterEffects = [
             new GeneralProductivityBonus({name: "Leader administration", amount: this.administrativeEfficiency, type:multiplication})
         ];
-        this.faction = props.faction || null;
+        this.faction = null; // Set by setFaction() below, once the traits can change
         this.changeCulture(props.culture);
         // Religion: use provided religion, or derive default from culture
         const initialReligion = props.religion || getDefaultReligion(this.culture);
         this.changeReligion(initialReligion);
-        if (props.faction) {
-            this.setFaction(props.faction)
-        } else {
-            this.setFaction(new Faction({leader: this, name: props.factionName, gameClock: this.gameClock}));
-        }
+        this.setFaction(props.faction || new Faction({leader: this, name: props.factionName, gameClock: this.gameClock}));
         if (!this.culture) {
             throw Error("everyone needs a culture")
         }
@@ -902,13 +903,16 @@ export class Character {
             this.addTrait(new trait());
         });
     }
+    /** Leaves the old faction, with the settlements, and takes the traits of the new one instead */
     setFaction(faction) {
-        if (this.faction) {
-            this.factionTraits.forEach(trait => this.removeTrait(trait));
+        if (faction === this.faction) {
+            return;
         }
+        this.faction?.leaveFaction(this);
         this.faction = faction;
         this.faction.joinFaction(this);
-        this.updateFactionTraits();
+        this.settlements.forEach(settlement => settlement.followFaction());
+        this.updateFactionTraits(); // Also removes those of the old faction
     }
     updateFactionTraits() {
         if (this.factionTraits) {

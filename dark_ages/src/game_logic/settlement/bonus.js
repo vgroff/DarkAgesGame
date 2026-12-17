@@ -383,7 +383,9 @@ export class ChangePopulationBonus extends SettlementBonus {
         this.amount = props.amount;
     }
     apply(settlement) {
-        settlement.populationSizeInternal.setNewBaseValue(settlement.populationSizeInternal.currentValue + this.amount, this.name);
+        // To the base value: the current value already has the growth of today, which would then be counted twice
+        const population = settlement.populationSizeInternal;
+        population.setNewBaseValue(population.baseValue + this.amount, this.name);
     }
     getEffectText() {
         return `Change population of settlement by ${this.amount}`;

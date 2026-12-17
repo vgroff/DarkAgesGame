@@ -71,16 +71,6 @@ export const KNOWN_PROBLEMS = [
             && ((about.endsWith('population') && actual < 0) || (about.endsWith('housed + homeless') && expected < 0) || /the population, -/.test(expected)),
     },
     {
-        id: 'old change of a stock', where: 'Known Bugs, Cumulator',
-        description: 'The change behind a stock, e.g. "(+5)", is only calculated again when the stock at the end of the day changes. After paying for something it can stay the same (full, or 0), and then the old change is still there.',
-        matches: ({ check }) => check === 'expected change',
-    },
-    {
-        id: 'upgrades destroy goods', where: 'quirks 4.8 and 4.9, here for the missing text',
-        description: 'An upgrade destroys the stock of the old product, a downgrade that of the new one. No text says so.',
-        matches: ({ check, about, actual, expected }) => check === 'promised cost' && /by "(upgrade|downgrade) /.test(about) && expected === 0 && actual < 0,
-    },
-    {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
         description: 'What does not fit in the storage is lost, e.g. after a downgrade, or the weapon of a soldier who is disarmed. No text says so.',
         matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
