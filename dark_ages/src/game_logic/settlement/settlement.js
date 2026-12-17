@@ -96,7 +96,7 @@ export class Settlement {
             modifiers: [
                 // Formula: immigrationFactor * (1 + growth) - decline
                 // immigrationFactor scales inflow (baseline + births) but not deaths
-                new VariableModifier({startingValue: 1, type: addition}),
+                new VariableModifier({name: "everyone who is already here", startingValue: 1, type: addition}),
                 new VariableModifier({variable: this.populationSizeGrowth, type: addition}),
                 new VariableModifier({variable: this.immigrationFactor, type: multiplication}),
                 new VariableModifier({variable: this.populationSizeDecline, type: subtraction}),
@@ -335,7 +335,7 @@ export class Settlement {
         ]});
         this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", min: new Variable({startingValue: 0}), modifiers: [
             new VariableModifier({variable: this.support, type: addition}),
-            new VariableModifier({startingValue: -1, type: multiplication})
+            new VariableModifier({name: "negation", startingValue: -1, type: multiplication}) // Negative support is rebellion support
         ]});
         let zero = new Variable({startingValue: 0});
         this.totalRebellionSupport = new Cumulator({startingValue: 0, name: "total rebellion support",
