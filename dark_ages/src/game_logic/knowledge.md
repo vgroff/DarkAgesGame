@@ -663,8 +663,8 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
 
 **Legacy API (preserved):**
 - `addLine(line)`: appends to `lines` array (legacy in-game log), notifies subscribers
-- `setInspect(inspect)`: sets the current inspected object, pushes to history (max 35)
-- `backOne()`: pops history and re-inspects previous object
+- `setInspect(inspect)`: sets the current inspected object, pushes the previous one to the history (max 35). The same object twice in a row is one step
+- `backOne()`: goes back one step in the history
 - `subscribe(callback)` / `unsubscribe(callback)`: standard pub/sub
 
 **Log calls in codebase (42 total):**
@@ -685,8 +685,6 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
   - Objects: rendered as clickable `{object}` that calls `setInspect`
 - "Go Back" button calls `logger.backOne()`
 
-### Known Issues
-- `backOne()` pops twice from `inspects` (once explicitly, once via `setInspect`) — the history navigation is off by one (known bug in `logger.test.js`)
 
 ---
 
