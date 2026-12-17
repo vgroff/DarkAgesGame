@@ -17,7 +17,7 @@ import { Variable, VariableComponent } from './variable';
 const make = (name, startingValue, props) => new Variable({ name, startingValue, ...props });
 const modifier = (variable, type) => new VariableModifier({ variable, type, customPriority: [min, max].includes(type) ? 50 : undefined });
 const makeClock = () => new Timer({ name: 'clock', every: 1000 });
-const getTooltip = variable => variable.explanations.map(({ text }) => text).join('\n');
+const getTooltip = variable => variable.explanations.map(explanation => explanation.text || explanation).join('\n');
 const change = (variable, value) => act(() => { setValue(variable, value); });
 const getText = element => element.textContent.replace(/📌/g, '');
 
@@ -120,11 +120,13 @@ describe('The tooltip', () => {
 });
 
 describe('Numbers that are not updated', () => {
-    knownBug('the tooltip has the new base value, also when the result stays the same', () => {
+    test('the tooltip has the new base value, also when the result stays the same', () => {
         // E.g. the player changes how much to buy while bankrupt, which makes it 0 either way
         const amount = make('amount', 5, { modifiers: [modifier(make('can pay', 0), multiplication)] });
         amount.setNewBaseValue(8, 'chosen by player');
-        expect(getTooltip(amount)).toContain('chosen by player');
+        expect(getTooltip(amount)).toMatch(/^chosen by player\nMultiplied by can pay/);
+        amount.setNewBaseValue(8, 'chosen again');
+        expect(getTooltip(amount)).toMatch(/^chosen again\nMultiplied by can pay/);
     });
 
     knownBug('the change of today is right when a Cumulator is at its maximum', () => {
