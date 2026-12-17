@@ -159,12 +159,11 @@ test('the outcome of a choice is rolled once, not again when the event ends', ()
     const event = fireEvent(game, 'court intrigue');
     const random = jest.spyOn(Math, 'random').mockReturnValue(0); // Major success
     choose(event, 'Negotiate with them');
-    const effects = event.appliedChoice.getEffects();
     random.mockReturnValue(0.99); // Would be a failure
-    expect(event.appliedChoice.getEffects()).toEqual(effects);
     expect(event.appliedChoice.getText()).toContain('Rolled major success');
     tick(game, 1);
     expect(event.isActive()).toBe(false);
+    expect(event.appliedChoice.getText()).toContain('Rolled major success');
     expect(hasModifier(game.settlements[0].localLegitimacy, 'consolidated power')).toBe(true);
 });
 
@@ -689,4 +688,19 @@ describe('what the player does before choosing counts', () => {
         choose(event, 'Pay tribute (costs 32 gold)');
         expect(game.treasury.baseValue).toBe(100 - 32);
     });
+});
+
+test('an event that is over leaves no subscriptions behind', () => {
+    const game = makeFixedGame(0.5);
+    const { strategy, diplomacy, administration } = game.settlements[0].leader;
+    const count = () => [strategy, diplomacy, administration].map(skill => skill.subscriptions.length);
+    const before = count();
+    for (const name of ['wolf attack', 'court intrigue']) {
+        const event = fireEvent(game, name);
+        for (let i = 0; i < 10; i++) event.getEventChoices().forEach(choice => choice.getText()); // Like the renders of the pop-up
+        choose(event, 'Do nothing');
+        tick(game, 1);
+        expect(event.isActive()).toBe(false);
+    }
+    expect(count()).toEqual(before);
 });

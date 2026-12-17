@@ -5,50 +5,29 @@ import { ChangePopulationBonus, ChangePriceBonus, CoalDemandBonus, GeneralProduc
 import { Farm, HuntingCabin, IronMine } from "../settlement/building";
 import { Resources } from "../settlement/resource";
 import { Variable, VariableModifier, addition, multiplication, subtraction } from "../UIUtils";
-import { roundNumber } from "../utils";
-import { Event } from "./event";
-import { ChangeEventDuration, EventChoice, ProbabilisticEventChoice, RegularSettlementEvent, TemporaryEventDisabled } from "./oldEvent";
+import { ChangeEventDuration, Event, EventChoice, ProbabilisticEventChoice, TemporaryEventDisabled, getSkillChance } from "./event";
 
-/** A part of the building's size, rounded up: at least 1, but never more than there is. */
-function partOfBuildingSize(building, proportion) {
+/** Destroys a part of the building, rounded up: at least 1, but never more than there is. */
+function destroyPartOfBuilding(building, proportion) {
     const size = building.size.currentValue;
-    return Math.min(size, Math.max(1, Math.round(0.5 + size * proportion)));
+    return new SpecificBuildingChangeSizeBonus({ building: building.name, amount: -Math.min(size, Math.max(1, Math.round(0.5 + size * proportion))) });
 }
 
-export class CropBlight extends RegularSettlementEvent {
+export class CropBlight extends Event {
     constructor(props) {
-        super({
-            name: "crop blight",
-            checkEveryAvg: daysInYear,
-            variance: 0.45, 
-            eventDuration:  daysInYear / 2,
-            forcePause: true,
-            ...props
-        });
+        super({ name: "crop blight", checkEvery: daysInYear, variance: 0.45, chance: 0.2, eventDuration: daysInYear/2, forcePause: true, ...props });
     }
-    eventShouldFire_() {
-        return successToTruthy(rollSuccess(0.2));
-    }
-    getEventChoices() {
-        if (this.settlements.length !== 1) {
-            throw Error("this is a single-settlement event")
-        }
-        if (this.choiceApplied) {
-            return [];
-        }
-        let amount = -1 * partOfBuildingSize(this.settlements[0].getBuildingByName(Farm.name), 0.2);
-        return [
-            new EventChoice({name: "Wait it out", effects: []}),
-            new EventChoice({name: "Destroy some fields to limit the damage", effects: [
-                new SpecificBuildingChangeSizeBonus({building: Farm.name, amount}),
-                new ChangeEventDuration({amount: 0.5})
-            ]})
-        ]
-    }
-    getBonuses() {
-        this.cropBlightModifier = 0.9 - 0.2*Math.random();
-        Logger.info(`Crop blight: farm productivity modifier ${this.cropBlightModifier.toFixed(3)}`, { day: this.timer.currentValue });
-        return [new SpecificBuildingProductivityBonus({name: "effect of crop blight", building: Farm.name, amount: this.cropBlightModifier})];
+    occur(settlement) {
+        return {
+            effects: [new SpecificBuildingProductivityBonus({ name: "effect of crop blight", building: Farm.name, amount: 0.9 - 0.2*Math.random() })],
+            choices: [
+                new EventChoice({ name: "Wait it out" }),
+                () => new EventChoice({ name: "Destroy some fields to limit the damage", effects: [
+                    destroyPartOfBuilding(settlement.getBuildingByName(Farm.name), 0.2),
+                    new ChangeEventDuration({ amount: 0.5 }),
+                ]}),
+            ],
+        };
     }
 }
 
@@ -61,65 +40,28 @@ export class LocalMiracle extends Event {
     }
 }
 
-export class MineShaftCollapse extends RegularSettlementEvent {
+export class MineShaftCollapse extends Event {
     constructor(props) {
-        super({
-            name: "iron mine shaft collapse",
-            checkEveryAvg: daysInYear*2,
-            variance: 0.5, 
-            eventDuration: 1,
-            forcePause: true,
-            ...props
-        });
+        super({ name: "iron mine shaft collapse", checkEvery: daysInYear*2, variance: 0.5, chance: 0.2, eventDuration: 1, forcePause: true, ...props });
     }
-    eventShouldFire_() {
-        if (this.settlements.length !== 1) {
-            throw Error("this is a single-settlement event")
-        }
-        let mine = this.settlements[0].getBuildingByName(IronMine.name);
-        if (!mine || mine.size.currentValue === 0) {
-            return false;
-        }
-
-        return successToTruthy(rollSuccess(0.2));
+    canFire(settlement) {
+        return settlement.getBuildingByName(IronMine.name).size.currentValue > 0;
     }
-    getEventChoices() {
-        if (this.settlements.length !== 1) {
-            throw Error("this is a single-settlement event")
-        }
-        if (this.choiceApplied) {
-            return [];
-        }
-        let amount = -1 * partOfBuildingSize(this.settlements[0].getBuildingByName(IronMine.name), 0.3);
-        return [
-            new EventChoice({name: "Destroy the dangerous shafts", effects: [
-                new SpecificBuildingChangeSizeBonus({building: IronMine.name, amount}),
-            ]}),
-            new EventChoice({name: "Do nothing", effects: [
-                new TemporaryHappinessBonus({
-                    name: "dissapointed at response to mine collapse", 
-                    amount: -0.05,
-                    duration: roundNumber(daysInYear*1.5, 0),
-                    timer: this.timer
-                })
-            ]})
-        ];
-    }
-    getBonuses() {
-        const numWorkers = this.settlements[0].getBuildingByName(IronMine.name).filledJobs.currentValue;
-        if (numWorkers === 0) {
-            return []; // Nobody was in there
-        }
-        let numDied = Math.round(Math.min(5, Math.max(1, numWorkers*0.15)));
-        return [new ChangePopulationBonus({
-            name: "death from mine collapse", 
-            amount: -numDied
-        }), new TemporaryHappinessBonus({
-            name: "grieving death from mine collapse", 
-            amount: -0.03,
-            duration: roundNumber(daysInYear, 0),
-            timer: this.timer
-        })];
+    occur(settlement) {
+        const mine = settlement.getBuildingByName(IronMine.name);
+        const numWorkers = mine.filledJobs.currentValue;
+        return {
+            effects: numWorkers === 0 ? [] : [ // Nobody dies if nobody was in there
+                new ChangePopulationBonus({ name: "death from mine collapse", amount: -Math.round(Math.min(5, Math.max(1, numWorkers*0.15))) }),
+                new TemporaryHappinessBonus({ name: "grieving death from mine collapse", amount: -0.03, duration: daysInYear }),
+            ],
+            choices: [
+                () => new EventChoice({ name: "Destroy the dangerous shafts", effects: [destroyPartOfBuilding(mine, 0.3)] }),
+                new EventChoice({ name: "Do nothing", effects: [
+                    new TemporaryHappinessBonus({ name: "dissapointed at response to mine collapse", amount: -0.05, duration: daysInYear*1.5 }),
+                ]}),
+            ],
+        };
     }
 }
 
@@ -150,304 +92,130 @@ export class Fire extends Event {
     }
 }
 
-export class Pestilence extends RegularSettlementEvent {
+const PESTILENCES = [
+    { name: "mild", level: 1, damageScale: 0.6, duration: 5, description: "A mild illness is spreading through the settlement." },
+    { name: "moderate", level: 2, damageScale: 1, duration: 6, description: "A serious pestilence has broken out." },
+    { name: "severe", level: 3, damageScale: 1.6, duration: 7, description: "A devastating plague has struck the settlement." },
+];
+
+export class Pestilence extends Event {
     constructor(props) {
-        super({
-            name: "pestilence",
-            checkEveryAvg: daysInYear*4,
-            variance: 0.35,
-            eventDuration: daysInYear*0.65,
-            forcePause: true,
-            ...props
-        });
-        this.severity = 1;
+        super({ name: "pestilence", checkEvery: daysInYear*4, variance: 0.35, chance: 0.25, eventDuration: 6, forcePause: true, ...props }); // The duration depends on the severity
     }
-    eventShouldFire_() {
-        return successToTruthy(rollSuccess(0.25));
-    }
-    getEventChoices() {
-        return [
-            new EventChoice({name: "Do nothing", effects: [
-                new HealthBonus({
-                    name: "pestilence spreading",
-                    amount: 0.7,
-                })
-            ]}),
-            new EventChoice({name: "Quarantine the sick", effects: [
-                new GeneralProductivityBonus({
-                    name: "the sick are quarantined",
-                    amount: 0.9
-                }),
-                new HealthBonus({
-                    name: "pestilence slightly spreading",
-                    amount: 0.85,
-                }),
-                new ChangeEventDuration({
-                   amount: 0.85
-                })
-            ]}),
-            new EventChoice({name: "Quarantine the sick and their families", effects: [
-                new GeneralProductivityBonus({
-                    name: "the sick & their family quarantined",
-                    amount: 0.7
-                }),
-                new ChangeEventDuration({
-                    amount: 0.5
-                })
-            ]})
-        ];
-    }
-    getBonuses() {
-        // Roll severity 1-3 (hidden from player — they just see the effects)
-        this.severity = Math.ceil(Math.random() * 3); // 1=mild, 2=moderate, 3=severe
-        const severityName = ["mild", "moderate", "severe"][this.severity - 1];
+    occur() {
+        const { name, level, damageScale, duration, description } = chooseRandomly(PESTILENCES);
+        this.eventDuration.setNewBaseValue(duration, 'pestilence severity');
 
-        // --- Severity scale: how much this severity amplifies the base damage ---
-        // Stored as a Variable so the UI can show it as a named modifier.
-        this.severityScale = new Variable({
-            name: "pestilence severity scale",
-            startingValue: [0.6, 1.0, 1.6][this.severity - 1],
-            displayRound: 2,
+        // All of these are Variables, so that the player can see in the tooltip of health where the damage comes from
+        const severityScale = new Variable({ name: "pestilence severity scale", startingValue: damageScale });
+        const severityFloor = new Variable({ name: "pestilence severity floor", startingValue: 0.18*level });
+        const rawHealthDamage = new Variable({
+            name: "pestilence raw health damage", displayRound: 3,
+            startingValue: 3 * 0.07 * (2 - 0.7*successToNumber(rollSuccess(0.5), 2)),
+            modifiers: [new VariableModifier({ variable: severityScale, type: multiplication })],
         });
-
-        // --- Severity floor: minimum damage regardless of roll ---
-        // Ensures a lucky roll is still meaningfully worse at higher severity.
-        this.severityFloor = new Variable({
-            name: "pestilence severity floor",
-            startingValue: 0.18 * this.severity,  // 0.18 / 0.36 / 0.54
-            displayRound: 2,
+        // The base value is raised to the minimum before the raw damage is added. So this is floor + raw damage, not the larger one.
+        const healthDamage = new Variable({
+            name: "pestilence health damage", displayRound: 3, startingValue: 0,
+            min: severityFloor, max: new Variable({ name: "max health damage", startingValue: 1 }),
+            modifiers: [new VariableModifier({ variable: rawHealthDamage, type: addition })],
         });
-
-        // --- Roll outcome ---
-        const success = rollSuccess(0.5);
-        const successNumber = successToNumber(success, 2); // -3, -1, 1, 3
-
-        // --- Raw health damage: base formula × severity scale ---
-        // base = 3 × 0.07 × (2 − 0.7 × successNumber)
-        // Multiplied by severityScale via a Variable modifier so the breakdown is transparent.
-        this.rawHealthDamage = new Variable({
-            name: "pestilence raw health damage",
-            startingValue: 3 * 0.07 * (2 - 0.7 * successNumber),
-            displayRound: 3,
-            modifiers: [
-                new VariableModifier({variable: this.severityScale, type: multiplication}),
+        const healthModifier = new Variable({
+            name: "pestilence health modifier", displayRound: 3, startingValue: 1,
+            modifiers: [new VariableModifier({ variable: healthDamage, type: subtraction })],
+        });
+        return {
+            text: `${description} Severity: ${name} (${level}/3) — health reduced to ${Math.round(healthModifier.currentValue * 100)}% for ${duration} days.`,
+            effects: [new HealthBonus({ name: "pestilence", amount: healthModifier })],
+            choices: [
+                new EventChoice({ name: "Do nothing", effects: [
+                    new HealthBonus({ name: "pestilence spreading", amount: 0.7 }),
+                ]}),
+                new EventChoice({ name: "Quarantine the sick", effects: [
+                    new GeneralProductivityBonus({ name: "the sick are quarantined", amount: 0.9 }),
+                    new HealthBonus({ name: "pestilence slightly spreading", amount: 0.85 }),
+                    new ChangeEventDuration({ amount: 0.85 }),
+                ]}),
+                new EventChoice({ name: "Quarantine the sick and their families", effects: [
+                    new GeneralProductivityBonus({ name: "the sick & their family quarantined", amount: 0.7 }),
+                    new ChangeEventDuration({ amount: 0.5 }),
+                ]}),
             ],
-        });
-
-        // --- Final health damage: clamped to [severityFloor, 1.0] ---
-        // Cap at 1.0: damage > 1.0 makes the health modifier (1 − damage) negative, which is nonsensical.
-        // Floor ensures major successes are still punishing at higher severity.
-        this.healthDamage = new Variable({
-            name: "pestilence health damage",
-            startingValue: 0,
-            displayRound: 3,
-            min: this.severityFloor,
-            max: new Variable({name: "max health damage", startingValue: 1.0}),
-            modifiers: [
-                new VariableModifier({variable: this.rawHealthDamage, type: addition}),
-            ],
-        });
-
-        // --- Health modifier: 1 − damage, applied as a multiplication modifier on health ---
-        this.healthModifier = new Variable({
-            name: "pestilence health modifier",
-            startingValue: 1,
-            displayRound: 3,
-            modifiers: [
-                new VariableModifier({variable: this.healthDamage, type: subtraction}),
-            ],
-        });
-
-        // --- Duration scales with severity: [0.417, 0.5, 0.583] years → [5, 6, 7] ticks ---
-        const durationScale = [0.417, 0.5, 0.583][this.severity - 1];
-        this.eventDuration.setNewBaseValue(
-            Math.round(daysInYear * durationScale),
-            'pestilence severity'
-        );
-
-        // --- Flavour text: severity name, damage, and duration ---
-        const severityDescriptions = [
-            "A mild illness is spreading through the settlement.",
-            "A serious pestilence has broken out.",
-            "A devastating plague has struck the settlement.",
-        ];
-        this.bonusFlavourText = [
-            severityDescriptions[this.severity - 1],
-            `Severity: ${severityName} (${this.severity}/3) — health reduced to ${Math.round(this.healthModifier.currentValue * 100)}% for ${this.eventDuration.currentValue} days.`,
-        ].join(" ");
-
-        Logger.info(
-            `Pestilence: severity ${this.severity} (${severityName}), raw damage ${this.rawHealthDamage.currentValue.toFixed(3)}, clamped damage ${this.healthDamage.currentValue.toFixed(3)}, health modifier ${this.healthModifier.currentValue.toFixed(3)}, duration ${this.eventDuration.currentValue} days`,
-            { day: this.timer.currentValue, severity: this.severity, healthDamage: this.healthDamage.currentValue }
-        );
-
-        return [new HealthBonus({
-            name: "pestilence",
-            amount: this.healthModifier,  // Variable — SimpleSettlementModifier.apply() handles Variable amounts
-        })];
+        };
     }
 }
 
-export class WolfAttack extends RegularSettlementEvent {
+export class WolfAttack extends Event {
     constructor(props) {
-        super({
-            name: "wolf attack",
-            checkEveryAvg: daysInYear*3,
-            variance: 0.35, 
-            eventDuration: 1,
-            forcePause: true,
-            ...props
-        });
+        super({ name: "wolf attack", checkEvery: daysInYear*3, variance: 0.35, chance: 0.25, eventDuration: 1, forcePause: true, ...props });
     }
-    eventShouldFire_() {
-        return successToTruthy(rollSuccess(0.25));
-    }
-    getEventChoices() {
-        return [
-            new EventChoice({name: "Do nothing", effects: [
-                new TemporaryHappinessBonus({
-                    name: "did nothing about wolf attack", 
-                    amount: -0.05,// this number is negative
-                    duration: roundNumber(daysInYear, 0),
-                    timer: this.timer
-                })
-            ]}),
-            new ProbabilisticEventChoice({name: "Hunt the wolves down", effects: [],
-                successChance: new Variable({startingValue: 0.2, modifiers:[
-                    new VariableModifier({variable: this.settlements[0].leader.strategy, type: addition})
-                ]}), successEffects: [
-                    // Need to fill this out
-                    new TemporaryEventDisabled({
-                        amount: 4*this.checkEveryAvg
-                    })
-                ], majorFailureEffects: [
-                    new ChangePopulationBonus({
-                        name: "death from wolf hunting down wolves", 
-                        amount: -1
-                    })
-                ]
-            })
-        ];
-    }
-    getBonuses() {
-        let bonuses = [];
-        let success = rollSuccess(0.4);
-        let successNumber = successToNumber(success, 2); // can be -3,-1,1,3
-        this.bonusFlavourText = "Some wolves attacked and "
-        if (success !== majorSuccessText) {
-            let population = this.settlements[0].populationSizeExternal.currentValue;
-            let numDead = -Math.round(Math.min(7, Math.max(1, (2 - successNumber)*population/50.0)))
-            bonuses.push(new ChangePopulationBonus({
-                name: "death from wolf attack", 
-                amount: numDead
-            }));
-            bonuses.push(new TemporaryHappinessBonus({
-                name: "grieving death from wolf attack", 
-                amount: 1 + 0.05*(-2 + successNumber),// between 0.95 and 0.75, mulitplicative
-                duration: roundNumber(daysInYear, 0),
-                type: multiplication,
-                timer: this.timer
-            }));
-            this.bonusFlavourText += "they killed some villagers";
-        } else {
-            this.bonusFlavourText += "we got lucky, no one was hurt";
-        }
-
-        return bonuses;
+    occur(settlement) {
+        const success = rollSuccess(0.4);
+        const successNumber = successToNumber(success, 2); // 3, 1, -1 or -3
+        const numDead = Math.round(Math.min(7, Math.max(1, (2 - successNumber)*settlement.populationSizeExternal.currentValue/50)));
+        const isLucky = success === majorSuccessText;
+        return {
+            text: isLucky ? "Some wolves attacked and we got lucky, no one was hurt" : "Some wolves attacked and they killed some villagers",
+            effects: isLucky ? [] : [
+                new ChangePopulationBonus({ name: "death from wolf attack", amount: -numDead }),
+                new TemporaryHappinessBonus({ name: "grieving death from wolf attack", amount: 1 + 0.05*(successNumber - 2), type: multiplication, duration: daysInYear }),
+            ],
+            choices: [
+                new EventChoice({ name: "Do nothing", effects: [
+                    new TemporaryHappinessBonus({ name: "did nothing about wolf attack", amount: -0.05, duration: daysInYear }),
+                ]}),
+                new ProbabilisticEventChoice({
+                    name: "Hunt the wolves down",
+                    successChance: getSkillChance(0.2, settlement.leader.strategy),
+                    successEffects: [new TemporaryEventDisabled({ amount: 4*this.checkEveryAvg })],
+                    majorFailureEffects: [new ChangePopulationBonus({ name: "death from wolf hunting down wolves", amount: -1 })],
+                }),
+            ],
+        };
     }
 }
 
-export class CourtIntrigue extends RegularSettlementEvent {
+export class CourtIntrigue extends Event {
     constructor(props) {
-        super({
-            name: "court intrigue",
-            checkEveryAvg: daysInYear*3.5,
-            variance: 0.35, 
-            eventDuration: 1,
-            forcePause: true,
-            ...props
-        });
+        super({ name: "court intrigue", checkEvery: daysInYear*3.5, variance: 0.35, chance: 0.35, eventDuration: 1, forcePause: true, ...props });
     }
-    eventShouldFire_() {
-        return successToTruthy(rollSuccess(0.35));
-    }
-    getEventChoices() {
-        return [
-            new EventChoice({name: "Do nothing", effects: [
-                new TemporaryGeneralProductivityBonus({
-                    name: "nobles acquired more power during court intrigue", timer: this.timer,
-                    amount: 0.98, duration: daysInYear*20, type:multiplication
-                })
-            ]}),
-            new ProbabilisticEventChoice({name: "Negotiate with them", effects: [],
-                successChance: new Variable({startingValue: 0.15, modifiers:[
-                    new VariableModifier({variable: this.settlements[0].leader.diplomacy, type: addition})
-                ]}), 
-                majorSuccessEffects: [
-                    new TemporaryLocalLegitimacyBonus({
-                        name: "consolidated power during court intrigue", timer: this.timer,
-                        amount: 0.1, duration:daysInYear*15
-                    })
-                ],
-                successEffects: [
-                    new TemporaryEventDisabled({
-                        amount: 2*this.checkEveryAvg
-                    }),
-                    new TemporaryLocalLegitimacyBonus({
-                        name: "negotiated with nobles during court intrigue", timer: this.timer,
-                        amount: 0.05, duration:daysInYear*15
-                    })
-                ], majorFailureEffects: [
-                    new TemporaryLocalLegitimacyBonus({
-                        name: "nobles acquire a lot more power during court intrigue", timer: this.timer,
-                        amount: -0.05, duration:daysInYear*15
-                    }),
-                    new TemporaryGeneralProductivityBonus({
-                        name: "nobles acquire a lot more power during court intrigue", timer: this.timer,
-                        amount: 0.96, duration: daysInYear*10, type:multiplication
-                    })
-                ]
-            }),
-            new ProbabilisticEventChoice({name: "Use the law to outmaneouver them", effects: [],
-                successChance: new Variable({startingValue: -0.1, modifiers:[
-                    new VariableModifier({variable: this.settlements[0].leader.administration, type: addition})
-                ]}), 
-                majorSuccessEffects: [
-                    new TemporaryEventDisabled({
-                        amount: 5*this.checkEveryAvg
-                    }),
-                    new TemporaryLocalLegitimacyBonus({
-                        name: "majorly outmaneouvered the nobles during court intrigue", timer: this.timer,
-                        amount: 0.1, duration:daysInYear*15
-                    })
-                ],
-                successEffects: [
-                    new TemporaryEventDisabled({
-                        amount: 3*this.checkEveryAvg
-                    }),
-                    new TemporaryLocalLegitimacyBonus({
-                        name: "outmaneouvered the nobles during court intrigue", timer: this.timer,
-                        amount: 0.05, duration:daysInYear*15
-                    })
-                ], majorFailureEffects: [
-                    new TemporaryLocalLegitimacyBonus({
-                        name: "outmaneouvered by the nobles during court intrigue", timer: this.timer,
-                        amount: -0.02, duration:daysInYear*15
-                    })
-                ]
-            })
-        ];
-    }
-    getBonuses() {
-        let bonuses = [];
-        this.bonusFlavourText = "Some nobles are plotting to acquire more power"
-        bonuses.push(
-            new TemporaryLocalLegitimacyBonus({
-                name: "plotting nobles", timer: this.timer,
-                amount: 0.95, duration:daysInYear*5, type:multiplication
-            })
-        );
-        return bonuses;
+    occur(settlement) {
+        const changeLegitimacy = (name, amount) => new TemporaryLocalLegitimacyBonus({ name: `${name} during court intrigue`, amount, duration: daysInYear*15 });
+        const changeProductivity = (name, amount, years) =>
+            new TemporaryGeneralProductivityBonus({ name: `${name} during court intrigue`, amount, type: multiplication, duration: daysInYear*years });
+        return {
+            text: "Some nobles are plotting to acquire more power",
+            effects: [new TemporaryLocalLegitimacyBonus({ name: "plotting nobles", amount: 0.95, type: multiplication, duration: daysInYear*5 })],
+            choices: [
+                new EventChoice({ name: "Do nothing", effects: [changeProductivity("nobles acquired more power", 0.98, 20)] }),
+                new ProbabilisticEventChoice({
+                    name: "Negotiate with them",
+                    successChance: getSkillChance(0.15, settlement.leader.diplomacy),
+                    majorSuccessEffects: [changeLegitimacy("consolidated power", 0.1)],
+                    successEffects: [
+                        new TemporaryEventDisabled({ amount: 2*this.checkEveryAvg }),
+                        changeLegitimacy("negotiated with nobles", 0.05),
+                    ],
+                    majorFailureEffects: [
+                        changeLegitimacy("nobles acquire a lot more power", -0.05),
+                        changeProductivity("nobles acquire a lot more power", 0.96, 10),
+                    ],
+                }),
+                new ProbabilisticEventChoice({
+                    name: "Use the law to outmaneouver them",
+                    successChance: getSkillChance(-0.1, settlement.leader.administration),
+                    majorSuccessEffects: [
+                        new TemporaryEventDisabled({ amount: 5*this.checkEveryAvg }),
+                        changeLegitimacy("majorly outmaneouvered the nobles", 0.1),
+                    ],
+                    successEffects: [
+                        new TemporaryEventDisabled({ amount: 3*this.checkEveryAvg }),
+                        changeLegitimacy("outmaneouvered the nobles", 0.05),
+                    ],
+                    majorFailureEffects: [changeLegitimacy("outmaneouvered by the nobles", -0.02)],
+                }),
+            ],
+        };
     }
 }
 
@@ -532,116 +300,45 @@ export class Blizzard extends Event {
     }
 }
 
-export class RatsInStorage extends RegularSettlementEvent {
+export class RatsInStorage extends Event {
     constructor(props) {
-        super({
-            name: "rats in storage",
-            checkEveryAvg: daysInYear * 2,
-            variance: 0.5,
-            eventDuration: 1,
-            forcePause: true,
-            ...props
-        });
-        this._foodLost = 0;
+        super({ name: "rats in storage", checkEvery: daysInYear*2, variance: 0.5, chance: 0.2, eventDuration: 1, forcePause: true, ...props });
     }
-    eventShouldFire_() { return successToTruthy(rollSuccess(0.2)); }
-    getEventChoices() {
-        return [
-            new EventChoice({name: "Acknowledge", effects: []})
-        ];
-    }
-    getBonuses() { return []; }
-    fire_() {
-        const settlement = this.settlements[0];
-        const foodStorage = settlement.resourceStorages.find(rs => rs.resource.name === 'food');
-        const currentFood = foodStorage ? foodStorage.amount.baseValue : 0;
-        this._foodLost = Math.round(currentFood * (0.1 + 0.1 * Math.random())); // 10–20%
-        this.bonusFlavourText = `Rats got into the food stores and ate ${this._foodLost} units of food.`;
-        if (foodStorage && this._foodLost > 0) {
-            foodStorage.oneOffDemand(this._foodLost, 'rats in storage');
-        }
-        this.lastBonuses = [];
-        this.choiceApplied = false;
-        this.appliedChoice = null;
-    }
-    end_() {
-        this.lastBonuses = null;
-        this.choiceApplied = false;
-        this.appliedChoice = null;
+    occur(settlement) {
+        const foodStorage = settlement.resourceStorages.find(({ resource }) => resource === Resources.food);
+        const foodLost = Math.round(foodStorage.amount.baseValue * (0.1 + 0.1*Math.random()));
+        foodStorage.oneOffDemand(foodLost, 'rats in storage');
+        return {
+            text: `Rats got into the food stores and ate ${foodLost} units of food.`,
+            choices: [new EventChoice({ name: "Acknowledge" })],
+        };
     }
 }
 
-export class NomadsArrive extends RegularSettlementEvent {
+export class NomadsArrive extends Event {
     constructor(props) {
-        super({
-            name: "nomads arrive",
-            checkEveryAvg: daysInYear * 3,
-            variance: 0.4,
-            eventDuration: 1,
-            forcePause: true,
-            ...props
-        });
-        this.nomadGroupSize = 0;
-        this._robGold = 0;
+        super({ name: "nomads arrive", checkEvery: daysInYear*3, variance: 0.4, chance: 0.25, eventDuration: 1, forcePause: true, ...props });
     }
-    eventShouldFire_() { return successToTruthy(rollSuccess(0.25)); }
-    getBonuses() { return []; }
-    // Override fire_() to freeze the nomad group size at fire time (not in getEventChoices,
-    // which is called every render and would re-roll the size each time the modal re-renders).
-    fire_() {
-        const settlement = this.settlements[0];
-        const pop = settlement.populationSizeExternal ? settlement.populationSizeExternal.currentValue : 50;
-        // Cap at 10% of current population, minimum 3
-        const maxFromPop = Math.max(3, Math.floor(pop * 0.1));
-        this.nomadGroupSize = Math.min(maxFromPop, Math.round(5 + Math.random() * 10)); // 5–15 nomads, capped
-        this._robGold = Math.round(this.nomadGroupSize * 2);
-        Logger.info(`Nomads arrive: group size ${this.nomadGroupSize} (pop cap: ${maxFromPop})`, { day: this.timer.currentValue });
-        // Reset choice state (mirrors what the else branch in SettlementEvent.fire() does)
-        this.deactivateBonusesAndEventEffects();
-        this.choiceApplied = false;
-        this.appliedChoice = null;
-        this.lastBonuses = [];
-    }
-    getEventChoices() {
-        const settlement = this.settlements[0];
-        // Use the frozen nomadGroupSize set at fire time — do NOT re-roll here
-        const choices = [
-            new EventChoice({name: `Take them in (+${this.nomadGroupSize} population)`, effects: [
-                new ChangePopulationBonus({ name: "nomads taken in", amount: this.nomadGroupSize }),
-                new TemporaryHappinessBonus({
-                    name: "disruption from nomads", amount: -0.05,
-                    duration: Math.round(daysInYear * 0.25), timer: this.timer
-                }),
-                new TemporaryLocalLegitimacyBonus({
-                    name: "nobles unhappy about nomads", amount: -0.03,
-                    duration: Math.round(daysInYear * 0.2), timer: this.timer
-                })
+    occur(settlement) {
+        const maxGroupSize = Math.max(3, Math.floor(settlement.populationSizeExternal.currentValue * 0.1));
+        const groupSize = Math.min(maxGroupSize, Math.round(5 + 10*Math.random()));
+        const gold = groupSize*2;
+        return { choices: [
+            new EventChoice({ name: `Take them in (+${groupSize} population)`, effects: [
+                new ChangePopulationBonus({ name: "nomads taken in", amount: groupSize }),
+                new TemporaryHappinessBonus({ name: "disruption from nomads", amount: -0.05, duration: 3 }),
+                new TemporaryLocalLegitimacyBonus({ name: "nobles unhappy about nomads", amount: -0.03, duration: 2 }),
             ]}),
-            new EventChoice({name: "Send them away", effects: []})
-        ];
-        // Rob them — only available if army strength is sufficient
-        const armyStrength = settlement.armyStrength ? settlement.armyStrength.currentValue : 0;
-        const robThreshold = this.nomadGroupSize * 1.5;
-        if (armyStrength >= robThreshold) {
-            choices.push(new EventChoice({name: `Rob them (gain ~${this._robGold} gold, reduces future nomad visits)`, effects: [
-                new TemporaryLocalLegitimacyBonus({
-                    name: "reputation for robbing nomads", amount: -0.04,
-                    duration: daysInYear * 2, timer: this.timer
-                })
-            ]}));
-        }
-        return choices;
-    }
-    applyChoice(eventChoice) {
-        super.applyChoice(eventChoice);
-        if (eventChoice.name.startsWith("Rob them")) {
-            Logger.info(`Nomads robbed: gained ${this._robGold} gold`, { day: this.timer.currentValue, gold: this._robGold });
-            this.settlements[0].addToTreasury(this._robGold, 'robbed nomads');
-            this.setEventBan(daysInYear * 2);
-        } else if (eventChoice.name.startsWith("Take them in")) {
-            Logger.info(`Nomads taken in: +${this.nomadGroupSize} population`, { day: this.timer.currentValue, groupSize: this.nomadGroupSize });
-        } else {
-            Logger.debug('Nomads sent away', { day: this.timer.currentValue });
-        }
+            new EventChoice({ name: "Send them away" }),
+            // The player can still arm soldiers to make this possible
+            () => settlement.armyStrength.currentValue >= groupSize*1.5 && new EventChoice({
+                name: `Rob them (gain ~${gold} gold, reduces future nomad visits)`,
+                effects: [new TemporaryLocalLegitimacyBonus({ name: "reputation for robbing nomads", amount: -0.04, duration: daysInYear*2 })],
+                onChosen: () => {
+                    settlement.addToTreasury(gold, 'robbed nomads');
+                    this.setEventBan(daysInYear*2);
+                },
+            }),
+        ]};
     }
 }
