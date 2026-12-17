@@ -76,7 +76,7 @@ describe('text', () => {
 describe('random games', () => {
     test('are the same with the same seed, and when the moves are done again', () => {
         const randomSetup = createSetup(3);
-        const play = player => playGame({ setup: randomSetup, player, days: 6, checkScreens: false });
+        const play = player => ({ ...playGame({ setup: randomSetup, player, days: 6, checkScreens: false }), maxTime: 0 });
         const first = play(new RandomPlayer(randomSetup));
         expect(first.steps.length).toBeGreaterThan(3);
         expect(play(new RandomPlayer(randomSetup))).toEqual(first);
@@ -85,10 +85,10 @@ describe('random games', () => {
     test('finds the one move that causes a problem', () => {
         jest.spyOn(Settlement.prototype, 'addToDesiredRation').mockImplementation(() => { throw Error('broken button'); });
         const steps = [
-            { day: 0, move: { type: 'workers', building: 'farm', amount: -1 } },
+            { day: 0, move: { type: 'removeWorkers', building: 'farm', amount: 1 } },
             { day: 0, move: { type: 'build', building: 'farm' } },
-            { day: 1, move: { type: 'ration', resource: 'food', amount: 0.1 } },
-            { day: 1, move: { type: 'workers', building: 'farm', amount: 1 } },
+            { day: 1, move: { type: 'changeRation', resource: 'food', change: -0.1 } },
+            { day: 1, move: { type: 'addWorkers', building: 'farm', amount: 1 } },
         ];
         const { problems } = playGame({ setup, player: new ReplayPlayer(steps), days: 3, checkScreens: false });
         const problem = problems.find(({ check }) => check === 'error');

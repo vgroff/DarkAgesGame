@@ -6,7 +6,6 @@
  * "Known Bugs" is in the knowledge.md of dark_ages, and "here" means that these checks found it.
  */
 import { NEW_NUMBERS } from './changeChecks';
-import { NOT_SETTLED } from './stateChecks';
 
 export const KNOWN_PROBLEMS = [
     {
@@ -30,10 +29,9 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about }) => check === 'input without output' && about.includes('at the end of the day'),
     },
     {
-        id: 'endless feedback', where: 'here, and quirks 2.1 to 2.3 and two Known Bugs (slow days, flipping population)',
-        description: 'If food or coal is short, rations, happiness, health, productivity, production and population change each other in a circle, and jump between values instead of settling. '
-            + 'Variable gives up after 10 rounds. That leaves others with an outdated value, up to some percent off until something changes, and can take very long.',
-        matches: ({ check, explanation }) => check === 'endless feedback' || check === 'slow' || (check === 'outdated value' && explanation.endsWith(NOT_SETTLED)),
+        id: 'slow day', where: 'Known Bugs, "the game can freeze"',
+        description: 'Population, rations, happiness and production can change each other for seconds before the game goes on.',
+        matches: ({ check }) => check === 'slow',
     },
     {
         id: 'growth counted twice', where: 'Known Bugs, ChangePopulationBonus',

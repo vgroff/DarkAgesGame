@@ -12,8 +12,8 @@ import { createRandom, withSeededRandom } from './seededRandom';
 
 const TERRAINS = ['Marshlands', 'Farmlands', 'Woodlands', 'Mountains'];
 const WEIGHTS = {
-    build: 6, demolish: 1.5, upgrade: 2, downgrade: 0.7, workers: 7, 'auto-assign': 0.3, ration: 3, trade: 3, research: 4,
-    arm: 1.5, disarm: 0.7, culture: 0.1, religion: 0.1, privilege: 0.3, 'propose agreement': 0.3, 'cancel agreement': 0.2,
+    build: 6, demolish: 1.5, upgrade: 2, downgrade: 0.7, addWorkers: 5, removeWorkers: 2, setAutoAssign: 0.3, changeRation: 3, buy: 1.5, sell: 1.5,
+    research: 4, arm: 1.5, disarm: 0.7, chooseTrait: 0.1, chooseCulture: 0.1, chooseReligion: 0.1, changePrivilege: 0.3, proposeTrade: 0.4, cancelTrade: 0.2,
 };
 const REFUSED_PART = 0.05; // How often to try something that is not allowed
 const MAX_MOVES_PER_DAY = 5;
@@ -55,15 +55,13 @@ function pickWeighted(random, types) {
 }
 const pick = (random, list) => list[Math.floor(random() * list.length)];
 
-/** The things that stop the clock come first: traits, privileges, events and battles. */
+/** The things that stop the clock come first: battles, traits, events and privileges. */
 function chooseUrgentMove(game, random) {
-    const isStopped = game.gameClock.isForceStopped();
-    for (const type of ['trait', 'battle', 'choose', 'confirm privileges']) {
-        if (type === 'confirm privileges' && !isStopped) continue;
-        const moves = listMoves(game, type).filter(move => {
-            const prepared = prepareMove(game, move);
-            return prepared && prepared.isAllowed;
-        });
+    const { traitGroups } = game.playerCharacter;
+    for (const type of ['battleMove', 'closeBattleReport', 'chooseTrait', 'chooseForEvent', 'confirmPrivileges']) {
+        const moves = listMoves(game, type)
+            .filter(move => type !== 'chooseTrait' || !traitGroups[move.group].trait)
+            .filter(move => prepareMove(game, move)?.isAllowed);
         if (moves.length > 0) return pick(random, moves);
     }
     return null;
@@ -75,8 +73,7 @@ function chooseMove(game, random) {
         if (moves.length === 0) continue;
         const move = pick(random, moves);
         const prepared = prepareMove(game, move);
-        if (!prepared) continue;
-        if (prepared.isAllowed || (prepared.refuses && random() < REFUSED_PART)) return move;
+        if (prepared && (prepared.isAllowed || random() < REFUSED_PART)) return move;
     }
     return null;
 }
@@ -97,7 +94,7 @@ export class RandomPlayer {
         if (urgentMove) return urgentMove;
         if (this.autoAssign) {
             this.autoAssign = false;
-            return { type: 'auto-assign', on: true };
+            return { type: 'setAutoAssign', on: true };
         }
         if (this.movesLeft <= 0) return null;
         this.movesLeft -= 1;
@@ -115,8 +112,7 @@ export class ReplayPlayer {
     getMove(game) {
         while (this.steps.length > 0 && this.steps[0].day <= game.gameClock.currentValue) {
             const { move } = this.steps.shift();
-            const prepared = prepareMove(game, move);
-            if (prepared && (prepared.isAllowed || prepared.refuses)) return move;
+            if (prepareMove(game, move)) return move;
         }
         return null;
     }
@@ -127,7 +123,7 @@ export class ReplayPlayer {
  * @param {object} player a RandomPlayer or ReplayPlayer
  * @param {number} days stops earlier if the game is over or the clock is stuck
  * @param {function} [shouldStop] (problem) => whether the rest of the game isn't needed
- * @returns {{problems: object[], steps: {day, move}[], days: number, isGameOver: boolean, maxRecalculations: number}} each
+ * @returns {{problems: object[], steps: {day, move}[], days: number, isGameOver: boolean, maxTime: number}} each
  * problem also has `step`, the number of moves before it
  */
 export function playGame({ setup, player, days, checkScreens = true, shouldStop = () => false }) {
@@ -161,7 +157,7 @@ export function playGame({ setup, player, days, checkScreens = true, shouldStop 
             }
             checker.detach();
             game.gameClock.killTimer();
-            return { problems, steps, days: game.gameClock.currentValue, isGameOver: game.isGameOver, maxRecalculations: checker.maxRecalculations };
+            return { problems, steps, days: game.gameClock.currentValue, isGameOver: game.isGameOver, maxTime: checker.maxTime };
         });
     } finally {
         console.log = realLog;

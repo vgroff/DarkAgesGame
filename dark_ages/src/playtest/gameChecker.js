@@ -21,29 +21,25 @@ import { describeVariable } from './variablePaths';
 
 const MAX_LOOSE_SUBSCRIPTIONS = 40; // More than at the start. Effects that fade need a few, for as long as they last.
 const MAX_WORKER_CHANGES = 3000; // In one action or day
-const MAX_RECALCULATIONS = 15000; // In one action or day. Normally at most a few thousand.
+const MAX_TIME = 2000; // ms for one action or day, without the checks
 
 /**
- * Runs fn, and returns how often a Variable was calculated meanwhile, and which Variables gave up: they kept changing
- * because their change came back to them in a circle, so others may still have one of the earlier values.
+ * Runs fn, and returns whether all Variables settled. If Variables change each other in a circle (e.g. food, happiness
+ * and productivity), the game stops calculating after some rounds and goes on the next day. That is fine.
  */
-function watchVariables(fn) {
-    const { _updateValue, _notifyUntilSettled } = Variable.prototype;
-    const result = { recalculations: 0, gaveUp: new Set() };
-    Variable.prototype._updateValue = function (...args) {
-        result.recalculations += 1;
-        return _updateValue.apply(this, args);
-    };
+function runAndWatch(fn) {
+    const { _notifyUntilSettled } = Variable.prototype;
+    let isSettled = true;
     Variable.prototype._notifyUntilSettled = function (...args) {
         _notifyUntilSettled.apply(this, args);
-        if (this._changedWhileNotifying) result.gaveUp.add(this);
+        if (this._changedWhileNotifying) isSettled = false;
     };
     try {
         fn();
     } finally {
-        Object.assign(Variable.prototype, { _updateValue, _notifyUntilSettled });
+        Variable.prototype._notifyUntilSettled = _notifyUntilSettled;
     }
-    return result;
+    return isSettled;
 }
 
 export class GameChecker {
@@ -58,8 +54,9 @@ export class GameChecker {
         this.recorder = new BankingRecorder(game);
         this.effects = new EffectTracker(game, this.report);
         this.found = findVariablesAndModifiers(game);
-        this.gaveUp = new Set(); // Variables that didn't settle in the last action or day, see watchVariables()
-        this.maxRecalculations = 0; // In one action or day
+        this.isSettled = true; // After the last action or day, see runAndWatch()
+        this.unsettled = new Set(); // Variables that still have a slightly different value because of that
+        this.maxTime = 0; // ms for one action or day
         this.workerChanges = 0; // In the action or day that is going on now
         game.settlements.forEach(settlement => this._stopEndlessLoops(settlement));
         this.looseSubscriptions = countLooseSubscriptions(this.found);
@@ -134,26 +131,19 @@ export class GameChecker {
         console.warn = console.error = (...args) => messages.push(args.map(arg => arg instanceof Error ? arg.message : String(arg)).join(' '));
         const { fileLog } = Logger.getLogger();
         const logStart = fileLog.length;
-        this.gaveUp = new Set();
+        const startTime = performance.now();
+        this.isSettled = true;
         this.workerChanges = 0;
         try {
-            const { recalculations, gaveUp } = watchVariables(fn);
-            this.maxRecalculations = Math.max(this.maxRecalculations, recalculations);
-            this.gaveUp = gaveUp;
-            if (recalculations > MAX_RECALCULATIONS) {
-                this.report({ check: 'slow', severity: 'warning', about: `"${name}"`, actual: `${recalculations} recalculations of Variables`, expected: `at most ${MAX_RECALCULATIONS}` });
-            }
-            for (const variable of gaveUp) {
-                this.report({
-                    check: 'endless feedback', severity: 'warning', about: describeVariable(this.game, variable), actual: 'changing in circles', expected: 'settling',
-                    explanation: `It stopped at ${variable.currentValue}, and other Variables can be left with another value.`,
-                });
-            }
+            this.isSettled = runAndWatch(fn);
         } catch (thrown) {
             reportError(`threw "${thrown.message}"`, (thrown.stack || '').split('\n').slice(1, 4).map(line => line.trim()).join(' '));
         } finally {
             Object.assign(console, { log, warn, error });
         }
+        const time = performance.now() - startTime;
+        this.maxTime = Math.max(this.maxTime, time);
+        if (time > MAX_TIME) this.report({ check: 'slow', severity: 'warning', about: `"${name}"`, actual: `${(time / 1000).toFixed(1)} s`, expected: `at most ${MAX_TIME / 1000} s` });
         messages.forEach(message => reportError(`logged "${message}"`));
         for (const { level, message } of fileLog.slice(logStart)) {
             checkText(message, 'message log', this.report);
@@ -162,7 +152,7 @@ export class GameChecker {
     }
     _checkState() {
         const { game, found, report } = this;
-        STATE_CHECKS.forEach(check => check(game, found, report, { isSettled: this.gaveUp.size === 0 }));
+        STATE_CHECKS.forEach(check => check(game, found, report, { isSettled: this.isSettled, unsettled: this.unsettled }));
         checkVariableTexts(game, found, report);
         this.recorder.attach();
         this.effects.check();

@@ -111,6 +111,10 @@ function readOtherState(game) {
             state[`${building.name} (building ${i} of ${settlement.name})`] = `${building.displayName}, upgrade ${building.currentUpgradeIndex}, `
                 + `${building.unlocked ? 'unlocked' : 'locked'}, makes ${building.outputResource ? building.outputResource.name : 'nothing'}`;
         });
+        state[`auto-assign in ${settlement.name}`] = Boolean(settlement.autoManageUnemployed);
+        settlement.settlementEvents.forEach(({ name, occurrence: { chosen, battle } }) => {
+            state[name] = `chosen: ${chosen ? chosen.name : 'nothing'}, ${battle ? `battle in round ${battle.round}, ${battle.ended ? 'ended' : 'going on'}` : 'no battle'}`;
+        });
         state[`leader of ${settlement.name}`] = settlement.leader.name;
     }
     const { faction, traits } = game.playerCharacter;
@@ -158,15 +162,17 @@ export function checkDayChange(game, before, recorder, report) {
     checkMoneyOfTheDay(game, recorder.bankings, report);
 }
 
-/** Which goods that go in and out were already different from the evening before when it was added up. */
+/** Which goods that go in and out were already different from the evening before when it was added up, largest first. */
 function describeCause(game, { from, supplies = [], demands = [] }, evening, eveningStock) {
-    const getAmount = (flows = [], variable) => (flows.find(flow => flow.variable === variable) || { amount: 0 }).amount;
-    const describe = (flows, eveningFlows, verb) => flows
-        .filter(({ variable, amount }) => !isClose(getAmount(eveningFlows, variable), amount, 2e-3, 0.005))
-        .map(({ variable, amount }) => `${describeVariable(game, variable)} ${verb} ${amount.toFixed(2)} instead of ${getAmount(eveningFlows, variable).toFixed(2)}`);
-    const oneOff = isClose(from, eveningStock) ? [] : [`a one-off change of ${(from - eveningStock).toFixed(2)} came first`];
-    const changes = [...oneOff, ...describe(supplies, evening.supplies, 'gave'), ...describe(demands, evening.demands, 'took')];
-    return changes.length > 0 ? `${NEW_NUMBERS}: ${changes.join(', ')}.` : 'Nothing that goes in or out explains it.';
+    const compare = (flows, eveningFlows = [], verb) => flows.map(({ variable, amount }) => {
+        const old = (eveningFlows.find(flow => flow.variable === variable) || { amount: 0 }).amount;
+        return { difference: Math.abs(amount - old), text: `${describeVariable(game, variable)} ${verb} ${amount.toFixed(2)} instead of ${old.toFixed(2)}` };
+    });
+    const changes = [
+        { difference: Math.abs(from - eveningStock), text: `a one-off change of ${(from - eveningStock).toFixed(2)} came first` },
+        ...compare(supplies, evening.supplies, 'gave'), ...compare(demands, evening.demands, 'took'),
+    ].filter(({ difference }) => difference > 5e-3).sort((a, b) => b.difference - a.difference).slice(0, 3);
+    return changes.length > 0 ? `${NEW_NUMBERS}: ${changes.map(({ text }) => text).join(', ')}.` : 'Nothing that goes in or out explains it.';
 }
 
 /** Stock changes by exactly what goes in and out, and each building really used the inputs for the output that arrived. */
@@ -264,9 +270,12 @@ export function checkAction(game, before, action, found, report) {
                 explanation: 'That is not allowed now, so it should change nothing.',
             });
         }
-    } else if (action.changes) {
-        checkPromisedChanges(game, before, action, report);
+        return;
     }
+    if (!findDifference(game, before, found)) {
+        report({ check: 'action without effect', severity: 'warning', about: `"${action.name}"`, actual: 'no change', expected: 'a change, or a reason why it is not allowed' });
+    }
+    if (action.changes) checkPromisedChanges(game, before, action, report);
 }
 
 function checkPromisedChanges(game, before, { name: actionName, changes }, report) {

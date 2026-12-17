@@ -178,6 +178,9 @@ describe('an action', () => {
         expect(run({ isAllowed: false }, ({ settlement, getBuilding }) => settlement.addWorkersToBuilding(getBuilding('farm'), -1)).join())
             .toMatch(/refused action: .* after "test"/);
     });
+    test('reports that an allowed action does nothing', () => {
+        expect(run({}, () => {})).toContain('action without effect: "test"');
+    });
     test('reports costs that are not what the text says', () => {
         const pay = ({ getStorage }) => getStorage('stone').oneOffDemand(7, 'test');
         expect(run({ changes: { stone: -5 } }, pay)).toContain('promised cost: change of stone by "test"');
@@ -194,9 +197,11 @@ describe('an action', () => {
             for (;;) settlement.addWorkersToBuilding(getBuilding('farm'), 0);
         })).toContain('error: "test"');
     });
-    test('reports that the Variables are calculated very often', () => {
-        expect(run({}, ({ settlement }) => { for (let i = 0; i < 20000; i++) settlement.health.recalculate('test', 0); }))
-            .toContain('slow: "test"');
+    test('reports an action that takes very long', () => {
+        expect(run({}, () => {
+            const end = performance.now() + 2100;
+            while (performance.now() < end);
+        })).toContain('slow: "test"');
     });
     test('reports an effect that is not as big as its text says', () => {
         expect(run({}, ({ settlement }) => {
@@ -208,12 +213,19 @@ describe('an action', () => {
     test('reports an effect on a building that does not exist', () => {
         expect(run({}, ({ settlement }) => settlement.activateBonus(new UnlockBuildingBonus({ building: 'castle' })))).toContain('effect: "Unlock castle"');
     });
-    test('reports Variables that keep changing each other', () => {
-        const isOdd = new Variable({ name: 'is odd', startingValue: 0 });
-        const flipped = new Variable({ name: 'flipped', startingValue: 1 });
-        isOdd.subscribe(() => flipped.setNewBaseValue(1 - isOdd.currentValue, 'test'));
-        flipped.subscribe(() => isOdd.setNewBaseValue(flipped.currentValue, 'test'));
-        expect(run({}, () => isOdd.setNewBaseValue(1, 'test'))).toContain('endless feedback: is odd');
+    test('accepts small differences when Variables keep changing each other, but not large ones', () => {
+        const changeInCircles = () => {
+            const isOdd = new Variable({ name: 'is odd', startingValue: 0 });
+            const flipped = new Variable({ name: 'flipped', startingValue: 1 });
+            isOdd.subscribe(() => flipped.setNewBaseValue(1 - isOdd.currentValue, 'test'));
+            flipped.subscribe(() => isOdd.setNewBaseValue(flipped.currentValue, 'test'));
+            isOdd.setNewBaseValue(1, 'test');
+        };
+        const changeStrength = (game, factor) => { game.settlement.armyStrength.currentValue *= factor; };
+        const getOutdated = found => found.filter(text => text.startsWith('outdated value: army strength'));
+        expect(getOutdated(run({}, game => { changeInCircles(); changeStrength(game, 1.05); }))).toEqual([]);
+        expect(getOutdated(run({}, game => { changeInCircles(); changeStrength(game, 1.5); }))).toHaveLength(1);
+        expect(getOutdated(run({}, game => changeStrength(game, 1.05)))).toHaveLength(1);
     });
     test('reads costs and gains from texts', () => {
         expect(readPromisedChanges(['Will increase size by 1', '\nCosts 25 labour time', '\nCosts 5.5 wood, need another 3'])).toEqual({ 'labour time': -25, wood: -5.5 });

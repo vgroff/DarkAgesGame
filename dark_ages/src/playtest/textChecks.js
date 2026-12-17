@@ -1,7 +1,7 @@
 /** Checks on what the player reads: the real UI, shown as text (see tooltip.js). */
-import { CharacterComponent, FactionResearchComponent } from '../game_logic/character';
+import { CharacterComponent, FactionResearchComponent } from '../game_logic/characterUI';
 import HUD from '../game_logic/hud';
-import { SettlementComponent } from '../game_logic/settlement/settlement';
+import { SettlementComponent } from '../game_logic/settlement/settlementUI';
 import { elementToText, renderComponent } from './tooltip';
 import { describeVariable } from './variablePaths';
 
@@ -38,10 +38,10 @@ export function checkScreens(game, report) {
         ['production', 'trading', 'military'].forEach((name, tab) => (
             check(`${name} screen of ${owner}`, SettlementComponent, { settlement, game, setSelected: () => {} }, { tab })
         ));
-        check(`character screen of ${owner}`, CharacterComponent, { character: settlement.leader });
+        check(`character screen of ${owner}`, CharacterComponent, { character: settlement.leader, game, setSelected: () => {} });
     });
-    check('research screen', FactionResearchComponent, { faction: game.playerCharacter.faction, internalTimer: game.gameClock });
-    check('top bar', HUD, { treasury: game.treasury, gameClock: game.gameClock, harvestEvent: game.harvestEvent });
+    check('research screen', FactionResearchComponent, { game, internalTimer: game.gameClock });
+    check('top bar', HUD, { game, treasury: game.treasury, gameClock: game.gameClock, harvestEvent: game.harvestEvent });
 }
 
 /** What an event says, with its choices and the log of its battle. */

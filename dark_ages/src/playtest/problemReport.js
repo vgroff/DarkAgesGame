@@ -46,9 +46,9 @@ export class ProblemReport {
     }
     getSummary() {
         const total = getNumber => this.games.reduce((sum, game) => sum + getNumber(game), 0);
-        const busiest = Math.max(...this.games.map(({ maxRecalculations }) => maxRecalculations));
+        const slowest = Math.max(...this.games.map(({ maxTime }) => maxTime));
         return `Played ${this.games.length} games, ${total(({ days }) => days)} days and ${total(({ steps }) => steps.length)} moves. `
-            + `${total(({ isGameOver }) => Number(isGameOver))} games were lost. The busiest day or move took ${busiest} recalculations.`;
+            + `${total(({ isGameOver }) => Number(isGameOver))} games were lost. The slowest day or move took ${(slowest / 1000).toFixed(1)} s.`;
     }
     static formatEntry({ kind, known, count, games, example }) {
         return `${known ? `${kind}: ` : ''}${count}x in ${games} games, e.g. seed ${example.setup.gameSeed}: ${formatProblem(example.problem)}`;

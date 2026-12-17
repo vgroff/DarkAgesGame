@@ -41,6 +41,7 @@ export function elementToText(node, visitor = {}) {
         }
         return elementToText(renderComponent(type, props), visitor);
     }
+    if (typeof type === 'function') return elementToText(type(props), visitor);
     if (props.open === false) return ''; // A closed popup
     const text = elementToText(props.label, visitor) + elementToText(props.children, visitor);
     return BLOCK_ELEMENTS.has(type) ? text + '\n' : text;

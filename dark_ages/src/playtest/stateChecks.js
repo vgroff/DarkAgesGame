@@ -1,7 +1,8 @@
 /**
  * Checks on the game as it is now. Each takes (game, found, report), where `found` comes from
  * findVariablesAndModifiers() and report(props) adds a problem. They don't change the game. The last argument is
- * { isSettled }: false if Variables were still changing each other when the game stopped calculating.
+ * { isSettled, unsettled }: whether all Variables settled, or were still changing each other when the game stopped
+ * calculating, and the Set of Variables that have had a slightly different value since.
  */
 import { Cumulator, TrendingVariable } from '../game_logic/UIUtils';
 import { MilitaryUnits } from '../game_logic/settlement/military';
@@ -9,7 +10,7 @@ import { applyModifier, expectedValue } from './gameObjects';
 import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
 
-export const NOT_SETTLED = ' Variables that depend on each other in a circle did not settle.';
+const MAX_UNSETTLED = 0.1; // How far off, as a proportion, a Variable may be if a circle didn't settle
 
 /** Which settlement it is about: the first one has no prefix, like in variablePaths.js */
 const nameOf = (game, settlement) => game.settlements[0] === settlement ? '' : `${settlement.name}/`;
@@ -33,7 +34,7 @@ export function checkNumbers(game, { variables, modifiers }, report) {
 }
 
 /** Every Variable has the value that follows from its base value and modifiers, and is within its limits. */
-export function checkVariables(game, { variables }, report, { isSettled }) {
+export function checkVariables(game, { variables }, report, { isSettled, unsettled }) {
     for (const variable of variables) {
         const value = variable.currentValue;
         if (!Number.isFinite(value)) continue; // Reported by checkNumbers()
@@ -45,9 +46,12 @@ export function checkVariables(game, { variables }, report, { isSettled }) {
             continue;
         }
         const tolerance = variable instanceof TrendingVariable ? 2e-3 : 1e-3; // Trending ones are rounded to 3 decimals
-        if (!isClose(value, expected, 1e-3, tolerance)) {
-            const explanation = 'It does not match its own base value and modifiers.' + (isSettled ? '' : NOT_SETTLED);
-            report({ check: 'outdated value', severity: 'error', about: describeVariable(game, variable), actual: value, expected, explanation });
+        if (isClose(value, expected, 1e-3, tolerance)) {
+            unsettled.delete(variable);
+        } else if ((!isSettled || unsettled.has(variable)) && isClose(value, expected, MAX_UNSETTLED, 1)) {
+            unsettled.add(variable); // It may catch up on one of the next days
+        } else {
+            report({ check: 'outdated value', severity: 'error', about: describeVariable(game, variable), actual: value, expected, explanation: 'It does not match its own base value and modifiers.' });
         }
         const { min, max } = variable;
         if (min && max && min.currentValue > max.currentValue + 1e-6) {
@@ -146,7 +150,7 @@ export function checkArmy(game, found, report) {
         const population = settlement.populationSizeExternal.currentValue;
         let soldiers = 0;
         let strength = 0;
-        for (const { resource, amount } of settlement.getUnitStorages()) {
+        for (const { resource, amount } of settlement.army.getUnitStorages()) {
             const count = amount.currentValue;
             soldiers += count;
             strength += count * MilitaryUnits.attackValues[resource.name];

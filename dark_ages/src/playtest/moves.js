@@ -1,300 +1,162 @@
 /**
- * Everything a player can do, as plain objects such as { type: 'build', building: 'farm' }, so that a game can be written
- * down and played again. This copies the rules that only the UI has now (when a button is enabled). Once there is a
- * module for the actions of a player, this is the only file here that should change.
+ * The moves that the random player can make: playerActions, but with names instead of objects, such as
+ * { type: 'build', building: 'farm' }. So a list of moves can be saved, read and played again.
  */
 import { Cultures, getAllowedReligions } from '../game_logic/character';
-import { TradeAgreement, npcWillAcceptTrade } from '../game_logic/diplomacy';
-import { Roads } from '../game_logic/settlement/building';
+import { getBattleMoves, getEventChoices, getTradeGoods, playerActions } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { readPromisedChanges } from './changeChecks';
 
-const MAX_TRADE_AGREEMENTS = 2;
-const getPlayerSettlement = game => game.settlements[0];
-const getUnlockedBuildings = game => getPlayerSettlement(game).getBuildings().filter(({ unlocked }) => unlocked);
+const getSettlement = game => game.settlements[0];
 const findByName = (list, name) => list.find(item => item.name === name);
-const getStorage = (settlement, resource) => settlement.resourceStorages.find(storage => storage.resource === resource);
 const findResource = name => findByName(Object.values(Resources), name);
-const isProduced = (settlement, resource) => settlement.resourceBuildings.some(building => building.outputResource === resource && building.unlocked);
-const getOpenEvents = game => getPlayerSettlement(game).settlementEvents.filter(event => event.isActive() && event.getEventChoices().length > 0);
-const getBattles = game => getPlayerSettlement(game).settlementEvents.filter(event => event.occurrence.battle);
-const findEvent = (game, name) => findByName(getPlayerSettlement(game).settlementEvents, name);
-const NOTHING = {}; // It shouldn't change the stock, gold or population
+const toNames = list => list.map(({ name }) => name);
+/** All combinations of a value for each key */
+const combine = options => Object.entries(options).reduce(
+    (combinations, [key, values]) => combinations.flatMap(params => values.map(value => ({ ...params, [key]: value }))), [{}]
+);
+const listBuildings = game => toNames(getSettlement(game).getBuildings().filter(({ unlocked }) => unlocked));
+const listTradable = game => getSettlement(game).market.marketResources.map(({ resource }) => resource.name);
+const getResearchLists = game => Object.values(game.playerCharacter.faction.researchTree);
+const findEvent = (game, name) => findByName(getSettlement(game).settlementEvents, name);
 
-/** For moves that work on a building the player can see. */
-const onBuilding = prepare => (game, { building: name, ...params }) => {
-    const building = findByName(getUnlockedBuildings(game), name);
-    return building ? prepare(game, building, params) : null;
+const findBuilding = (game, { building, ...params }) => {
+    const found = findByName(getSettlement(game).getBuildings(), building);
+    return found && { settlement: getSettlement(game), building: found, ...params };
 };
-const listBuildings = game => getUnlockedBuildings(game).map(({ name }) => ({ building: name }));
-const combine = (list, amounts) => list.flatMap(params => amounts.map(amount => ({ ...params, amount })));
+const findTraded = (game, { resource, amount }) => ({ settlement: getSettlement(game), resource: findResource(resource), amount });
+const findUnit = (game, { unit, amount }) => ({ settlement: getSettlement(game), unit: findResource(unit), amount });
+const NOTHING = () => ({}); // It shouldn't change the stock, gold or population
+
+/** What arming changes, as { name of the resource: change } */
+function getArmChanges({ unit, amount }, direction) {
+    const cost = MilitaryUnits.weaponCosts[unit.name];
+    return { [Resources[cost.resourceName].name]: -direction * amount * cost.amount, [unit.name]: direction * amount };
+}
 
 /**
- * Per type:
+ * For each of the playerActions:
  * - list(game) returns the parameters that are worth trying now, allowed or not
- * - prepare(game, parameters) returns null if there is no such button now, or
- *   { isAllowed, changes, run }. `changes` is what the player is told, see checkAction().
- * - refuses: whether the game itself refuses the move when it is not allowed. For the others only the button does.
+ * - getArgs(game, parameters) returns what the action needs, or nothing if it doesn't exist (anymore)
+ * - getChanges(args) returns what the player is told it changes, see checkAction(). Nothing if that can't be known.
  */
 const MOVES = {
     build: {
-        refuses: true,
-        list: listBuildings,
-        prepare: onBuilding((game, building) => {
-            const settlement = getPlayerSettlement(game);
-            return {
-                isAllowed: building.canBuild(settlement.resourceStorages),
-                changes: readPromisedChanges(building.getBuildText(settlement.resourceStorages)),
-                run: () => settlement.addToBuildingSize(building, 1),
-            };
-        }),
+        list: game => combine({ building: listBuildings(game) }),
+        getArgs: findBuilding,
+        getChanges: ({ settlement, building }) => readPromisedChanges(building.getBuildText(settlement.resourceStorages)),
     },
-    demolish: {
-        list: listBuildings,
-        prepare: onBuilding((game, building) => ({
-            isAllowed: building.size.currentValue > 0,
-            changes: NOTHING,
-            run: () => getPlayerSettlement(game).addToBuildingSize(building, -1),
-        })),
-    },
+    demolish: { list: game => combine({ building: listBuildings(game) }), getArgs: findBuilding, getChanges: NOTHING },
     upgrade: {
-        refuses: true,
-        list: listBuildings,
-        prepare: onBuilding((game, building) => {
-            const settlement = getPlayerSettlement(game);
-            return {
-                isAllowed: building.canUpgrade(settlement.resourceStorages),
-                changes: readPromisedChanges(building.getUpgradeText(settlement.resourceStorages)),
-                run: () => settlement.upgradeBuilding(building, 1),
-            };
-        }),
+        list: game => combine({ building: listBuildings(game) }),
+        getArgs: findBuilding,
+        getChanges: ({ settlement, building }) => readPromisedChanges(building.getUpgradeText(settlement.resourceStorages)),
     },
-    downgrade: {
-        refuses: true,
-        list: listBuildings,
-        prepare: onBuilding((game, building) => {
-            const settlement = getPlayerSettlement(game);
-            return { isAllowed: building.canDowngrade(settlement.resourceStorages), changes: NOTHING, run: () => settlement.upgradeBuilding(building, -1) };
-        }),
+    downgrade: { list: game => combine({ building: listBuildings(game) }), getArgs: findBuilding, getChanges: NOTHING },
+    addWorkers: { list: game => combine({ building: listBuildings(game), amount: [1, 5, 10] }), getArgs: findBuilding, getChanges: NOTHING },
+    removeWorkers: { list: game => combine({ building: listBuildings(game), amount: [1, 5, 10] }), getArgs: findBuilding, getChanges: NOTHING },
+    setAutoAssign: { list: game => [{ on: !getSettlement(game).autoManageUnemployed }], getArgs: (game, { on }) => ({ settlement: getSettlement(game), on }), getChanges: NOTHING },
+    changeRation: {
+        list: game => combine({ resource: toNames(getSettlement(game).rationResources), change: [0.1, 0.05, 0.01, -0.01, -0.05, -0.1] }),
+        getArgs: (game, { resource, change }) => ({ settlement: getSettlement(game), resource: findResource(resource), change }),
+        getChanges: NOTHING,
     },
-    workers: {
-        list: game => combine(listBuildings(game), [1, 5, 10, -1, -5, -10]),
-        prepare: onBuilding((game, building, { amount }) => {
-            if (!building.filledJobs) return null;
-            const settlement = getPlayerSettlement(game);
-            return {
-                isAllowed: amount > 0 ? building.totalJobs.currentValue > 0 && settlement.unemployed.currentValue > 0 : building.filledJobs.currentValue > 0,
-                changes: NOTHING,
-                run: () => settlement.addWorkersToBuilding(building, amount),
-            };
-        }),
+    buy: { list: game => combine({ resource: listTradable(game), amount: [0.1, 0.05, 0.01] }), getArgs: findTraded, getChanges: NOTHING },
+    sell: { list: game => combine({ resource: listTradable(game), amount: [0.1, 0.05, 0.01] }), getArgs: findTraded, getChanges: NOTHING },
+    proposeTrade: {
+        list: game => combine({ offer: toNames(getTradeGoods(getSettlement(game))), request: toNames(getTradeGoods(game.settlements[1])), offerAmount: [5, 40], requestAmount: [5, 40] }),
+        getArgs: (game, { offer, request, offerAmount, requestAmount }) => (
+            { settlement: game.settlements[1], offerResource: findResource(offer), offerAmount, requestResource: findResource(request), requestAmount }
+        ),
+        getChanges: NOTHING,
     },
-    'auto-assign': {
-        list: () => [{ on: true }, { on: false }],
-        prepare: (game, { on }) => {
-            const settlement = getPlayerSettlement(game);
-            return {
-                isAllowed: Boolean(settlement.autoManageUnemployed) !== on,
-                changes: NOTHING,
-                run: () => {
-                    settlement.autoManageUnemployed = on;
-                    if (on) settlement.adjustJobs();
-                },
-            };
-        },
-    },
-    ration: {
-        list: game => combine(getPlayerSettlement(game).rationResources.map(({ name }) => ({ resource: name })), [0.1, 0.05, 0.01, -0.01, -0.05, -0.1]),
-        prepare: (game, { resource: name, amount }) => {
-            const settlement = getPlayerSettlement(game);
-            const i = settlement.rationResources.findIndex(resource => resource.name === name);
-            if (i < 0 || !isProduced(settlement, settlement.rationResources[i])) return null;
-            return { isAllowed: true, changes: NOTHING, run: () => settlement.addToDesiredRation(settlement.rationsDemanded[i], amount) };
-        },
-    },
-    /** A positive amount is the "buy" button, a negative amount the "sell" button. */
-    trade: {
-        list: game => combine(getPlayerSettlement(game).market.marketResources.map(({ resource }) => ({ resource: resource.name })), [0.1, 0.05, 0.01, -0.01, -0.05, -0.1]),
-        prepare: (game, { resource: name, amount }) => {
-            const settlement = getPlayerSettlement(game);
-            const marketResource = settlement.market.marketResources.find(({ resource }) => resource.name === name);
-            if (!marketResource || !isProduced(settlement, marketResource.resource) || settlement.getBuildingByName(Roads.name).size.currentValue === 0) return null;
-            const { buyProp, desiredSellProp } = marketResource;
-            return {
-                isAllowed: true,
-                changes: NOTHING,
-                run: () => { // Same as SettlementComponent.buyFromMarket()
-                    const isBuying = amount > 0
-                        ? buyProp.currentValue > 0 || desiredSellProp.currentValue === 0
-                        : !(desiredSellProp.currentValue > 0 || buyProp.currentValue === 0);
-                    if (isBuying) buyProp.setNewBaseValue(buyProp.baseValue + amount, 'set by player');
-                    else desiredSellProp.setNewBaseValue(desiredSellProp.baseValue - amount, 'set by player');
-                },
-            };
-        },
-    },
-    research: {
-        refuses: true,
-        list: game => Object.values(game.playerCharacter.faction.researchTree)
-            .map(items => items.find(({ researched }) => !researched)).filter(item => item).map(({ name }) => ({ name })),
-        prepare: (game, { name }) => {
-            const { faction } = game.playerCharacter;
-            const item = findByName(Object.values(faction.researchTree).flat(), name);
-            return { isAllowed: faction.canResearch(item), changes: { research: -item.researchCost }, run: () => faction.activateResearch(item) };
-        },
-    },
-    arm: {
-        refuses: true,
-        list: () => combine(Object.keys(MilitaryUnits.weaponCosts).map(unit => ({ unit })), [1, 5]),
-        prepare: (game, { unit, amount }) => {
-            const settlement = getPlayerSettlement(game);
-            const cost = MilitaryUnits.weaponCosts[unit];
-            const weapon = getStorage(settlement, Resources[cost.resourceName]);
-            return {
-                isAllowed: settlement.populationSizeExternal.currentValue - settlement.soldiers.currentValue >= amount && weapon.amount.baseValue >= amount * cost.amount,
-                changes: { [weapon.resource.name]: -amount * cost.amount, [unit]: amount },
-                run: () => settlement.armSoldiers(findResource(unit), amount),
-            };
-        },
-    },
-    disarm: {
-        refuses: true,
-        list: () => Object.keys(MilitaryUnits.weaponCosts).map(unit => ({ unit })),
-        prepare: (game, { unit }) => {
-            const settlement = getPlayerSettlement(game);
-            const cost = MilitaryUnits.weaponCosts[unit];
-            return {
-                isAllowed: getStorage(settlement, findResource(unit)).amount.baseValue >= 1,
-                changes: { [Resources[cost.resourceName].name]: cost.amount, [unit]: -1 },
-                run: () => settlement.disarmSoldiers(findResource(unit), 1),
-            };
-        },
-    },
-    trait: {
-        list: game => Object.entries(game.playerCharacter.traitGroups).filter(([, { trait }]) => !trait)
-            .flatMap(([group, { choices }]) => choices.map((_, choice) => ({ group, choice }))),
-        prepare: (game, { group, choice }) => {
-            const { trait, choices } = game.playerCharacter.traitGroups[group];
-            return { isAllowed: !trait, changes: NOTHING, run: () => game.playerCharacter.addTrait(new choices[choice]()) };
-        },
-    },
-    culture: {
-        list: () => Object.keys(Cultures).map(culture => ({ culture })),
-        prepare: (game, { culture }) => ({
-            isAllowed: !(game.playerCharacter.culture instanceof Cultures[culture]),
-            changes: NOTHING,
-            run: () => game.playerCharacter.changeCulture(new Cultures[culture]()),
-        }),
-    },
-    religion: {
-        list: game => getAllowedReligions(game.playerCharacter.culture).map((_, choice) => ({ choice })),
-        prepare: (game, { choice }) => {
-            const Religion = getAllowedReligions(game.playerCharacter.culture)[choice];
-            if (!Religion) return null;
-            return {
-                isAllowed: !(game.playerCharacter.religion instanceof Religion),
-                changes: NOTHING,
-                run: () => game.playerCharacter.changeReligion(new Religion()),
-            };
-        },
-    },
-    privilege: {
-        list: game => combine(game.playerCharacter.faction.privileges.map((_, index) => ({ index })), [1, -1]),
-        prepare: (game, { index, amount }) => {
-            const { faction } = game.playerCharacter;
-            const { num, traits } = faction.privileges[index];
-            return {
-                isAllowed: amount > 0 ? faction.getNumPrivileges() < faction.numPrivilegesAllowed && num < traits.length : num > 0,
-                changes: NOTHING,
-                run: () => faction.changePrivilegeTentatively(index, amount),
-            };
-        },
-    },
-    'confirm privileges': {
-        refuses: true,
-        list: () => [{}],
-        prepare: game => {
-            const { faction } = game.playerCharacter;
-            return { isAllowed: Boolean(faction.tentativelyChanged), changes: NOTHING, run: () => faction.confirmPrivilegeChanges() };
-        },
-    },
-    choose: {
-        list: game => getOpenEvents(game).flatMap(event => event.getEventChoices().map((_, choice) => ({ event: event.name, choice }))),
-        prepare: (game, { event: name, choice: index }) => {
-            const event = findEvent(game, name);
-            if (!event || !event.isActive()) return null;
-            const choice = event.getEventChoices()[index];
-            if (!choice) return null;
-            // The text can't say how a gamble, a battle or a raid will end
-            const isRandom = choice.successChance !== undefined || (name === 'bandit raid' && !choice.name.startsWith('Pay'));
-            return {
-                label: choice.name,
-                isAllowed: true,
-                changes: isRandom ? undefined : readPromisedChanges(choice.getText()),
-                run: () => event.applyChoice(choice),
-            };
-        },
-    },
-    battle: {
-        list: game => getBattles(game).flatMap(event => {
-            if (event.occurrence.battle.ended) return [{ event: event.name, order: 'close report' }];
-            return (event.occurrence.battle.phase === 'skirmish' ? ['skirmish', 'move_in', 'flee'] : ['clash', 'manoeuvre', 'flee'])
-                .map(order => ({ event: event.name, order }));
-        }),
-        prepare: (game, { event: name, order }) => {
-            const event = findEvent(game, name);
-            if (!event || !event.occurrence.battle) return null;
-            return {
-                isAllowed: MOVES.battle.list(game).some(option => option.event === name && option.order === order),
-                run: () => order === 'close report' ? event.closeBattleReport() : event.advanceBattle(order),
-            };
-        },
-    },
-    'propose agreement': {
-        list: game => {
-            const [player, npc] = game.settlements.map(({ resourceBuildings }) => (
-                resourceBuildings.filter(({ unlocked, size }) => unlocked && size.currentValue > 0).map(({ outputResource }) => outputResource)
-            ));
-            return player.flatMap(offer => npc.filter(request => npcWillAcceptTrade(game.settlements[1], offer, request))
-                .map(request => ({ offer: offer.name, offerAmount: 5, request: request.name, requestAmount: 5 })));
-        },
-        prepare: (game, { offer, offerAmount, request, requestAmount }) => ({
-            isAllowed: game.tradeAgreements.length < MAX_TRADE_AGREEMENTS && npcWillAcceptTrade(game.settlements[1], findResource(offer), findResource(request)),
-            changes: NOTHING,
-            run: () => game.tradeAgreements.push(new TradeAgreement({
-                fromSettlement: getPlayerSettlement(game), toSettlement: game.settlements[1],
-                fromResource: findResource(offer), fromAmount: offerAmount, toResource: findResource(request), toAmount: requestAmount,
-                gameClock: game.gameClock,
-                onCancel: (agreement, reason) => {
-                    game.addGameMessage(`Trade agreement cancelled: ${reason}.`);
-                    game.tradeAgreements = game.tradeAgreements.filter(other => other !== agreement);
-                },
-            })),
-        }),
-    },
-    'cancel agreement': {
+    cancelTrade: {
         list: game => game.tradeAgreements.map((_, index) => ({ index })),
-        prepare: (game, { index }) => {
-            const agreement = game.tradeAgreements[index];
-            return agreement ? { isAllowed: true, changes: NOTHING, run: () => agreement.cancel('you ended it') } : null;
+        getArgs: (game, { index }) => game.tradeAgreements[index] && { agreement: game.tradeAgreements[index] },
+        getChanges: NOTHING,
+    },
+    arm: { list: () => combine({ unit: MilitaryUnits.allUnitNames, amount: [1, 5] }), getArgs: findUnit, getChanges: args => getArmChanges(args, 1) },
+    disarm: { list: () => combine({ unit: MilitaryUnits.allUnitNames, amount: [1] }), getArgs: findUnit, getChanges: args => getArmChanges(args, -1) },
+    research: {
+        list: game => combine({ name: toNames(getResearchLists(game).map(list => list.find(({ researched }) => !researched)).filter(Boolean)) }),
+        getArgs: (game, { name }) => ({ research: findByName(getResearchLists(game).flat(), name) }),
+        getChanges: ({ research }) => ({ research: -research.researchCost }),
+    },
+    chooseTrait: {
+        list: game => Object.entries(game.playerCharacter.traitGroups).flatMap(([group, { choices, trait }]) => (
+            choices.map((_, index) => ({ group, index })).filter(({ index }) => !(trait instanceof choices[index]))
+        )),
+        getArgs: (game, { group, index }) => ({ character: game.playerCharacter, trait: new game.playerCharacter.traitGroups[group].choices[index]() }),
+        getChanges: NOTHING,
+    },
+    chooseCulture: {
+        list: game => combine({ culture: Object.keys(Cultures).filter(key => !(game.playerCharacter.culture instanceof Cultures[key])) }),
+        getArgs: (game, { culture }) => ({ character: game.playerCharacter, culture: new Cultures[culture]() }),
+        getChanges: NOTHING,
+    },
+    chooseReligion: {
+        list: game => getAllowedReligions(game.playerCharacter.culture).map((Religion, index) => ({ index, isOld: game.playerCharacter.religion instanceof Religion }))
+            .filter(({ isOld }) => !isOld).map(({ index }) => ({ index })),
+        getArgs: (game, { index }) => {
+            const Religion = getAllowedReligions(game.playerCharacter.culture)[index];
+            return Religion && { character: game.playerCharacter, religion: new Religion() };
         },
+        getChanges: NOTHING,
+    },
+    changePrivilege: {
+        list: game => combine({ index: game.playerCharacter.faction.privileges.map((_, index) => index), change: [1, -1] }),
+        getArgs: (game, { index, change }) => {
+            const { faction } = game.playerCharacter;
+            return { faction, privilege: faction.privileges[index], change };
+        },
+        getChanges: NOTHING,
+    },
+    confirmPrivileges: { list: () => [{}], getArgs: game => ({ faction: game.playerCharacter.faction }), getChanges: NOTHING },
+    chooseForEvent: {
+        // By number, as the names have numbers in them that depend on the rest of the game
+        list: game => getSettlement(game).settlementEvents.flatMap(event => getEventChoices(event).map((_, index) => ({ event: event.name, index }))),
+        getArgs: (game, { event: name, index }) => {
+            const event = findEvent(game, name);
+            const choice = getEventChoices(event)[index];
+            return choice && { event, choice: choice.name };
+        },
+        getChanges: ({ event, choice: name }) => {
+            const choice = findByName(getEventChoices(event), name);
+            // The text can't say how a gamble, a battle or a raid will end
+            const isUnknown = choice.successChance !== undefined || (event.name === 'bandit raid' && !name.startsWith('Pay'));
+            return isUnknown ? undefined : readPromisedChanges(choice.getText());
+        },
+    },
+    battleMove: {
+        list: game => getSettlement(game).settlementEvents.flatMap(event => getBattleMoves(event).map(move => ({ event: event.name, move }))),
+        getArgs: (game, { event, move }) => ({ event: findEvent(game, event), move }),
+        getChanges: () => undefined,
+    },
+    closeBattleReport: {
+        list: game => getSettlement(game).settlementEvents.filter(event => event.occurrence.battle).map(({ name }) => ({ event: name })),
+        getArgs: (game, { event }) => ({ event: findEvent(game, event) }),
+        getChanges: NOTHING,
     },
 };
 
-export const MOVE_TYPES = Object.keys(MOVES);
-
+/** All moves of this type that are worth trying now, allowed or not */
 export function listMoves(game, type) {
     return MOVES[type].list(game).map(params => ({ type, ...params }));
 }
 
 /**
- * Get a move ready. Returns null if it can't even be tried now, or { name, isAllowed, refuses, changes, run }, which fits
+ * Get a move ready. Returns null if it isn't there (anymore), or { name, isAllowed, changes, run }, which fits
  * GameChecker.act(move, move.run).
  */
 export function prepareMove(game, { type, ...params }) {
-    const move = MOVES[type].prepare(game, params);
-    if (!move) return null;
-    const name = [type, ...Object.entries(params).map(([key, value]) => key === 'choice' && move.label ? move.label : value)].join(' ');
-    return { name, refuses: Boolean(MOVES[type].refuses), ...move };
+    const args = MOVES[type].getArgs(game, params);
+    if (!args) return null;
+    const isAllowed = playerActions[type].can(game, args).allowed;
+    return {
+        name: [type, ...Object.values(params), ...(args.choice ? [`"${args.choice}"`] : [])].join(' '),
+        isAllowed,
+        changes: isAllowed ? MOVES[type].getChanges(args) : undefined,
+        run: () => playerActions[type].do(game, args),
+    };
 }
