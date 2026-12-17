@@ -23,20 +23,27 @@ const MAX_LOOSE_SUBSCRIPTIONS = 40; // More than at the start. Effects that fade
 const MAX_WORKER_CHANGES = 3000; // In one action or day
 const MAX_RECALCULATIONS = 15000; // In one action or day. Normally at most a few thousand.
 
-/** Runs fn, and returns how often a Variable was calculated meanwhile. */
-function countRecalculations(fn) {
-    const { _updateValue } = Variable.prototype;
-    let count = 0;
+/**
+ * Runs fn, and returns how often a Variable was calculated meanwhile, and which Variables gave up: they kept changing
+ * because their change came back to them in a circle, so others may still have one of the earlier values.
+ */
+function watchVariables(fn) {
+    const { _updateValue, _notifyUntilSettled } = Variable.prototype;
+    const result = { recalculations: 0, gaveUp: new Set() };
     Variable.prototype._updateValue = function (...args) {
-        count += 1;
+        result.recalculations += 1;
         return _updateValue.apply(this, args);
+    };
+    Variable.prototype._notifyUntilSettled = function (...args) {
+        _notifyUntilSettled.apply(this, args);
+        if (this._changedWhileNotifying) result.gaveUp.add(this);
     };
     try {
         fn();
     } finally {
-        Variable.prototype._updateValue = _updateValue;
+        Object.assign(Variable.prototype, { _updateValue, _notifyUntilSettled });
     }
-    return count;
+    return result;
 }
 
 export class GameChecker {
@@ -51,6 +58,7 @@ export class GameChecker {
         this.recorder = new BankingRecorder(game);
         this.effects = new EffectTracker(game, this.report);
         this.found = findVariablesAndModifiers(game);
+        this.gaveUp = new Set(); // Variables that didn't settle in the last action or day, see watchVariables()
         this.maxRecalculations = 0; // In one action or day
         this.workerChanges = 0; // In the action or day that is going on now
         game.settlements.forEach(settlement => this._stopEndlessLoops(settlement));
@@ -126,12 +134,20 @@ export class GameChecker {
         console.warn = console.error = (...args) => messages.push(args.map(arg => arg instanceof Error ? arg.message : String(arg)).join(' '));
         const { fileLog } = Logger.getLogger();
         const logStart = fileLog.length;
+        this.gaveUp = new Set();
         this.workerChanges = 0;
         try {
-            const count = countRecalculations(fn);
-            this.maxRecalculations = Math.max(this.maxRecalculations, count);
-            if (count > MAX_RECALCULATIONS) {
-                this.report({ check: 'slow', severity: 'warning', about: `"${name}"`, actual: `${count} recalculations of Variables`, expected: `at most ${MAX_RECALCULATIONS}` });
+            const { recalculations, gaveUp } = watchVariables(fn);
+            this.maxRecalculations = Math.max(this.maxRecalculations, recalculations);
+            this.gaveUp = gaveUp;
+            if (recalculations > MAX_RECALCULATIONS) {
+                this.report({ check: 'slow', severity: 'warning', about: `"${name}"`, actual: `${recalculations} recalculations of Variables`, expected: `at most ${MAX_RECALCULATIONS}` });
+            }
+            for (const variable of gaveUp) {
+                this.report({
+                    check: 'endless feedback', severity: 'warning', about: describeVariable(this.game, variable), actual: 'changing in circles', expected: 'settling',
+                    explanation: `It stopped at ${variable.currentValue}, and other Variables can be left with another value.`,
+                });
             }
         } catch (thrown) {
             reportError(`threw "${thrown.message}"`, (thrown.stack || '').split('\n').slice(1, 4).map(line => line.trim()).join(' '));
@@ -146,7 +162,7 @@ export class GameChecker {
     }
     _checkState() {
         const { game, found, report } = this;
-        STATE_CHECKS.forEach(check => check(game, found, report));
+        STATE_CHECKS.forEach(check => check(game, found, report, { isSettled: this.gaveUp.size === 0 }));
         checkVariableTexts(game, found, report);
         this.recorder.attach();
         this.effects.check();

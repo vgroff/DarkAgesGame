@@ -1,12 +1,15 @@
 /**
  * Checks on the game as it is now. Each takes (game, found, report), where `found` comes from
- * findVariablesAndModifiers() and report(props) adds a problem. They don't change the game.
+ * findVariablesAndModifiers() and report(props) adds a problem. They don't change the game. The last argument is
+ * { isSettled }: false if Variables were still changing each other when the game stopped calculating.
  */
 import { Cumulator, TrendingVariable } from '../game_logic/UIUtils';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { applyModifier, expectedValue } from './gameObjects';
 import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
+
+export const NOT_SETTLED = ' Variables that depend on each other in a circle did not settle.';
 
 /** Which settlement it is about: the first one has no prefix, like in variablePaths.js */
 const nameOf = (game, settlement) => game.settlements[0] === settlement ? '' : `${settlement.name}/`;
@@ -30,8 +33,7 @@ export function checkNumbers(game, { variables, modifiers }, report) {
 }
 
 /** Every Variable has the value that follows from its base value and modifiers, and is within its limits. */
-export function checkVariables(game, { variables }, report) {
-    const populationSizes = game.settlements.map(settlement => settlement.populationSizeExternal);
+export function checkVariables(game, { variables }, report, { isSettled }) {
     for (const variable of variables) {
         const value = variable.currentValue;
         if (!Number.isFinite(value)) continue; // Reported by checkNumbers()
@@ -44,9 +46,7 @@ export function checkVariables(game, { variables }, report) {
         }
         const tolerance = variable instanceof TrendingVariable ? 2e-3 : 1e-3; // Trending ones are rounded to 3 decimals
         if (!isClose(value, expected, 1e-3, tolerance)) {
-            const explanation = populationSizes.includes(variable) && Math.abs(value - expected) <= 1
-                ? 'With one person fewer, there can be just enough food to keep that person alive.'
-                : 'It does not match its own base value and modifiers.';
+            const explanation = 'It does not match its own base value and modifiers.' + (isSettled ? '' : NOT_SETTLED);
             report({ check: 'outdated value', severity: 'error', about: describeVariable(game, variable), actual: value, expected, explanation });
         }
         const { min, max } = variable;

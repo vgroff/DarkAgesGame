@@ -6,6 +6,7 @@
  * "Known Bugs" is in the knowledge.md of dark_ages, and "here" means that these checks found it.
  */
 import { NEW_NUMBERS } from './changeChecks';
+import { NOT_SETTLED } from './stateChecks';
 
 export const KNOWN_PROBLEMS = [
     {
@@ -29,6 +30,12 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about }) => check === 'input without output' && about.includes('at the end of the day'),
     },
     {
+        id: 'endless feedback', where: 'here, and quirks 2.1 to 2.3 and two Known Bugs (slow days, flipping population)',
+        description: 'If food or coal is short, rations, happiness, health, productivity, production and population change each other in a circle, and jump between values instead of settling. '
+            + 'Variable gives up after 10 rounds. That leaves others with an outdated value, up to some percent off until something changes, and can take very long.',
+        matches: ({ check, explanation }) => check === 'endless feedback' || check === 'slow' || (check === 'outdated value' && explanation.endsWith(NOT_SETTLED)),
+    },
+    {
         id: 'growth counted twice', where: 'Known Bugs, ChangePopulationBonus',
         description: 'When an event adds or kills people, the growth of that day is added as well.',
         matches: ({ check, about, actual, expected }) => ['effect size', 'promised cost'].includes(check) && /^(population change|change of population)/.test(about)
@@ -43,6 +50,11 @@ export const KNOWN_PROBLEMS = [
         id: 'effects multiply each other', where: 'here',
         description: 'Modifiers of happiness, health, legitimacy and the skills are applied in the order in which they were added. So "changed by 0.2" is multiplied by what comes after it, and "changed by -5%" is only 5% of what came before it.',
         matches: ({ check, about }) => check === 'effect size' && /^effect of .* on (\S+ \d\/)?(leader\/)?(happiness|health|local legitimacy|legitimacy|strategy|diplomacy|administration)( in %)?$/.test(about),
+    },
+    {
+        id: 'two coal mines', where: 'here',
+        description: 'Every settlement has a coal mine, and the Mountains add another one. Looking it up by name only finds the first, so bonuses for the maximum size and the like work differently for the two.',
+        matches: ({ check, about }) => check === 'building' && about.endsWith('coal mine'),
     },
 ];
 

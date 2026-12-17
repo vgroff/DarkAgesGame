@@ -2,7 +2,7 @@
 import { Logger } from '../game_logic/logger';
 import { HappinessBonus, GeneralProductivityBonus, TemporaryHappinessBonus, UnlockBuildingBonus } from '../game_logic/settlement/bonus';
 import { EventChoice, TemporaryEventDisabled } from '../game_logic/events/event';
-import { VariableModifier, addition } from '../game_logic/UIUtils';
+import { Variable, VariableModifier, addition } from '../game_logic/UIUtils';
 import { readPromisedChanges } from './changeChecks';
 import { GameChecker } from './gameChecker';
 import { createGame } from './randomPlayer';
@@ -207,6 +207,13 @@ describe('an action', () => {
     });
     test('reports an effect on a building that does not exist', () => {
         expect(run({}, ({ settlement }) => settlement.activateBonus(new UnlockBuildingBonus({ building: 'castle' })))).toContain('effect: "Unlock castle"');
+    });
+    test('reports Variables that keep changing each other', () => {
+        const isOdd = new Variable({ name: 'is odd', startingValue: 0 });
+        const flipped = new Variable({ name: 'flipped', startingValue: 1 });
+        isOdd.subscribe(() => flipped.setNewBaseValue(1 - isOdd.currentValue, 'test'));
+        flipped.subscribe(() => isOdd.setNewBaseValue(flipped.currentValue, 'test'));
+        expect(run({}, () => isOdd.setNewBaseValue(1, 'test'))).toContain('endless feedback: is odd');
     });
     test('reads costs and gains from texts', () => {
         expect(readPromisedChanges(['Will increase size by 1', '\nCosts 25 labour time', '\nCosts 5.5 wood, need another 3'])).toEqual({ 'labour time': -25, wood: -5.5 });
