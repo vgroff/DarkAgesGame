@@ -145,7 +145,8 @@ export class Faction {
         }
         this.members.push(member);
         this.settlementsChanged();
-        member.settlements.forEach(settlement => this.shareResearch(settlement));
+        member.settlements.forEach(settlement => this.learnResearchOf(settlement));
+        this.settlements.forEach(settlement => this.shareResearch(settlement));
     }
     leaveFaction(member) {
         this.members = this.members.filter(other => other !== member);
@@ -230,8 +231,17 @@ export class Faction {
     }
 
     /**
+     * A settlement that joins brings its research along: the faction learns what only the settlement has, for free.
+     * Call shareResearch() for all settlements afterwards, so that the others get it too.
+     */
+    learnResearchOf(settlement) {
+        for (const own of Object.values(settlement.research).flat().filter(({ researched }) => researched)) {
+            Object.values(this.researchTree).flat().find(({ name }) => name === own.name).researched = true;
+        }
+    }
+    /**
      * Gives a settlement the bonuses of everything that the faction has researched. Settlement.research remembers what
-     * it already has, so nothing is applied twice. Research that only the settlement has stays, and the faction doesn't get it.
+     * it already has, so nothing is applied twice.
      */
     shareResearch(settlement) {
         for (const research of Object.values(this.researchTree).flat().filter(({ researched }) => researched)) {
@@ -932,7 +942,8 @@ export class Character {
     addSettlement(settlement) {
         this.settlements.push(settlement);
         this.faction.settlementsChanged();
-        this.faction.shareResearch(settlement);
+        this.faction.learnResearchOf(settlement);
+        this.faction.settlements.forEach(member => this.faction.shareResearch(member));
         this.traits.forEach(trait => {
             let effects = trait.pastEffects ? trait.pastEffects : trait.getEffects()
             effects.forEach(effect => {

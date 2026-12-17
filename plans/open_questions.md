@@ -84,6 +84,7 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 21. **Research that only a settlement has, when it joins a faction** (question 6). It now stays on the settlement: the faction doesn't learn it, and if the faction researches it later, it isn't applied twice.
     *Suggestion: the faction learns it for free.* - sure
     **→ Will do.**
+    **→ Done: the faction learns it for free, and its other settlements get it too. Each settlement remembers what it has, so nothing is applied twice.**
 22. **Research has no market price, so how much is it worth in a trade?** For now, like other goods: the ideal price of the library's output, times the market's buy or sell factor.
     *Suggestion: fine as it is.* - agreed
     **→ OK.**
