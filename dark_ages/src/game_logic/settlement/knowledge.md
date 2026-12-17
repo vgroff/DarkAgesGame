@@ -139,12 +139,12 @@ This looks backwards, but **don't simply swap it: tested, and it plays worse**. 
 
 ```sh
 mkdir -p C:/somewhere && export CI=true JOB_PRIORITY_DIR=C:/somewhere
-run() { npx --no-install react-scripts test --watchAll=false --testPathPattern job_priority_experiment; }
-for i in $(seq 0 21); do JOB_PRIORITY_MODES=auto,player JOB_PRIORITY_SHARD=$i/22 run & done; wait
+run() { npx --no-install react-scripts test --watchAll=false --maxWorkers=2 --testPathPattern job_priority_experiment; }
+for i in 0 1; do JOB_PRIORITY_MODES=auto,player JOB_PRIORITY_SEEDS=2 JOB_PRIORITY_SHARD=$i/2 run & done; wait
 JOB_PRIORITY_REPORT=1 run   # writes report.txt and coal_cases.txt
 ```
 
-With 22 processes, `auto,player` takes about a quarter of an hour. The `reassign` mode is much slower per game, so give it fewer seeds (`JOB_PRIORITY_SEEDS=2`). In a worktree under `.claude/`, Jest finds no tests unless you replace `--testPathPattern` with `--testMatch '**/job_priority_experiment.test.js'`. To try another version of the formula, add it to `INPUT_FACTORS`.
+That is two processes; don't start many more, as the machine has run out of memory before. Expect very roughly half an hour. The published results used 6 seeds for `auto,player` and 2 for `reassign`, which is slower per game. In a worktree under `.claude/`, Jest finds no tests unless you replace `--testPathPattern` with `--testMatch '**/job_priority_experiment.test.js'`. To try another version of the formula, add it to `INPUT_FACTORS`.
 
 ### Building Management
 
