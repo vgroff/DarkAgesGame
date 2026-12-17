@@ -1,7 +1,7 @@
 import { Variable, VariableModifier, addition, subtraction, scaledMultiplication, scaledAddition, multiplication, min, VariableComponent, CumulatorComponent } from "../UIUtils";
 import { Button } from "@mui/material";
 import UIBase from "../UIBase";
-import { roundNumber } from "../utils";
+import { CustomTooltip, roundNumber } from "../utils";
 import { ThemeContext } from "../theme";
 import { usePriority } from "./allocation";
 import { isNoticeable, lossColor } from "./resource";
@@ -147,11 +147,12 @@ export class Market {
     }
     /**
      * What to change to buy more (direction 1) or sell more (direction -1): if you are doing the opposite, that goes down first
+     * The base values count: what you buy while bankrupt is 0, but comes back later, so selling first stops it
      * @returns {{ variable: Variable, sign: number }} whether to increase (1) or decrease (-1) the variable
      */
     getTradeVariable({ buyProp, desiredSellProp }, direction) {
         const [more, less] = direction > 0 ? [buyProp, desiredSellProp] : [desiredSellProp, buyProp];
-        const isOpposite = more.currentValue === 0 && less.currentValue > 0;
+        const isOpposite = more.baseValue === 0 && less.baseValue > 0;
         return isOpposite ? { variable: less, sign: -1 } : { variable: more, sign: 1 };
     }
     /** @param amount per inhabitant per day */
@@ -179,7 +180,7 @@ export class MarketResourceComponent extends UIBase {
         this.marketResource = this.props.marketResource;
         const mr = this.marketResource;
         const selling = mr.desiredSellProp.currentValue > 0;
-        const buying = mr.buyProp.currentValue > 0;
+        const buying = mr.buyProp.baseValue > 0; // Also while bankrupt, when it is 0 until the debts are paid
         const theme = this.context;
         const c = theme ? theme.colors : null;
         // resourceStorage is passed from SettlementComponent so we can show amount + delta
@@ -212,15 +213,20 @@ export class MarketResourceComponent extends UIBase {
                 <VariableComponent variable={mr.actualSellAmount} description="Actual units sold per day." /><br/>
             </span>}
             {buying && <span>
-                <VariableComponent variable={mr.buyProp} showMax={true} description="Proportion of population output you want to buy each day." /><br/>
+                <VariableComponent variable={mr.buyProp} showMax={true} description="Proportion of population output you want to buy each day. Nothing is bought while you are bankrupt." /><br/>
                 <VariableComponent variable={mr.buyAmount} description="Units bought per day." /><br/>
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}
             {mr.autoSellIncome.currentValue > 0 && <span><br/><VariableComponent variable={mr.autoSellIncome} description="Gold per day from selling what doesn't fit in the storage. Counts for the same trade limit as normal sales." /></span>}
             {isNoticeable(mr.overflowLost) && <span><br/><VariableComponent variable={mr.overflowLost} style={{color: lossColor}} /></span>}
             </div>
-            <Button variant={"outlined"} disabled={!this.props.canBuy} onClick={(e) => this.props.buyFromMarket(e, 1)} sx={btnSx}>Buy</Button>
-            <Button variant={"outlined"} disabled={!this.props.canSell} onClick={(e) => this.props.buyFromMarket(e, -1)} sx={btnSx}>Sell</Button>
+            {[[this.props.buyRule, 1, 'Buy'], [this.props.sellRule, -1, 'Sell']].map(([rule, direction, label]) =>
+                <CustomTooltip key={label} items={[rule.reason || (direction > 0 ? 'Buy more each day, or sell less' : 'Sell more each day, or buy less')]}>
+                    <span>{/* The tooltip doesn't work on a disabled button itself */}
+                        <Button variant={"outlined"} disabled={!rule.allowed} onClick={(e) => this.props.buyFromMarket(e, direction)} sx={btnSx}>{label}</Button>
+                    </span>
+                </CustomTooltip>
+            )}
         </span>
     }
 }

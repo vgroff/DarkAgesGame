@@ -117,6 +117,20 @@ describe('trading tab', () => {
         expect(desiredSellProp.currentValue).toBeCloseTo(0.05);
     });
 
+    test('while bankrupt, Buy is disabled and says why, and what you would buy is still shown', async () => {
+        renderSettlement(player);
+        openTab('Trading');
+        fireEvent.click(button('Buy'));
+        act(() => { game.treasury.setNewBaseValue(-1, 'test'); });
+        openTab('Production');
+        openTab('Trading');
+        expect(button('Buy').disabled).toBe(true);
+        expect(button('Sell').disabled).toBe(false);
+        expect(screen.getAllByText(/buying % of/i).length).toBeGreaterThan(0);
+        fireEvent.mouseOver(button('Buy').parentElement);
+        expect(await screen.findByText(/You can't buy while you are bankrupt/)).toBeInTheDocument();
+    });
+
     test('needs roads', () => {
         player.getBuildingByName(Roads.name).forceNewSize(0);
         renderSettlement(player);

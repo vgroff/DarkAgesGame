@@ -503,19 +503,19 @@ describe('4. unclear', () => {
         expect(states).toEqual([0, 0, 1, 1, 0]);
     });
 
-    test('pressing "Sell" while bankrupt can leave you buying and selling the same thing', () => {
-        // Why: the button looks at the current buyProp, which is 0 when bankrupt, and not at the one that returns later
+    test('pressing "Sell" while bankrupt first stops what you would buy later', () => {
+        // The button looks at the buyProp that you chose, not at the 0 of being bankrupt
         const { settlement, marketFor, storage, game } = makeQuietVillage({ stock: { iron: 100 } });
         const market = marketFor(iron);
         const press = direction => settlement.market.changeTrade(market, direction, 0.1);
         press(1);
         setValue(game.treasury, -1);
         press(-1);
-        expectNumbers([market.buyAmount.currentValue, market.actualSellAmount.currentValue], [0, 4]);
+        expectNumbers([market.buyProp.baseValue, market.desiredSellProp.baseValue], [0, 0]);
+        press(-1);
         setValue(game.treasury, 10);
-        expectNumbers([market.buyAmount.currentValue, market.actualSellAmount.currentValue], [4, 4]);
-        expect(storage(iron).amount.currentValue).toBeCloseTo(100);
-        expect(market.netIncome.currentValue).toBeCloseTo(4 * (market.marketSellPrice.currentValue - market.marketBuyPrice.currentValue));
+        expectNumbers([market.buyAmount.currentValue, market.actualSellAmount.currentValue], [0, 4]);
+        expect(storage(iron).amount.currentValue).toBeCloseTo(96);
     });
 
     test('an upgrade destroys the old goods, except what is used that day', () => {

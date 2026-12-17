@@ -268,6 +268,23 @@ describe('rations and the market', () => {
         expectRefused('sell', { ...args, amount: NaN }, /above 0/, getTrade);
     });
 
+    test('while bankrupt, buying is refused, but selling and buying less are not', () => {
+        const args = { settlement: player, resource: Resources.food, amount: 0.1 };
+        const { buyProp, desiredSellProp } = player.market.find(Resources.food);
+        const getChoices = () => [buyProp.baseValue, desiredSellProp.baseValue];
+        expectAllowed('buy', { ...args, amount: 0.2 });
+        game.treasury.setNewBaseValue(-1, 'test');
+        expectRefused('buy', args, /^You can't buy while you are bankrupt$/, getChoices);
+        expectAllowed('sell', args); // Buys less, once the debts are paid
+        expect(getChoices()).toEqual([0.1, 0]);
+        expectAllowed('sell', args);
+        expectAllowed('sell', args);
+        expect(getChoices()).toEqual([0, 0.1]);
+        expectAllowed('buy', args); // Sells less
+        expect(getChoices()).toEqual([0, 0]);
+        expectRefused('buy', args, /bankrupt/, getChoices);
+    });
+
     test('what can not be traded', () => {
         const args = { settlement: player, amount: 0.1 };
         expectRefused('buy', { ...args, resource: Resources.labourTime }, /can't be traded/);

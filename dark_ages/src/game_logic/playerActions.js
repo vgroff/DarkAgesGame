@@ -194,6 +194,9 @@ const marketAction = direction => action({
             || (!marketResource && `${resource.name} can't be traded`)
             || (!canMake(settlement, resource) && `You can't make ${resource.name} yet`)
             || (!(Number.isFinite(amount) && amount > 0) && 'The amount has to be a number above 0')
+            // Buying more is refused, but buying less (Buy while you sell) or selling is still allowed
+            || (settlement.bankrupt.currentValue === 1 && direction > 0 && settlement.market.getTradeVariable(marketResource, direction).sign === 1
+                && 'You can\'t buy while you are bankrupt')
             || (settlement.market.isAtLimit(marketResource, direction)
                 && `You can't ${direction > 0 ? 'buy' : 'sell'} more than ${roundNumber(settlement.market.marketAmountFactor.currentValue)} ${resource.name} per person per day`);
     },
