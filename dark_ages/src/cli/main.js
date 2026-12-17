@@ -119,7 +119,8 @@ export function main(argv, { cwd = process.cwd() } = {}) {
     const { command, words, options } = parseArguments(argv);
     const fileName = path.resolve(cwd, options.game || 'game.json');
     const typed = argv.join(' ');
-    const timing = {};
+    const timing = { moves: 0, days: 0, replay: 0 };
+    const start = performance.now();
     let session = null;
     try {
         if (command === 'help') return { output: showHelp(words[0]), exitCode: 0, timing };
@@ -136,9 +137,9 @@ export function main(argv, { cwd = process.cwd() } = {}) {
         } else {
             file = readGameFile(fileName);
         }
-        const start = performance.now();
+        const replayStart = performance.now();
         session = new Session(file);
-        timing.replay = performance.now() - start;
+        timing.replay = performance.now() - replayStart;
         timing.moves = file.steps.length;
         timing.days = file.day;
 
@@ -155,12 +156,13 @@ export function main(argv, { cwd = process.cwd() } = {}) {
         }
         const isChanged = command === 'new' || command === 'advance' || ACTIONS[command];
         if (isChanged) fs.writeFileSync(fileName, toJson(file));
-        timing.total = performance.now() - start;
+
         return { output: output + showProblems(session.newProblems), exitCode: 0, timing };
     } catch (error) {
         if (error instanceof CliError) return { output: error.message, exitCode: 1, timing };
         return { output: `The command line broke. This is a bug:\n${error.stack}`, exitCode: 2, timing };
     } finally {
         if (session) session.close();
+        timing.total = performance.now() - start;
     }
 }

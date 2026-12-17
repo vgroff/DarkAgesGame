@@ -5,7 +5,7 @@
  * instead of being drawn. So it can't differ from what the UI shows, and follows any change to the tooltips.
  */
 import { Cumulator, CumulatorComponent, TrendingVariable, TrendingVariableComponent, VariableComponent } from '../game_logic/UIUtils';
-import { EventComponent } from '../game_logic/events';
+import { EventComponent } from '../game_logic/events/EventComponent'; // Not in events/index.js
 import { CustomTooltip, HTMLTooltip } from '../game_logic/utils';
 import { Button, Grid } from '@mui/material';
 

@@ -21,7 +21,7 @@ import { CliError } from './session';
 // ─── Finding things by name ───────────────────────────────────────────────────
 
 const settlementOf = game => getPlayerSettlement(game);
-const buildingOptions = game => settlementOf(game).getBuildings().map(building => ({ names: [building.displayName, building.name], value: building.name }));
+const buildingOptions = game => settlementOf(game).getBuildings().map(building => ({ names: [titleCase(building.displayName), building.name], value: building.name }));
 const findBuilding = (game, typed) => findOption(typed, buildingOptions(game), 'building');
 const resourceOptions = list => list.map(resource => ({ names: [resource.name], value: resource.name }));
 const findAnyResource = (typed) => findOption(typed, resourceOptions(Object.values(Resources)), 'good');

@@ -33,9 +33,13 @@ export function readNumber(text, what) {
     return { value: Number(text), isChange: /^[+-]/.test(text.trim()) };
 }
 
-/** Splits the words into a name and a number at the end, e.g. ["iron", "spears", "5"] */
+/**
+ * Splits the words into a name and a number at the end, e.g. ["iron", "spears", "5"]. Without a default number the last
+ * word is always the number, so that a mistake there is reported as such.
+ */
 export function splitNumber(words, defaultNumber) {
     const last = words[words.length - 1];
-    if (last !== undefined && Number.isFinite(Number(last)) && last.trim() !== '') return { name: words.slice(0, -1).join(' '), number: last };
+    const isNumber = last !== undefined && last.trim() !== '' && Number.isFinite(Number(last));
+    if (isNumber || (defaultNumber === undefined && words.length > 1)) return { name: words.slice(0, -1).join(' '), number: last };
     return { name: words.join(' '), number: defaultNumber };
 }

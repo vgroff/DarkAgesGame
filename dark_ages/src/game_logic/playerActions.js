@@ -402,5 +402,5 @@ export const playerActions = {
     research,
     chooseTrait, choosePreset, chooseCulture, chooseReligion, changePrivilege, confirmPrivileges,
     renameSettlement, renameCharacter, renameFaction,
-    chooseForEvent, battleMove, closeBattleReport,
+    readEvent, chooseForEvent, battleMove, closeBattleReport,
 };
