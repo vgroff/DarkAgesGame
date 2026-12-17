@@ -614,6 +614,31 @@ describe('Settlement — tradeFactor', () => {
         // dirt-path tradeFactor (≈0.156). We verify it is a valid non-negative number.
         expect(s.tradeFactor.currentValue).toBeGreaterThanOrEqual(0);
     });
+
+    function addToTradeFactor(settlement, amount) {
+        settlement.tradeFactor.addModifier(new VariableModifier({ startingValue: amount, type: addition }));
+    }
+
+    test('roads have diminishing returns on trade', () => {
+        const s = playerSettlement(freshGame());
+        addToTradeFactor(s, 0.5 - s.tradeFactor.currentValue);
+        expect(s.market.marketAmountFactor.currentValue).toBeCloseTo(0.25 + 0.5**0.75);
+        expect(s.market.marketSellPriceFactor.currentValue).toBeCloseTo(0.65 + 0.28*0.5**0.75);
+        expect(s.market.marketBuyPriceFactor.currentValue).toBeCloseTo(1.35 - 0.28*0.5**0.75);
+    });
+
+    test('a large trade penalty cannot make trading backwards', () => {
+        const s = playerSettlement(freshGame());
+        addToTradeFactor(s, -2); // Blizzard gives -0.5
+        expect(s.tradeFactor.currentValue).toBe(0);
+        expect(s.market.marketAmountFactor.currentValue).toBeCloseTo(0.25);
+        s.market.marketResources.forEach(marketResource => {
+            marketResource.buyProp.setNewBaseValue(1, 'test');
+            expect(marketResource.buyAmount.currentValue).toBeGreaterThan(0);
+            expect(marketResource.netIncome.currentValue).toBeLessThan(0);
+            expect(marketResource.marketSellPrice.currentValue).toBeGreaterThan(0);
+        });
+    });
 });
 
 // ─── Settlement — resource storages ──────────────────────────────────────────

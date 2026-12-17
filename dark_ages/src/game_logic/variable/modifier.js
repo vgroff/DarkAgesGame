@@ -166,7 +166,7 @@ export class VariableModifier extends AbstractModifier {
             biasText = ` with bias ${roundNumber(this.bias, this.variable.displayRound)}`;
         }
         let expText = '';
-        if (this.exp !== 1) {
+        if (this.exponent !== 1) {
             expText = ` with exp ${roundNumber(this.exponent, this.variable.displayRound)}`;
         }
         if (isNaN(scaledValue)) {

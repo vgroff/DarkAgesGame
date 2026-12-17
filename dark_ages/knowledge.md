@@ -271,7 +271,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 #### Market
 - Each settlement has a `Market` with buy/sell proportions per resource
-- `tradeFactor` (boosted by roads) determines max trade volume and price spread
+- `tradeFactor` (boosted by roads, never below 0) determines max trade volume and price spread, with diminishing returns
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)
 - Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier
@@ -522,7 +522,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 - **Trade agreements give the player nothing**: the requested goods are added to the NPC's storage, and the offered goods disappear.
 - **NPC overflow sales are paid into the player's treasury**: income sums over all settlements. **ask**
-- **`tradeFactor` is linear**: `market.js` passes `exp: 0.75` but the modifier reads `exponent`. If corrected, guard against a negative `tradeFactor` (Blizzard), which would give NaN. **ask**
 
 ### Minor
 - `Faction.joinFaction` uses `in` on an array, so the leader is in `members` twice.

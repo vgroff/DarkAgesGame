@@ -19,19 +19,19 @@ export class Market {
         this.marketSellPriceFactor = new Variable({
             name: "market sell price factor", startingValue: (1 - defaultPenalty), max: one,
             modifiers: [
-                new VariableModifier({variable: props.tradeFactor, type: scaledAddition, scale: defaultPenalty*0.8, exp: 0.75})
+                new VariableModifier({variable: props.tradeFactor, type: scaledAddition, scale: defaultPenalty*0.8, exponent: 0.75})
             ]
         });
         this.marketBuyPriceFactor = new Variable({
             name: "market buy price factor", startingValue: 1 + defaultPenalty, min: one, type: multiplication, 
             modifiers: [
-                new VariableModifier({variable: props.tradeFactor, type: scaledAddition, scale: -defaultPenalty*0.8, exp:0.75})
+                new VariableModifier({variable: props.tradeFactor, type: scaledAddition, scale: -defaultPenalty*0.8, exponent: 0.75})
             ]
         });
         this.marketAmountFactor = new Variable({
             name: "market amount factor", startingValue: 0, type: multiplication,
             modifiers: [
-                new VariableModifier({variable: props.tradeFactor, type: scaledAddition, scale: 1, exp:0.75, bias: 0.25})
+                new VariableModifier({variable: props.tradeFactor, type: scaledAddition, scale: 1, exponent: 0.75, bias: 0.25})
             ]
         });
         this.marketResources = this.resourceStorages.map(resourceStorage => {

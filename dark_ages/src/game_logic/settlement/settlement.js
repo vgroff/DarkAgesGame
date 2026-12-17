@@ -153,7 +153,7 @@ export class Settlement {
             new VariableModifier({type: invLogit, customPriority: priority.exponentiation + 1, invLogitSpeed: 4, bias: 1 - maxHappinessProductivityPenalty, scale: maxHappinessProductivityPenalty, startingValue: 0.15})
         ]}))
         this.generalProductivity.addModifier(new VariableModifier({type: roundTo, startingValue: 3, customPriority: 200}));
-        this.tradeFactor = new Variable({name:"trade factor", startingValue: 0});
+        this.tradeFactor = new Variable({name:"trade factor", startingValue: 0, min: zero});
         this.research = createResearchTree();
         this.popDemands = getBasePopDemands();
         this.terrain = props.terrain;

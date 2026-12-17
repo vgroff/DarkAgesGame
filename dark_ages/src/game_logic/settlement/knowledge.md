@@ -46,7 +46,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 7. **`unhealth`** = 1 - health (clamped 0..1)
 8. **Population modifiers**: health and homelessness effects on growth/decline
 9. **`generalProductivity` modifiers**: health invLogit curve, happiness invLogit curve
-10. **`tradeFactor`**: starts at 0; boosted by roads via rationing modifiers
+10. **`tradeFactor`**: starts at 0 (also its minimum); boosted by roads via rationing modifiers
 11. **Research tree** and **pop demands** (`getBasePopDemands()`)
 12. **Rationing loop**: for each pop demand, creates ration Variables and calls `applyRationingModifiers()`
 13. **Housing tracking**: `totalHousedInternal`, `homelessInternal`, `homelessness`
@@ -752,11 +752,11 @@ After all per-resource objects are built:
 ### Price Factors
 
 `defaultPenalty = 0.35`:
-- `marketSellPriceFactor` = 0.65 + tradeFactor × 0.28 (capped at 1.0)
-- `marketBuyPriceFactor` = 1.35 - tradeFactor × 0.28 (floored at 1.0)
-- `marketAmountFactor` = tradeFactor × 1.0 + 0.25 (max trade volume as proportion of population)
+- `marketSellPriceFactor` = 0.65 + tradeFactor^0.75 × 0.28 (capped at 1.0)
+- `marketBuyPriceFactor` = 1.35 - tradeFactor^0.75 × 0.28 (floored at 1.0)
+- `marketAmountFactor` = tradeFactor^0.75 + 0.25 (max trade volume as proportion of population)
 
-All three use `scaledAddition` with `exp=0.75` on `tradeFactor` — diminishing returns on road investment.
+All three use `scaledAddition` with `exponent: 0.75` on `tradeFactor` — diminishing returns on road investment. `tradeFactor` has a minimum of 0: a negative one (Blizzard) would give NaN here.
 
 ### Bankruptcy
 
