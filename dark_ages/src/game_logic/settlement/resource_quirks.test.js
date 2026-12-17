@@ -343,26 +343,13 @@ describe('3. other bugs', () => {
         });
     });
 
-    describe('goods that are put in a storage directly are not shared out until something else happens', () => {
-        // Why: nothing listens to the stock. oneOffDemand() and oneOffSupply() call updateDemands() themselves, but
-        // Settlement.disarmSoldiers() and the starting resources of a scenario set the stock directly.
-        function disarm() {
-            const village = makeQuietVillage({ stock: { ironWeaponry: 5 } });
-            const market = village.marketFor(ironWeaponry);
-            village.settlement.armSoldiers(ironSpears, 5);
-            setValue(market.desiredSellProp, 0.1);
-            village.settlement.disarmSoldiers(ironSpears, 5);
-            const stock = village.storage(ironWeaponry).amount.baseValue;
-            const now = market.actualSellAmount.currentValue;
-            nextDay(village);
-            return [stock, now, market.actualSellAmount.currentValue];
-        }
-        test('today: weapons that come back are only for sale the next day', () => {
-            expectNumbers(disarm(), [5, 0, 4]);
-        });
-        knownBug('they are for sale at once', () => {
-            expect(disarm()[1]).toBeCloseTo(4);
-        });
+    test('weapons that come back from disarmed soldiers are for sale at once', () => {
+        const village = makeQuietVillage({ stock: { ironWeaponry: 5 } });
+        const market = village.marketFor(ironWeaponry);
+        village.settlement.armSoldiers(ironSpears, 5);
+        setValue(market.desiredSellProp, 0.1);
+        village.settlement.disarmSoldiers(ironSpears, 5);
+        expectNumbers([village.storage(ironWeaponry).amount.baseValue, market.actualSellAmount.currentValue], [5, 4]);
     });
 
     describe('after an upgrade the "insufficient input" alert no longer follows the inputs', () => {

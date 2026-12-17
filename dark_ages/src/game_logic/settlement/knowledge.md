@@ -463,7 +463,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 **3. Other bugs**
 1. `expectedExcess` isn't updated when a storage fills up at a tick: 5 of 10 is sold on the first day, and also on every day after. This partly hides 1.3 for overflow.
 2. For the same reason, demolishing a full storage building sells the same goods again every day, forever.
-3. Setting `amount` directly (`disarmSoldiers()`, starting resources of a scenario) doesn't share out the new stock until something else changes or the next tick.
+3. Setting `amount` directly (only the starting resources of a scenario still do) doesn't share out the new stock until something else changes or the next tick.
 4. After an upgrade or downgrade the "Insufficient input" alert only updates when the number of workers changes.
 5. An upgrade or downgrade moves a building to the end of the queue for its inputs, so the order of upgrading decides who gets a scarce input.
 6. Changes below 0.002% of a stock are lost at the tick. Only matters for labour time and research, which have no limit.
