@@ -1,0 +1,81 @@
+# LLM playtesting
+
+Agreed with Vincent, 2026-12-17. Not built yet.
+
+**Goal:** LLM agents play the game through a command line, to find bugs, exploits and confusing bits, and to collect data on how well different players do.
+
+## Order of work
+
+1. Gameplay bug fixes
+2. Resource system: extensive unit and end-to-end tests on the current code first, then the two approved changes (see below)
+3. Job priority experiment (see below)
+4. Events cleanup, then `settlement.js`
+5. Shared player actions, CLI and automatic checks
+6. LLM playtests
+7. Settlement AI cleanup and retraining. This is last because earlier steps change the rules it learns from
+
+### Resource system (approved changes)
+
+- Bank every storage first, then share out resources. Today, output made from an input that runs out can be lost.
+- Share out in one pass, producers before consumers, so the result doesn't depend on click order. Today, tavern and brewery can settle on different answers for the same setup. This gives the brewery scarce food before the tavern.
+
+### Job priority (test before changing)
+
+`Settlement.calculateBuildingJobPriority` gives buildings whose inputs are satisfied a 0.1x priority, which looks backwards. It may be helping by accident, e.g. by favouring the peat bog over the charcoal kiln. Compare both versions across terrains and stages of the game. Fix it only if nothing gets worse; otherwise work out what it was doing.
+
+## Shared player actions
+
+One module holds everything a player can do, along with the rules for when it is allowed. The UI, CLI and AI all use it. Today some rules live only in button code, which is how upgrades came to ignore their cost.
+
+## CLI
+
+Rough shape:
+
+```
+new --seed 42
+status
+inspect happiness --depth 3
+assign farm +3
+build housing
+advance --until-event
+```
+
+- A game is a **seed plus a list of actions**, and is replayed from the start for each command. No save/load is needed, and every bug report can be reproduced exactly.
+- The seed also generates the start: character, culture, religion, traits, terrain, settlement and scenario.
+- Use a separate random stream for harvests and for each event type. Otherwise one different choice changes every later roll, and players on the same seed can't be compared.
+- `inspect` works on any Variable the player could hover over, and shows the same breakdown as its tooltip.
+
+## Automatic checks
+
+Run after every action and every day. Worth spending time on. First ideas:
+
+- No NaN or infinite values
+- No negative population, stock or workers
+- Every Variable matches its own base value and modifiers
+- Goods are conserved: stock changes equal production minus use, sales and losses
+- Workers never exceed population or jobs, and army strength matches the units
+- Nothing throws or logs an error, and the clock is never left stuck
+- The number of subscriptions doesn't keep growing
+- Text matches reality: promised costs, effects and durations are what actually happens
+
+## Testers
+
+- **Plays to win**
+- **Exploit hunter**
+- **Odd inputs:** strange orders, extremes, doing and undoing things
+- **New player:** reports what is confusing
+
+Testers get only what a real player would: a CLI version of the in-game tutorial. They don't see the source code or these notes. Each writes a short review at the end: what happened, what was fun, what was confusing, and suspected bugs with seed and day. Reproduce a reported bug before treating it as real.
+
+## Data
+
+There is no single score yet: collect data and see. Record per day: population, happiness, health, support, treasury, stock, research, army, events, and whether the settlement was lost.
+
+Useful comparisons on the same seeds are LLM players, doing nothing, and simple auto-assign. The existing AI only assigns workers, so include it only where the comparison is fair, for example worker assignment alone.
+
+## Settlement AI ideas
+
+- Find the ceiling: move one worker at a time while the score improves, and compare that with the trained AI
+- Score over time rather than on day 0 only, so stockpiles and winter matter
+- Remove duplicated scoring formulas, and make training a script rather than a Jest test
+- Retrain: the support reward had a typo, and the rules have changed
