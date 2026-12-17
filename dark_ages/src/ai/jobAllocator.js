@@ -140,21 +140,97 @@ export function planJobs(settlement, params = DEFAULT_AI_PARAMS, trace = null) {
 }
 
 /**
+ * How far the production of an allocation is from what the parameters want, by the AI's own model. 0 is ideal.
+ *
+ * For each resource that can be made, with x = production per person / ideal (as in scoreResource):
+ *   importance × (1 - x)² / 2 below the ideal, (x - 1)² / (2 × importance) above it.
+ * The score of scoreResource() is how fast this falls as x rises, so planJobs() hires for the resource where it falls
+ * fastest. It is a weighted squared distance from the ideal, so it can be compared between allocations of one
+ * settlement on one day, not between settlements.
+ *
+ * @param {number[]} jobs - workers for each of settlement.resourceBuildings
+ */
+export function rateJobs(settlement, jobs, params = DEFAULT_AI_PARAMS) {
+    const { population, buildings, goods } = readSettlement(settlement);
+    // Producers first, as the game shares out inputs
+    for (const building of producersFirst(buildings)) {
+        const count = jobs[buildings.indexOf(building)];
+        for (let i = 0; i < count; i++) hire(building, goods);
+    }
+    const canBeMade = new Set(buildings.filter(({ totalJobs, outputPerWorker }) => totalJobs > 0 && outputPerWorker > 0)
+        .map(({ output }) => output));
+    let distance = 0;
+    for (const [resource, { made, idealRation }] of goods) {
+        if (!canBeMade.has(resource) || !AI_RESOURCE_NAMES.includes(resource.name) || population <= 0) continue;
+        const importance = params.resourceImportance[resource.name];
+        const x = made / population / (params.idealProductionPerCapita[resource.name] * idealRation);
+        distance += x < 1 ? importance * (1 - x) ** 2 / 2 : (x - 1) ** 2 / (2 * importance);
+    }
+    return distance;
+}
+
+/** The buildings in an order where those that make an input come before those that use it */
+function producersFirst(buildings) {
+    const depths = new Map();
+    const getDepth = (building, path = []) => {
+        if (path.includes(building)) return 0; // A circle; doesn't happen in the game
+        if (!depths.has(building)) {
+            const producers = buildings.filter(other => building.inputs.some(({ resource }) => resource === other.output));
+            depths.set(building, Math.max(0, ...producers.map(producer => getDepth(producer, [...path, building]) + 1)));
+        }
+        return depths.get(building);
+    };
+    return [...buildings].sort((a, b) => getDepth(a) - getDepth(b));
+}
+
+/**
  * Assign everyone according to planJobs(). People move one by one, so that no building is ever much emptier than it
  * was or will be: health reacts to every step, and may not recover.
  */
 export function allocateJobs(settlement, params = DEFAULT_AI_PARAMS, trace = null) {
-    const plan = planJobs(settlement, params, trace);
+    moveWorkers(settlement, planJobs(settlement, params, trace));
+}
+
+/**
+ * Move workers towards a plan, one by one. The unemployed are always hired, and people always leave jobs that the plan
+ * doesn't have room for if there are too few people; only moves from one job to another are limited.
+ *
+ * @param {number[]} plan - workers for each of settlement.resourceBuildings
+ * @param {number} maxMoves - at most this many people change jobs. The moves are spread over the buildings
+ * @returns {number} how many people changed jobs
+ */
+export function moveWorkers(settlement, plan, maxMoves = Infinity) {
     const buildings = settlement.resourceBuildings;
     const changes = buildings.map((building, i) => plan[i] - building.filledJobs.currentValue);
-    const toHire = buildings.flatMap((building, i) => Array(Math.max(0, changes[i])).fill(building));
-    const toLeave = buildings.flatMap((building, i) => Array(Math.max(0, -changes[i])).fill(building));
+    const toHire = takeTurns(buildings, changes);
+    const toLeave = takeTurns(buildings, changes.map(change => -change));
     const addWorkers = (building, amount) => building.setNewFilledJobs(building.filledJobs.currentValue + amount);
     while (toHire.length > toLeave.length) {
         addWorkers(toHire.shift(), 1);
     }
-    while (toLeave.length > 0) {
+    let moves = 0;
+    while (toLeave.length > toHire.length) {
         addWorkers(toLeave.shift(), -1);
-        if (toHire.length > 0) addWorkers(toHire.shift(), 1);
     }
+    while (toLeave.length > 0 && moves < maxMoves) {
+        addWorkers(toLeave.shift(), -1);
+        addWorkers(toHire.shift(), 1);
+        moves++;
+    }
+    return moves;
+}
+
+/** Each building as often as its count, if positive, taking turns: [a, a, b] -> [a, b, a] */
+function takeTurns(buildings, counts) {
+    const result = [];
+    const left = counts.map(count => Math.max(0, count));
+    while (left.some(count => count > 0)) {
+        left.forEach((count, i) => {
+            if (count > 0) {
+                result.push(buildings[i]);
+                left[i]--;
+            }
+        });
+    }
+    return result;
 }

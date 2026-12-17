@@ -17,9 +17,10 @@
  *   - Research unlocks (none, basic, advanced)
  *   - Population size: paired with research level (none→40, basic→60, advanced→80)
  *
- * This gives 4 × 3 = 12 training scenarios.
+ * This gives 4 × 3 = 12 training scenarios. HELD_OUT_SCENARIOS are 12 others, with more people and other
+ * building sizes, to check that what was learned works elsewhere too.
  *
- * Note that the building sizes ignore research: even with no research there are breweries, iron mines etc.
+ * Buildings that research unlocks only exist if that research is done, like in a real game.
  */
 
 import {
@@ -29,16 +30,18 @@ import {
 } from '../game_logic/settlement/building.js';
 import { Resources } from '../game_logic/settlement/resource.js';
 import { Research } from '../game_logic/settlement/research.js';
+import { UnlockBuildingBonus } from '../game_logic/settlement/bonus.js';
 import { Farmlands, Marshlands, Woodlands, Mountains } from '../game_logic/settlement/terrain.js';
 import {
     NobleUpbringing, Strategic, Brave, Officer, Sword,
 } from '../game_logic/character.js';
+import { seededRandom } from './random.js';
 
 // ---------------------------------------------------------------------------
 // Research preset arrays
 // ---------------------------------------------------------------------------
 
-/** No research, so no bonuses and no upgrades. All buildings exist anyway, see buildingSizesForPop(). */
+/** No research, so no bonuses, upgrades or buildings that need research */
 const RESEARCH_NONE = [];
 
 /** The first research of most categories */
@@ -77,16 +80,19 @@ const RESEARCH_ADVANCED = [
 
 /**
  * Building sizes for a given population. There are more jobs than people, so the AI has a real choice.
+ * Buildings that need research that isn't done get size 0.
  *
  * @param {number} pop - population size
+ * @param {string[]} preResearched - names of the research that is done
+ * @param {() => number} random - if given, each size is also multiplied by a random number from 0.5 to 1.5
  * @returns {object} startingBuildingSizes map
  */
-function buildingSizesForPop(pop) {
+function buildingSizesForPop(pop, preResearched, random = null) {
     // Scale building sizes roughly with population.
     // These are generous sizes — the AI will have plenty of buildings to staff.
     const scale = pop / 40; // 1.0 at pop=40, 2.0 at pop=80, 3.0 at pop=120
-    const s = (base) => Math.max(1, Math.round(base * scale));
-    return {
+    const s = (base) => Math.max(1, Math.round(base * scale * (random ? 0.5 + random() : 1)));
+    const sizes = {
         [Storage.name]:          s(3),
         [Farm.name]:             s(6),
         [Housing.name]:          s(4),
@@ -107,6 +113,28 @@ function buildingSizesForPop(pop) {
         [Church.name]:           s(2),
         [Tavern.name]:           s(3),
     };
+    const locked = getBuildingsLockedByResearch(preResearched);
+    return Object.fromEntries(Object.entries(sizes).map(([name, size]) => [name, locked.has(name) ? 0 : size]));
+}
+
+/**
+ * The buildings that some research unlocks, but none of the research that is done. They come from the research
+ * tree itself, so they stay right when the tree changes.
+ *
+ * @param {string[]} preResearched - names of the research that is done
+ * @returns {Set<string>} building names
+ */
+export function getBuildingsLockedByResearch(preResearched) {
+    const locked = new Set();
+    const unlocked = new Set();
+    for (const research of Object.values(Research.tree).flat()) {
+        for (const bonus of research.researchBonuses) {
+            if (!(bonus instanceof UnlockBuildingBonus)) continue;
+            (preResearched.includes(research.name) ? unlocked : locked).add(bonus.buildingName);
+        }
+    }
+    unlocked.forEach(name => locked.delete(name));
+    return locked;
 }
 
 /**
@@ -194,32 +222,45 @@ const RESEARCH_PRESETS = [
 ];
 
 /**
+ * @param {number} popFactor - times the population of the research preset
+ * @param {() => number} random - if given, building sizes vary at random, see buildingSizesForPop()
+ */
+function createScenarios(idPrefix, popFactor, random = null) {
+    const scenarios = [];
+    for (const terrain of TERRAINS) {
+        for (const researchPreset of RESEARCH_PRESETS) {
+            const pop = Math.round(researchPreset.pop * popFactor);
+            scenarios.push({
+                ...SHARED_BASE,
+                id: `${idPrefix}_${terrain}_${researchPreset.label}_pop${pop}`,
+                name: `AI Training: ${terrain} / ${researchPreset.label} research / pop ${pop}`,
+                description: `AI training scenario: ${terrain} terrain, ${researchPreset.label} research, population ${pop}.`,
+                playerTerrain: terrain,
+                startingPopulation: pop,
+                preResearched: researchPreset.preResearched,
+                startingBuildingSizes: buildingSizesForPop(pop, researchPreset.preResearched, random),
+                startingBuildingUpgrades: researchPreset.upgrades,
+            });
+        }
+    }
+    return scenarios;
+}
+
+/**
  * The full training scenario matrix: 4 terrains × 3 research levels = 12 scenarios.
  * Population is paired with research level: none→40, basic→60, advanced→80.
  * @type {Array<object>}
  */
-export const TRAINING_SCENARIOS = [];
+export const TRAINING_SCENARIOS = createScenarios('ai_training', 1);
 
-for (const terrain of TERRAINS) {
-    for (const researchPreset of RESEARCH_PRESETS) {
-        const pop = researchPreset.pop;
-        TRAINING_SCENARIOS.push({
-            ...SHARED_BASE,
-            id: `ai_training_${terrain}_${researchPreset.label}_pop${pop}`,
-            name: `AI Training: ${terrain} / ${researchPreset.label} research / pop ${pop}`,
-            description: `AI training scenario: ${terrain} terrain, ${researchPreset.label} research, population ${pop}.`,
-            playerTerrain: terrain,
-            startingPopulation: pop,
-            preResearched: researchPreset.preResearched,
-            startingBuildingSizes: buildingSizesForPop(pop),
-            startingBuildingUpgrades: researchPreset.upgrades,
-        });
-    }
-}
+/**
+ * Not for training, only to check the result: the same terrains and research, with 25% more people (50, 75 and
+ * 100) and other building sizes, so other choices.
+ */
+export const HELD_OUT_SCENARIOS = createScenarios('ai_held_out', 1.25, seededRandom(2026));
 
 /** For quick runs during development */
 export const QUICK_TRAINING_SCENARIOS = TRAINING_SCENARIOS.filter(s =>
     (s.playerTerrain === Farmlands.name || s.playerTerrain === Marshlands.name) &&
     s.id.includes('_basic_')
 );
-

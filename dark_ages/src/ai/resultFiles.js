@@ -1,9 +1,10 @@
-/** Saving and loading the results of training, in src/ai/ga_results/ (not in git) */
+/** Saving and loading the results of training, in src/ai/ga_results/ (not in git), and the parameters, in src/ai/params/ */
 
 import fs from 'fs';
 import path from 'path';
 
 export const RESULTS_FOLDER = path.join(__dirname, 'ga_results');
+export const PARAMS_FOLDER = path.join(__dirname, 'params');
 
 /** @returns {string} the path of the file */
 export function saveResult(filename, data) {
@@ -31,6 +32,17 @@ export function loadResults(which, rewardName) {
         if (which === 'latest') filenames = filenames.slice(-1);
     }
     return filenames.map(filename => JSON.parse(fs.readFileSync(path.join(RESULTS_FOLDER, filename), 'utf8')));
+}
+
+/** Makes `params` those of the reward, see getAIParams(). @returns {string} the path of the file */
+export function saveParams(rewardName, params) {
+    const file = path.join(PARAMS_FOLDER, `${rewardName}.json`);
+    const round = values => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Number(value.toPrecision(4))]));
+    fs.writeFileSync(file, JSON.stringify({
+        idealProductionPerCapita: round(params.idealProductionPerCapita),
+        resourceImportance: round(params.resourceImportance),
+    }, null, 4) + '\n');
+    return file;
 }
 
 export function getTimestamp() {

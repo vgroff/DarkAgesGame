@@ -7,13 +7,20 @@
  *   CI=true npx react-scripts test --watchAll=false --maxWorkers=2 --testPathPattern src/ai -u
  */
 
-import { arrayToParams, DEFAULT_AI_PARAMS, paramsToArray } from './aiParams.js';
+import { arrayToParams, DEFAULT_AI_PARAMS, getAIParams, HAND_SET_AI_PARAMS, paramsToArray } from './aiParams.js';
 import { runGA } from './geneticAlgorithm.js';
 import { evaluateScenario, fromHealthyStart, HeadlessRunner } from './headlessRunner.js';
-import { planJobs, scoreResource } from './jobAllocator.js';
+import { moveWorkers, planJobs, rateJobs, scoreResource } from './jobAllocator.js';
 import { getJobs, setJobs } from './localSearch.js';
 import { seededRandom } from './random.js';
-import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenarios.js';
+import { REWARD_FUNCTIONS } from './rewardFunctions.js';
+import {
+    getBuildingsLockedByResearch, HELD_OUT_SCENARIOS, QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS,
+} from './trainingScenarios.js';
+import { Apothecary, Brewery, CharcoalKiln, Farm, IronMine, LumberjacksHut, Stonecutters } from '../game_logic/settlement/building.js';
+import { UnlockBuildingUpgradeBonus } from '../game_logic/settlement/bonus.js';
+import { Research } from '../game_logic/settlement/research.js';
+import { Resources } from '../game_logic/settlement/resource.js';
 
 // jsdom doesn't have these, and variable.js uses them
 global.URL.createObjectURL = () => 'blob:mock';
@@ -83,12 +90,89 @@ describe('planJobs', () => {
     });
 });
 
-test('scoreResource', () => {
-    const params = { idealProductionPerCapita: { coal: 0.8 }, resourceImportance: { coal: 2 } }; // With ration 0.5 we want 0.4
-    expect(scoreResource('coal', 0, 0.5, params)).toBeCloseTo(2); // Nothing: the importance
-    expect(scoreResource('coal', 0.3, 0.5, params)).toBeCloseTo(0.5); // A quarter short, times 2
-    expect(scoreResource('coal', 0.4, 0.5, params)).toBeCloseTo(0);
-    expect(scoreResource('coal', 0.6, 0.5, params)).toBeCloseTo(-0.25); // Half too much, divided by 2
+describe('rateJobs', () => {
+    // 12 people want 12 food, 12 coal and 6 wood (for 6 at the kiln, who need 1 each)
+    const params = {
+        idealProductionPerCapita: { ...PARAMS.idealProductionPerCapita, wood: 0.5 },
+        resourceImportance: { ...PARAMS.resourceImportance, food: 2, wood: 1 },
+    };
+
+    test('0 at the ideal, and squared distances from it, weighted by importance', () => {
+        const settlement = createSimpleSettlement({});
+        expect(rateJobs(settlement, [12, 6, 6], params)).toBeCloseTo(0, 6);
+        expect(rateJobs(settlement, [6, 6, 6], params)).toBeCloseTo(2 * 0.5 ** 2 / 2, 6); // Half the food
+        expect(rateJobs(settlement, [18, 6, 6], params)).toBeCloseTo(0.5 ** 2 / 2 / 2, 6); // Half too much
+        expect(rateJobs(settlement, [12, 6, 0], params)).toBeCloseTo(0.5 + 0.5, 6); // No wood, so no coal either
+    });
+
+    test('the plan is at least as good as other allocations', () => {
+        const settlement = createSimpleSettlement({});
+        const plan = planJobs(settlement, params);
+        for (const other of [[4, 4, 4], [8, 2, 2], [6, 4, 2], [5, 4, 3]]) {
+            expect(rateJobs(settlement, plan, params)).toBeLessThanOrEqual(rateJobs(settlement, other, params));
+        }
+    });
+});
+
+test('moveWorkers moves at most as many as asked, spread over the buildings, and always hires the unemployed', () => {
+    const settlement = createSimpleSettlement({ population: 12 });
+    setJobs(settlement, [10, 0, 0]); // 2 unemployed
+    expect(moveWorkers(settlement, [4, 4, 4], 2)).toBe(2);
+    expect(getJobs(settlement)).toEqual([8, 2, 2]);
+    expect(moveWorkers(settlement, [4, 4, 4])).toBe(4);
+    expect(getJobs(settlement)).toEqual([4, 4, 4]);
+});
+
+describe('parameters per reward', () => {
+    test('balanced is the default, and a reward without its own parameters gets the hand-set ones', () => {
+        expect(getAIParams()).toBe(DEFAULT_AI_PARAMS);
+        expect(getAIParams('balanced')).toBe(DEFAULT_AI_PARAMS);
+        expect(getAIParams('happiness')).toBe(HAND_SET_AI_PARAMS);
+    });
+
+    test.each(['balanced', 'survivalist', 'expansionist', 'warlord'])('%s has a value for every resource', rewardName => {
+        expect(arrayToParams(paramsToArray(getAIParams(rewardName)))).toEqual(getAIParams(rewardName));
+    });
+});
+
+describe('training scenarios respect research', () => {
+    test('what research unlocks comes from the research tree', () => {
+        const locked = getBuildingsLockedByResearch([]);
+        for (const building of [Brewery, Apothecary, IronMine, Stonecutters]) expect(locked).toContain(building.name);
+        for (const building of [Farm, LumberjacksHut, CharcoalKiln]) expect(locked).not.toContain(building.name);
+        expect(getBuildingsLockedByResearch([Research.tree.brewing[0].name])).not.toContain(Brewery.name);
+    });
+
+    test.each([...TRAINING_SCENARIOS, ...HELD_OUT_SCENARIOS].map(scenario => [scenario.id, scenario]))('%s', (_, scenario) => {
+        const locked = getBuildingsLockedByResearch(scenario.preResearched);
+        const built = Object.entries(scenario.startingBuildingSizes).filter(([, size]) => size > 0).map(([name]) => name);
+        expect(built.filter(name => locked.has(name))).toEqual([]);
+        const unlockedUpgrades = scenario.preResearched.flatMap(name => Object.values(Research.tree).flat()
+            .find(research => research.name === name).researchBonuses
+            .filter(bonus => bonus instanceof UnlockBuildingUpgradeBonus)
+            .map(bonus => `${bonus.buildingName}: ${bonus.upgradeName}`));
+        const runner = new HeadlessRunner(scenario);
+        const upgrades = Object.entries(scenario.startingBuildingUpgrades).map(([name, index]) =>
+            `${name}: ${runner.settlement.getBuildingByName(name).upgrades[index].name}`);
+        runner.destroy();
+        expect(upgrades.filter(upgrade => !unlockedUpgrades.includes(upgrade))).toEqual([]);
+    });
+});
+
+test('the economic reward counts what is left over, so wood that becomes charcoal only counts as charcoal', () => {
+    const runner = new HeadlessRunner(TRAINING_SCENARIOS[0]);
+    const { settlement } = runner;
+    const storages = settlement.resourceStorages.filter(storage => settlement.idealPrices[storage.resource.name] > 0);
+    const valueOf = getAmount => 0.1 * storages.reduce((total, storage) =>
+        total + getAmount(storage) * settlement.idealPrices[storage.resource.name], 0) / settlement.populationSizeExternal.currentValue;
+    const wood = settlement.resourceStorages.find(storage => storage.resource === Resources.wood);
+    const coal = settlement.resourceStorages.find(storage => storage.resource === Resources.coal);
+    expect(coal.supply.variable.currentValue).toBeGreaterThan(0);
+    expect(wood.demand.variable.currentValue).toBeGreaterThan(0); // Only the kilns use wood
+    const everythingMade = valueOf(storage => storage.supply.variable.currentValue);
+    const woodUsed = valueOf(storage => storage === wood ? storage.demand.variable.currentValue : 0);
+    expect(REWARD_FUNCTIONS.economic(settlement)).toBeCloseTo(everythingMade - woodUsed, 10);
+    runner.destroy();
 });
 
 describe('in a real game', () => {

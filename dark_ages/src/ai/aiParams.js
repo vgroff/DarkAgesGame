@@ -10,11 +10,12 @@
  *   - resourceImportance: how much to weight this resource when underproducing vs
  *     overproducing. Higher = more aggressively staff buildings for this resource.
  *
- * The genetic algorithm can tune these. The defaults are tuned by hand, and haven't been trained on the
- * current rules of the game.
+ * The genetic algorithm tunes these, separately for each reward (see rewardFunctions.js), so that an NPC can have
+ * its own style. The trained ones are in params/<reward>.json. getAIParams() gives them by the name of the reward.
  */
 
 import { Resources } from '../game_logic/settlement/resource.js';
+import { DEFAULT_REWARD_FUNCTION } from './rewardFunctions.js';
 
 /** All resources that are made by workers. Not housing and roads, which only depend on the size of the building. */
 export const AI_RESOURCE_NAMES = [
@@ -40,7 +41,7 @@ export const AI_RESOURCE_NAMES = [
 ];
 
 /**
- * Default parameter set — hand-tuned starting values.
+ * Hand-tuned values, where training started. Used for rewards that have no trained parameters.
  *
  * idealProductionPerCapita:
  *   For resources with a pop demand (food, coal, beer, medicinalHerbs):
@@ -53,7 +54,7 @@ export const AI_RESOURCE_NAMES = [
  *   Higher = more aggressively staff this building when underproducing.
  *   Lower = less penalty for overproducing.
  */
-export const DEFAULT_AI_PARAMS = {
+export const HAND_SET_AI_PARAMS = {
     idealProductionPerCapita: {
         [Resources.food.name]:           0.7,   // multiplier on ideal ration (0.7 = 70% of ideal)
         [Resources.coal.name]:           0.7,   // multiplier on ideal ration
@@ -97,6 +98,16 @@ export const DEFAULT_AI_PARAMS = {
         [Resources.bows.name]:           0.5,
     },
 };
+
+/** Trained parameters, by the name of the reward they were trained for */
+export const TRAINED_AI_PARAMS = {};
+
+/** The parameters for a reward. `balanced` is the one for the player's helper. */
+export function getAIParams(rewardName = DEFAULT_REWARD_FUNCTION) {
+    return TRAINED_AI_PARAMS[rewardName] ?? HAND_SET_AI_PARAMS;
+}
+
+export const DEFAULT_AI_PARAMS = getAIParams(DEFAULT_REWARD_FUNCTION);
 
 /**
  * Creates a flat array of all parameter values for a given params object.
