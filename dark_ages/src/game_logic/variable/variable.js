@@ -379,61 +379,29 @@ export class VariableComponent extends React.Component {
             throw Error('need a variable to show')
         }
         super(props);
-        this.printSubs = props.printSubs || false;
-        this.subscribed = false;
-        this.ingestProps(props, false);
-        if (this.variable) {
-            this.state = {variable: this.variable};
-        } else {
-            this.state = {variable: 'nan'};
-        }
-        // console.log('new var created ' + this.variable.name + ' subbed: ' + this.variable.subscriptions);
     }
-    ingestProps(props, forceSubscribe=false) {
-        let wasSubscribed = this.subscribed;
-        if (wasSubscribed) {
-            this.variable.unsubscribe(this.callback);
-            this.subscribed = false
-            if (this.printSubs) {
-                console.log(`${this.name} component unsubscribed from ${this.variable.name}`)
-            }
-        }
-        this.variable = props.variable;
-        if (wasSubscribed || forceSubscribe) {
-            this.trySubscribe();
-        }
-        // console.log('new props on var ' + this.variable.name);
-    }
-    componentDidUpdate(prevProps) {
-        if (prevProps.variable !== this.props.variable) {
-            if (!this.props.variable) {
-                throw Error('no variable');
-            }
-            this.ingestProps(this.props);
-        }
+    /** Always the current one: the props can change, e.g. when the player looks at another settlement */
+    get variable() {
+        return this.props.variable;
     }
     componentDidMount() {
-        this.trySubscribe();
+        this.subscribe();
+    }
+    componentDidUpdate() {
+        if (this.subscribedTo !== this.variable) {
+            this.unsubscribe();
+            this.subscribe();
+        }
     }
     componentWillUnmount() {
-        if (this.subscribed) {
-            this.variable.unsubscribe(this.callback);
-            this.subscribed = false            
-        }
+        this.unsubscribe();
     }
-    trySubscribe() {
-        if (!this.subscribed) {
-            let self = this;
-            if (this.variable) {
-                this.callback = this.variable.subscribe(() => {
-                    self.setState({variable:self.variable})
-                }, 0, 'display');
-                this.subscribed = true;
-                if (this.printSubs) {
-                    console.log(`Component subscribed to ${this.variable.name}`)
-                }
-            }
-        }
+    subscribe() {
+        this.subscribedTo = this.variable;
+        this.subscription = this.variable.subscribe(() => { this.forceUpdate(); }, 0, 'display');
+    }
+    unsubscribe() {
+        this.subscribedTo.unsubscribe(this.subscription);
     }
     render (extraChildren, extraStyle, miscProps={}) {
         let alerts = this.variable.visualAlerts ? this.variable.visualAlerts(this.variable) : null;

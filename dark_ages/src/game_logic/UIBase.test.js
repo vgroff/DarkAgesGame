@@ -6,7 +6,7 @@
 
 import { act, render, screen } from '@testing-library/react';
 import React from 'react';
-import { knownBug, setValue } from './settlement/resourceTestHelpers';
+import { setValue } from './settlement/resourceTestHelpers';
 import UIBase from './UIBase';
 import { Variable } from './variable/variable';
 
@@ -83,19 +83,16 @@ describe('Variables that depend on the props', () => {
         expect(screen.getByText('8 2')).toBeInTheDocument();
     });
 
-    knownBug('something that a character does not have is simply not shown', () => {
-        // It keeps trying to subscribe to the missing one, until React gives up. No component does this now
+    test('something that a character does not have is simply not shown', () => {
         class Optional extends Following {
             childRender() {
                 return <p>{this.props.character.skill.currentValue} and no gold</p>;
             }
         }
-        const error = jest.spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            expect(() => render(<Optional character={{ skill: makeVariable(1) }} />)).not.toThrow();
-            expect(screen.getByText('1 and no gold')).toBeInTheDocument();
-        } finally {
-            error.mockRestore();
-        }
+        const character = { skill: makeVariable(1) };
+        render(<Optional character={character} />);
+        expect(screen.getByText('1 and no gold')).toBeInTheDocument();
+        change(character.skill, 2);
+        expect(screen.getByText('2 and no gold')).toBeInTheDocument();
     });
 });

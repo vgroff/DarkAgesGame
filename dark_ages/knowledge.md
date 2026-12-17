@@ -101,6 +101,11 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `settlement/resource_flow.test.js` — real games over many days: all goods are accounted for, and the order of clicks doesn't matter
 - `settlement/resource_quirks.test.js` — odd behaviour of the resource system as it is today, with exact numbers, and known bugs (see the catalogue in `settlement/knowledge.md`)
 
+In `src/playtest/` (see `src/playtest/knowledge.md`):
+- `checks.test.js` — breaks a game on purpose, once for every automatic check, to show that the check notices it
+- `inspect.test.js` — finding Variables by path, showing them as text the way their tooltips do, and repeating games from a seed
+- `randomPlay.test.js` — a few short games with random moves and all checks. `node src/playtest/run.js` plays many, and reports the problems with the shortest moves that lead to them
+
 To run only specific test files:
 
 ```sh
@@ -132,6 +137,7 @@ dark_ages/
       geneticAlgorithm.js         # runGA() — tunes AI params via genetic algorithm
       index.js                    # Re-export barrel
       knowledge.md                # AI assistant notes for the AI module
+    playtest/                     # Checks that look for problems while the game is played, a random player, and Variables as text (see its knowledge.md)
     game_logic/
       config.js                   # Global UI config (buttonVariant)
       game.js                     # Game class: top-level orchestrator; accepts scenario config
@@ -343,7 +349,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `setModifiers()` (and so `removeModifier()`) unsubscribes from modifiers that are no longer used
 - A `VariableModifier` listens to its variable only while something is subscribed to the modifier, so a dropped modifier leaves nothing behind, and it can be added back later
 - `UIBase` components unsubscribe in `componentWillUnmount`
-- `VariableComponent` handles prop changes via `componentDidUpdate` → `ingestProps`
+- `VariableComponent` always shows `props.variable`, and moves its subscription in `componentDidUpdate`
 
 ## Development Guidelines
 
@@ -512,6 +518,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Conditional variables — take a boolean or two variables to compare, return different results
 - Building upkeep costs
 - Food decay
+- When a leader leaves a faction, or a faction loses all its members: give it a new leader (the oldest member, or a new character), or let it disappear. Today it keeps the old leader, also with no members
 - Let the player set which buildings get scarce goods first. For now, producers go before the users of their product (`settlement/allocation.js`)
 
 ### AI System (`src/ai/`)
@@ -548,35 +555,23 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 ## Known Bugs & Issues
 
-> Found 2026-12-17 by running the real game code headlessly in a temporary harness (not the Jest suite). Fixed ones are struck through. Items marked **ask** may be intended or affect balance: check with the developer first.
+> Found 2026-12-17 by running the real game code headlessly in a temporary harness (not the Jest suite). Fixed ones are removed. Items marked **ask** may be intended or affect balance: check with the developer first.
 
 
 ### Moderate
-- ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
-- ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
-- ~~**Selling off a stock loses a day of income.**~~ Fixed 2026-12-17: at a tick, everything that was shown during the day is banked before anything is shared out again (`settlement/allocation.js`).
-- ~~**Event choices leak subscriptions**~~ Fixed 2026-12-17: choices are made once each time an event happens, and stop listening to the leader's skills when it ends.
-- ~~**Pestilence was too harsh.**~~ Fixed 2026-12-17: the damage is now the larger of the roll and the minimum of its severity, instead of their sum.
-- ~~**Archers couldn't be hurt in melee.**~~ Fixed 2026-12-17: the fighters fall first, and the casualties that are left over are archers, on both sides.
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
-- ~~**On the first day, trying a ration and putting it back can ruin a new village**~~ Fixed 2026-12-17: every village, also the NPC's, starts with one day of food and coal, as much as its people need at a full ration (`Settlement.stockFirstDay()`). Scenarios with their own `startingResources` keep theirs. Tested for several populations and terrains in `game.test.js`.
-- ~~**The NPC accepts the wrong trades**~~ Fixed 2026-12-17: the NPC now accepts if what it gets is worth at least what it gives, at its own market prices, and it can deliver (`judgeTrade()` in `diplomacy.js`, see `plans/npc_trade_acceptance.md`).
-- **The player is shown wrong chances if a skill pushes them above 100% or below 0%**: `getProbabilities()` limits the chance to 0-1 and `rollSuccess()` doesn't. At 150%, a major success is shown as 33% but is 49.5%. In `rolling.test.js`.
+- **The population can go below 0**: events that kill people (fire, wolves, bandits) don't stop at 0, and a village near 0 that starves then has -4 people, with production below 0. Found by the random games in `src/playtest/` (seed 39, day 50, before the rework of goods).
 
 ### Minor
-- A tooltip can be out of date: if the base value of a Variable changes but the result doesn't, it still shows the old base value (e.g. changing how much to buy while bankrupt). In `variable/variable_display.test.js`, like the next four.
-- The "(+5)" of a `Cumulator` is wrong if its base value changes while it stays at its maximum, and is 0 at first if it is created with modifiers.
-- A `TrendingVariable` with only `trendingSpeed` goes down slowly but up at once. Happiness and health have two speeds, so only the tutorial uses this.
-- A `VariableComponent` that gets another Variable keeps showing the old one until it is rendered again, e.g. after choosing another settlement.
-- ~~On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day.~~ Fixed 2026-12-17 by sharing out all resources in one pass.
-- In a Custom Scenario, buildings that the preset doesn't mention (library, hunting cabin) are shown as "None" but have size 1, and the slider of the hunting cabin goes to 6 where the maximum is 3. In `ScenarioSelectUI.test.js`.
-- `Timer.unforceStopTimer()` with a reason that isn't there makes a running clock tick twice as fast. Nothing does this now. In `timer.test.js`.
-- If two things force the clock to stop at the same time, it doesn't start again by itself after both are done: the player has to press play.
-- A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members. Changing to another faction later throws too, as the traits of the old one are removed twice (in `character_traits.test.js`).
-- `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
+- Found by the random games in `src/playtest/` (each is in `src/playtest/knownProblems.js`):
+  - On the Mountains a settlement has two coal mines: every settlement gets one, and the terrain adds another. `getBuildingByName()` only finds the first, so an event that changes the size of the coal mine only changes that one.
+  - Adding up ration steps of 0.1 can leave a ration at 0.9999999999999999. "More" is then allowed, but the change to 1 is below what `Variable` notices, so nothing happens.
+  - (**ask**) Effects on happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added, so later multiplications change them: "Legitimacy changed by -8%" of a trait gave -2%, "Trade factor changed by 0.3" gave 0.24.
+  - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools). (A disarmed soldier's weapons that don't fit are no longer lost: they are sold like other overflow.) When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
+  - The tooltip of the population change on day 0 can miss its line "Maxed with day 1 pop freeze", e.g. after demolishing the mud huts in a new game.
 
 ## Unit Testing Ideas
 

@@ -125,7 +125,7 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 
 **Priority 1000 — `snapTrendsOnDayOne`** (timer subscription): fires on tick 1 only. Calls `forceResetTrend()` on all settlements' `happiness` and `health` after all supply/demand calculations have run for the first tick.
 
-**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, `snapTrendsOnDayOne`, and all direct snap subscriptions from `happiness`/`health`. Also removes the population freeze modifiers.
+**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, `snapTrendsOnDayOne`, and all direct snap subscriptions from `happiness`/`health`. Also removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
 
 **Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 2.
 
@@ -276,7 +276,7 @@ Collapsible sections (all toggled via `CollapsibleHeader`):
 - **Load Preset**: buttons for `testScenario` and `banditRaid` presets
 - **Population & Treasury** (default open): population, treasury, labour time sliders + checkboxes
 - **Settlement Terrain** (default open): `TerrainSelector`
-- **Buildings** (default collapsed): size slider per building (0–maxSize) + upgrade pill buttons when size > 0; uses `CUSTOM_BUILDINGS`
+- **Buildings** (default collapsed): size slider per building + upgrade pill buttons when size > 0; uses `CUSTOM_BUILDINGS`. A building that the preset doesn't mention shows the size of a new village (`startingBuildings` in `settlement.js`). The slider stops at the limit of the game on the chosen terrain (`Terrain.getMaxSize()`), or else at `maxSize`
 - **Research** (default collapsed): pill-toggle checkboxes grouped by category; uses `CUSTOM_RESEARCH_CATEGORIES`
 - **Army** (default collapsed): soldier count sliders per unit type; uses `CUSTOM_ARMY_UNITS`
 - **Starting Resources** (default collapsed): sliders for all editable resources; uses `EDITABLE_RESOURCES`
@@ -318,7 +318,7 @@ With `daysInYear = 12`, each season is exactly 3 days.
 
 ### Known Issues
 - `Timer.timerNumber` is a static counter that increments every time a `Timer` is constructed, including dummy timers in `default_buildings.js` — the counter is not meaningful
-- `stopTimer()` checks `!this.isForceStopped()` before clearing the interval, so if force-stopped, `stopTimer()` is a no-op — this means `unforceStopTimer` must restart the timer manually (which it does via `this.started = false; this.startTimer()`)
+- `stopTimer()` checks `!this.isForceStopped()` before clearing the interval, so if force-stopped, `stopTimer()` is a no-op: pausing during a forced stop does nothing. `unforceStopTimer` restarts a clock that was running once the last forced stop is lifted (`this.started = false; this.startTimer()`), and ignores a reason that isn't there
 
 ### Developer Notes
 - **Force-stop on first day**: ✅ **Implemented**. `Character` constructor calls `gameClock.forceStopTimer(reason)` when `isPlayer=true`. `checkTraitsComplete()` is called after every `addTrait`/`removeTrait`; it releases the stop once all 5 trait groups are filled, and re-applies it if a trait is removed leaving a group empty.
@@ -341,13 +341,10 @@ export const seasons = ['spring', 'summer', 'autumn', 'winter'];
 Four outcomes: `majorSuccess`, `success`, `failure`, `majorFailure`.
 
 ### `rollSuccess(successChance, majorModifier=0.33)`
-- Roll < `successChance * majorModifier` → major success
-- Roll < `successChance` → success
-- Roll - successChance < `(1-successChance) * majorModifier` → major failure
-- Otherwise → failure
+One roll, divided over major success, success, major failure and failure (in that order) with exactly the chances of `getProbabilities()`.
 
 ### `getProbabilities(successChance, majorModifier)`
-Returns object with probability of each outcome. Used in event choice tooltips.
+Returns object with probability of each outcome. Also used in event choice tooltips. A `successChance` below 0 or above 1, which skills can cause, counts as 0 or 1.
 
 ### `successToNumber(successFailure, majorModifier=0.5)`
 Maps outcomes to numbers: majorSuccess=1+m, success=1, failure=-1, majorFailure=-1-m.
@@ -452,6 +449,7 @@ Maps culture key → `{ allowed: Religion[], default: Religion }`:
 - `changePrivilegeTentatively(index, change)`: pauses game clock via `forceStopTimer`
 - `confirmPrivilegeChanges()`: applies `TemporaryLegitimacyBonus(-0.05, 5 years)`, unpauses
 - `updatePrivileges()`: calls `member.updateFactionTraits()` for all members
+- `Character.setFaction(faction)`: leaves the old faction (`leaveFaction`), joins the new one (`joinFaction`) with all its settlements, whose income and bankruptcy then belong to the new faction (`Settlement.followFaction()`), and swaps the faction traits. The research of the settlements stays as it was. Nothing in the game changes faction yet
 
 ### `checkTraitsComplete()`
 - Called after every `addTrait` and `removeTrait` on the player character
@@ -496,7 +494,6 @@ Tested in `faction.test.js`.
 - Names change while you type. An empty name is refused, so then the last letter stays. Names that you chose no longer follow the culture (`_nameIsDefault = false`)
 
 ### Known Issues
-- `addTrait()` throws if a trait group already has a trait — but `updateFactionTraits()` calls `removeTrait` then `addTrait` which should be safe; however if `factionTraits` is undefined on first call, `forEach` on undefined throws
 - `copyCulture(character)` / `copyReligion(character)` create new instances by finding the matching class — works but creates a fresh instance losing any runtime state
 
 ---
@@ -675,8 +672,8 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
 
 **Legacy API (preserved):**
 - `addLine(line)`: appends to `lines` array (legacy in-game log), notifies subscribers
-- `setInspect(inspect)`: sets the current inspected object, pushes to history (max 35)
-- `backOne()`: pops history and re-inspects previous object
+- `setInspect(inspect)`: sets the current inspected object, pushes the previous one to the history (max 35). The same object twice in a row is one step
+- `backOne()`: goes back one step in the history
 - `subscribe(callback)` / `unsubscribe(callback)`: standard pub/sub
 
 **Log calls in codebase (42 total):**
@@ -697,8 +694,6 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
   - Objects: rendered as clickable `{object}` that calls `setInspect`
 - "Go Back" button calls `logger.backOne()`
 
-### Known Issues
-- `backOne()` pops twice from `inspects` (once explicitly, once via `setInspect`) — the history navigation is off by one (known bug in `logger.test.js`)
 
 ---
 
@@ -749,7 +744,9 @@ All class-based UI components extend `UIBase`.
 
 **Static (original)**: call `this.addVariables([variable1, variable2])` in the constructor. Subscriptions are set up once on mount and never change. Use when the variables you care about never change identity across re-renders.
 
-**Dynamic (new)**: call `this.addVariableGetters([getter1, getter2, ...])` in the constructor, where each getter is `{ key: string, get: (props) => Variable }`. On mount AND on every `componentDidUpdate`, the getters are re-evaluated against the current props. If any variable identity has changed, old subscriptions are torn down and new ones are set up. Use when props (e.g. `props.character`) can change after mount.
+**Dynamic (new)**: call `this.addVariableGetters([getter1, getter2, ...])` in the constructor, where each getter is `{ key: string, get: (props) => Variable }`. On mount AND on every `componentDidUpdate`, the getters are re-evaluated against the current props. If any variable identity has changed, old subscriptions are torn down and new ones are set up. A getter may return nothing (e.g. a resource without `overflowLost`). Use when props (e.g. `props.character`) can change after mount.
+
+React reuses a component when the player chooses another settlement or character: the same `SettlementComponent`, `BuildingComponent` etc. get new props. So use getters for anything that comes from the props, and read the props in `childRender()`, never a copy made in the constructor. All components that show a settlement, character or faction do so now (checked in `settlementUI.test.js`).
 
 The two modes can be combined.
 

@@ -3,7 +3,7 @@ import {Variable, VariableModifier, addition, multiplication, max, min} from './
 import { roundNumber, titleCase } from "./utils";
 import {Timer} from './timer'
 import {daysInYear, seasons} from './seasons'
-import { Farmlands, Marshlands, Woodlands, Mountains, NoTerrain } from "./settlement/terrain";
+import { Farmlands, Marshlands, Terrains } from "./settlement/terrain";
 import { HarvestEvent, BanditRaid } from "./events";
 import { Character, Cultures, ChildhoodTraits, AbilityTraits, PersonalityTraits, FameTraits, TrinketTraits, CULTURE_RELIGION_COMPATIBILITY, getAllowedReligions, getDefaultReligion, getRandomCharacterName } from "./character";
 import { TradeAgreement, judgeTrade } from "./diplomacy";
@@ -73,10 +73,9 @@ class Game {
         const startingPop = scenario?.startingPopulation ?? 37;
 
         // Resolve player terrain from scenario string (default: Marshlands)
-        const TERRAIN_CLASS_MAP = { Marshlands, Farmlands, Woodlands, Mountains, NoTerrain };
         const terrainClassName = scenario?.playerTerrain ?? 'Marshlands';
-        const TerrainClass = TERRAIN_CLASS_MAP[terrainClassName] || Marshlands;
-        if (scenario?.playerTerrain && !TERRAIN_CLASS_MAP[scenario.playerTerrain]) {
+        const TerrainClass = Terrains[terrainClassName] || Marshlands;
+        if (scenario?.playerTerrain && !Terrains[scenario.playerTerrain]) {
             console.warn(`[Scenario] Unknown playerTerrain: "${scenario.playerTerrain}", defaulting to Marshlands`);
         }
 

@@ -79,7 +79,7 @@ export class ChoiceComponent extends React.Component {
 export class FactionComponent extends UIBase {
     constructor(props) {
         super(props);
-        this.addVariables([props.faction.leader.legitimacy]);
+        this.addVariableGetters([{ key: 'legitimacy', get: ({ faction }) => faction.leader.legitimacy }]);
     }
     can(action, args) {
         return playerActions[action].can(this.props.game, { faction: this.faction, ...args }).allowed;
@@ -93,7 +93,7 @@ export class FactionComponent extends UIBase {
         let privileges = this.faction.privileges;
         return <div>
             <div onClick = {() => this.faction.leader.isPlayer ? this.setState({editName: true}) : null}>
-                {this.state.editName ? 
+                {this.state.editName && this.faction.leader.isPlayer ? 
                     <TextField id="outlined-basic" label="Name" variant="outlined" defaultValue={this.faction.name} 
                         onChange={(e) => this.do('renameFaction', { name: e.target.value })} onKeyUp={(event) => event.key==="Enter" ? this.setState({editName: false}) : null}/>
                     : <CustomTooltip items={this.faction.getText()} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
@@ -236,7 +236,7 @@ export class CharacterComponent extends UIBase {
                 <span style={{ fontSize: '13px', color: c ? c.textMuted : '#888', marginRight: '6px' }}>Name:</span>
                 <span onClick={() => this.character.isPlayer ? this.setState({editName: true}) : null}
                       style={{ cursor: this.character.isPlayer ? 'pointer' : 'default' }}>
-                    {this.state.editName
+                    {this.state.editName && this.character.isPlayer
                         ? <TextField id="outlined-basic" label="Name" variant="outlined" size="small"
                             defaultValue={this.character.name}
                             onChange={(e) => this.do('renameCharacter', { name: e.target.value })}

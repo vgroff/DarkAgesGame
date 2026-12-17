@@ -180,20 +180,16 @@ export const isNoticeable = variable => Boolean(variable) && variable.currentVal
 export class ResourceStorageComponent extends UIBase {
     constructor(props) {
         super(props);
-        this.resourceStorage = props.resourceStorage;
-        this.toolTipVars = [
-            titleCase(this.resourceStorage.resource.description)
-        ]
-        const { amount, overflowLost } = this.resourceStorage;
-        this.addVariables(overflowLost ? [amount, overflowLost] : [amount]);
+        this.addVariableGetters(['amount', 'overflowLost'].map(key => ({ key, get: ({ resourceStorage }) => resourceStorage[key] })));
     }
     childRender() {
         this.resourceStorage = this.props.resourceStorage;
         const icon = this.resourceStorage.resource.icon || '';
+        const toolTipVars = [titleCase(this.resourceStorage.resource.description)];
 
         if (this.resourceStorage.cumulates) {
             return <span style={{alignItems: "center", justifyContent: "center"}}>
-                <CustomTooltip items={this.toolTipVars}><span onClick={() => {Logger.setInspect(this.resourceStorage)}}>{icon} {titleCase(this.resourceStorage.resource.name)}: </span></CustomTooltip>
+                <CustomTooltip items={toolTipVars}><span onClick={() => {Logger.setInspect(this.resourceStorage)}}>{icon} {titleCase(this.resourceStorage.resource.name)}: </span></CustomTooltip>
                 <CumulatorComponent variable={this.resourceStorage.amount} showName={false}/><br />
                 {isNoticeable(this.resourceStorage.overflowLost) && <span>
                     <VariableComponent variable={this.resourceStorage.overflowLost} style={{ color: lossColor }}/><br />
@@ -204,7 +200,7 @@ export class ResourceStorageComponent extends UIBase {
             const excessVal = this.resourceStorage.amount.currentValue;
             const excessColor = excessVal > 0 ? '#2e7d32' : '#c62828';
             return <span style={{alignItems: "center", justifyContent: "center"}}>
-                <CustomTooltip items={this.toolTipVars}><span onClick={() => {Logger.setInspect(this.resourceStorage)}}>{icon} Excess {titleCase(this.resourceStorage.resource.name)}: </span></CustomTooltip>
+                <CustomTooltip items={toolTipVars}><span onClick={() => {Logger.setInspect(this.resourceStorage)}}>{icon} Excess {titleCase(this.resourceStorage.resource.name)}: </span></CustomTooltip>
                 <VariableComponent variable={this.resourceStorage.amount} showName={false} style={{ color: excessColor }}/><br />
             </span>
         }

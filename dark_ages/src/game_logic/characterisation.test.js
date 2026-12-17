@@ -13,10 +13,8 @@
 import fs from 'fs';
 import Game from './game';
 import { SCENARIOS } from './scenarios';
-import { AggregatorModifier } from './variable/aggregator';
-import { VariableModifier } from './variable/modifier';
-import { TrendingVariable } from './variable/trendingVariable';
-import { Variable } from './variable/variable';
+import { countSubscriptions as countSubscriptionsOf, expectedValue, findVariablesAndModifiers } from '../playtest/gameObjects';
+import { withSeededRandom } from '../playtest/seededRandom';
 
 // jsdom doesn't have these, and variable.js uses them
 global.URL.createObjectURL = () => 'blob:mock';
@@ -26,23 +24,6 @@ const TICKS = 36; // 3 years
 const KEY_RESOURCES = ['food', 'coal', 'wood', 'stone', 'iron', 'labour time', 'research', 'iron tools'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/** Run fn with Math.random replaced by a seeded generator (mulberry32), then put the real one back. */
-function withSeededRandom(seed, fn) {
-    const realRandom = Math.random;
-    let state = seed;
-    Math.random = () => {
-        state = (state + 0x6D2B79F5) | 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    try {
-        return fn();
-    } finally {
-        Math.random = realRandom;
-    }
-}
 
 /** Pick the first choice of any event waiting for one, then drop whatever else is pausing the clock. */
 function resolveForcedPauses(game) {
@@ -56,6 +37,8 @@ function resolveForcedPauses(game) {
     }));
     game.gameClock.forceStops = [];
 }
+
+const countSubscriptions = game => countSubscriptionsOf(findVariablesAndModifiers(game));
 
 function readState(game) {
     return {
@@ -74,46 +57,6 @@ function readState(game) {
             )),
         })),
     };
-}
-
-/** Every object that can be reached from the game object. */
-function findAllObjects(game) {
-    const seen = new Set([game]);
-    const toVisit = [game];
-    while (toVisit.length > 0) {
-        const obj = toVisit.pop();
-        for (const child of Object.values(obj)) {
-            if (child !== null && typeof child === 'object' && !seen.has(child)) {
-                seen.add(child);
-                toVisit.push(child);
-            }
-        }
-    }
-    return [...seen];
-}
-
-/** Total number of subscriptions on all Variables and modifiers. */
-function countSubscriptions(game) {
-    return findAllObjects(game)
-        .filter(obj => Array.isArray(obj.subscriptions))
-        .reduce((total, obj) => total + obj.subscriptions.length, 0);
-}
-
-/** All Variables except trending ones, whose value is deliberately not just base value + modifiers. */
-function findVariables(game) {
-    return findAllObjects(game).filter(obj => obj instanceof Variable && !(obj instanceof TrendingVariable));
-}
-
-function valueFromModifiers(variable) {
-    let value = variable.baseValue;
-    for (const modifier of variable.modifiers) {
-        // An aggregator's own modify() also refreshes it, which would hide the problem we're looking for
-        const { modify } = modifier instanceof AggregatorModifier ? VariableModifier.prototype : modifier;
-        value = modify.call(modifier, value).result;
-    }
-    if (variable.max) value = Math.min(value, variable.max.currentValue);
-    if (variable.min) value = Math.max(value, variable.min.currentValue);
-    return value;
 }
 
 /**
@@ -211,8 +154,8 @@ test('changing the number of workers many times does not leak subscriptions', ()
 test('every Variable matches its own base value and modifiers after every tick', () => {
     // Catches changes that were not passed on to everything that depends on them
     const outdated = [];
-    const findOutdated = game => findVariables(game).forEach(variable => {
-        const expected = valueFromModifiers(variable);
+    const findOutdated = game => findVariablesAndModifiers(game).variables.forEach(variable => {
+        const expected = expectedValue(variable);
         // With one person fewer there is a bit more food for the others, which can be just enough to keep that person
         // alive. The population then flips back and forth until Variable gives up, so it may be one off for a day.
         if (variable.name === 'population size' && Math.abs(variable.currentValue - expected) <= 1) return;

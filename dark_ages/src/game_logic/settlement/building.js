@@ -380,17 +380,13 @@ export class ResourceBuilding extends Building {
 export class BuildingComponent extends UIBase {
     constructor(props) {
         super(props);
-        this.building = props.building;
-        this.toolTipVars = [
-            this.building.size,
-        ]
-        if (this.building instanceof ResourceBuilding) {
-            this.toolTipVars = [...this.toolTipVars, this.building.filledJobs,this.building.totalJobs,this.building.totalProduction]
-        }
-        this.addVariables(this.toolTipVars);
+        this.addVariableGetters(['size', 'filledJobs', 'totalJobs', 'totalProduction']
+            .map(key => ({ key, get: ({ building }) => building[key] })));
     }
     childRender() {
         this.building = this.props.building;
+        const { size, filledJobs, totalJobs, totalProduction } = this.building;
+        const toolTipVars = this.building instanceof ResourceBuilding ? [size, filledJobs, totalJobs, totalProduction] : [size];
         const theme = this.context;
         const c = theme ? theme.colors : null;
 
@@ -534,7 +530,7 @@ export class BuildingComponent extends UIBase {
 
         return <Grid container spacing={0.5} style={cardStyle}>
             <Grid item xs={9}>
-                <CustomTooltip items={this.toolTipVars.concat(extraVars)} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
+                <CustomTooltip items={toolTipVars.concat(extraVars)} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
                     <span style={nameStyle} onClick={()=>{Logger.setInspect(this.building)}}>
                         {buildingIcon} {titleCase(this.building.displayName)} {this.building.sizeJobsMultiplier ? <span>{this.building.filledJobs.currentValue}/{this.building.totalJobs.currentValue}</span> : this.building.passiveProduction ? this.building.passiveProduction.currentValue : this.building.size.currentValue}
                     </span>
@@ -599,6 +595,7 @@ export class Farm extends ResourceBuilding {
 
 export class HuntingCabin extends ResourceBuilding {
     static name = "hunting cabin";
+    static maxSize = 3;
     constructor(props) {
         super({name: HuntingCabin.name, 
             outputResource: Resources.food, 
@@ -606,7 +603,7 @@ export class HuntingCabin extends ResourceBuilding {
             flammable: true,
             sizeJobsMultiplier: 3,
             startingProductivity: 1.45,
-            maxSize: 3,
+            maxSize: HuntingCabin.maxSize,
             ...props
         })
     }
@@ -819,12 +816,13 @@ export class IronMine extends ResourceBuilding {
 
 export class BogIronPit extends ResourceBuilding {
     static name = "bog iron pit";
+    static maxSize = 2;
     constructor(props) {
         super({name: BogIronPit.name, 
             outputResource: Resources.iron, 
             buildInputs: [[Resources.labourTime, 40], [Resources.wood, 20]],
             sizeJobsMultiplier: 4,
-            maxSize: 2,
+            maxSize: BogIronPit.maxSize,
             startingProductivity: 1.35, 
             ...props
         })
@@ -833,12 +831,13 @@ export class BogIronPit extends ResourceBuilding {
 
 export class CoalMine extends ResourceBuilding {
     static name = "coal mine";
+    static maxSize = 4;
     constructor(props) {
         super({name: CoalMine.name, 
             outputResource: Resources.coal, 
             buildInputs: [[Resources.labourTime, 100], [Resources.wood, 50]],
             sizeJobsMultiplier: 3,
-            maxSize: 4,
+            maxSize: CoalMine.maxSize,
             startingProductivity: 1.35,
             ...props
         })
@@ -847,12 +846,13 @@ export class CoalMine extends ResourceBuilding {
 
 export class CoalPit extends ResourceBuilding {
     static name = "coal pit";
+    static maxSize = 2;
     constructor(props) {
         super({name: CoalPit.name, 
             outputResource: Resources.coal, 
             buildInputs: [[Resources.labourTime, 30], [Resources.wood, 20]],
             sizeJobsMultiplier: 4,
-            maxSize: 2,
+            maxSize: CoalPit.maxSize,
             startingProductivity: 1.65, 
             ...props
         })
@@ -861,12 +861,13 @@ export class CoalPit extends ResourceBuilding {
 
 export class PeatBog extends ResourceBuilding {
     static name = "peat bog";
+    static maxSize = 2;
     constructor(props) {
         super({name: PeatBog.name, 
             outputResource: Resources.coal, 
             buildInputs: [[Resources.labourTime, 30]],
             sizeJobsMultiplier: 3,
-            maxSize: 2,
+            maxSize: PeatBog.maxSize,
             ...props
         })
     }

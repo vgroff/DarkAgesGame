@@ -187,9 +187,8 @@ export class Market {
 export class MarketResourceComponent extends UIBase {
     constructor(props){
         super(props);
-        this.marketResource = props.marketResource;
-        this.addVariables([this.marketResource.buyProp, this.marketResource.desiredSellProp, this.marketResource.marketSellPrice,
-            this.marketResource.autoSellIncome, this.marketResource.overflowLost])
+        this.addVariableGetters(['buyProp', 'desiredSellProp', 'marketSellPrice', 'autoSellIncome', 'overflowLost']
+            .map(key => ({ key, get: ({ marketResource }) => marketResource[key] })));
     }
     childRender() {
         this.marketResource = this.props.marketResource;
