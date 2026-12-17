@@ -13,6 +13,7 @@ Medieval strategy/management game built with React.
 >
 > - **Always update all relevant knowledge.md files** when you make changes, add features, or fix bugs.
 > - **Do not make game design decisions without asking.** If you are unsure whether something is a feature or a bug, ask. Lean towards asking rather than assuming. Ask in the chat, or by giving me a .md design document to read, but never by making edits for me to check. In some cases you may even be given auto-approved edit perms for the duration of a task, in which case I will not read any code edits either way. If you make an edit and only realise it's implications after making it, it's better to check with me regarding what you did than to ignore it.
+> - **Always use Variables and Modifiers, and always base them on existing Variables and Modifiers, wherever possible.** There should be a very good reason for not doing so. Every number should be traceable to the numbers it comes from, all the way down. See "Variable Display Philosophy" below.
 > - **Bugs may be fixed without confirmation**, but if you are unsure whether something is intentional design or a bug, ask first.
 > - **The developer's notes (handwritten_notes.md) are rough and may contain incorrect analysis or bad solutions.** The problems they point to are likely real, but the proposed solutions should be questioned. Use them as direction, not prescription.
 > - **Do not assume the developer will catch mistakes in your edits.** Be conservative and explicit about what you are changing and why.
@@ -48,7 +49,16 @@ cd dark_ages/simulations && uv run pytest tests/ -v
 
 ### JavaScript (Jest via react-scripts)
 
-Tests use Jest via `react-scripts`. The commands below are from the old Linux machine (nvm). On the current Windows machine, Node and `node_modules` were not installed as of 2026-12-17, so the Jest suite could not be run there; once Node is installed, `npm install` then `npm test -- --watchAll=false` from `dark_ages/` should be all that is needed.
+Tests use Jest via `react-scripts`. On Windows, from `dark_ages/` in Git Bash:
+
+```sh
+export PATH="/c/Program Files/nodejs:$PATH"
+CI=true npx --no-install react-scripts test --watchAll=false --maxWorkers=2 --testPathIgnorePatterns ga_runner --testPathIgnorePatterns ai_diagnostic
+```
+
+- **Always pass `--maxWorkers=2`.** By default Jest starts about one process per core, and several agents testing at once can use up all the memory.
+- `ga_runner` and `ai_diagnostic` are slow training/diagnostic scripts, not tests.
+- In a git worktree under `.claude/`, Jest may find no tests. Add `--testMatch '**/*.test.js'`.
 
 On Linux, `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, so use the nvm dot-source form (works in both `sh` and `zsh`):
 
@@ -67,13 +77,29 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `character_culture.test.js` — culture/religion trait activation, name lists, compatibility
 - `game_logic.test.js` — broader game logic: variables, rebellion, save/load round-trip
 - `variable/variable.test.js` — comprehensive unit tests for the entire variable system: `Variable`, `VariableModifier`, `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`
-- `events.test.js` — fires events by hand on a real game and checks what they do, including whole bandit raids and battles
-- `diplomacy.test.js` — trade agreements
+- `events/events.test.js` — every event and choice on a real game: the effects, what the player reads, and when they happen
+- `events/battle.test.js` — whole battles with a fixed random seed, including the log
+- `events/eventsUI.test.js` — clicks through the pop-ups of events and battles
+- `diplomacy.test.js` — trade agreements, and which ones the NPC accepts
+- `game.test.js` — messages, game over, the first day, every field of a scenario, and whether the scenarios and difficulties are consistent
+- `character_traits.test.js` — every trait, culture, religion and privilege does what its text says and can be undone exactly; the clock waits for choices
+- `timer.test.js` (with the calendar), `rolling.test.js` (exact probabilities), `logger.test.js`, `utils.test.js` (with tooltips and themes), `UIBase.test.js` — the small helpers
+- `variable/variable_display.test.js` — what the player sees of a Variable and in its tooltip
+- `ScenarioSelectUI.test.js`, `TutorialUI.test.js`, `../App.test.js` — light tests that click through the first screen, the tutorial and the app
+- `settlement/market.test.js`, `settlement/research.test.js`, `settlement/rationing.test.js`, `settlement/terrain.test.js` — the rules of each, and that everything does what its text says
 - `faction.test.js` — faction treasuries, bankruptcy and privileges
 - `settlement/building.test.js` — upgrades, downgrades and the buttons of buildings
 - `settlement/bonus.test.js` — applies every bonus class to two targets at once, and undoes it on each of them separately
 - `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
+- `playerActions.test.js` — every player action: allowed, refused with a reason, and that the buttons follow the same rules
+- `settlement/settlementUI.test.js` — every settlement tab renders, and its main buttons work
+- `settlement/job_priority_experiment.test.js` — not a test but an experiment, skipped by default; see `settlement/knowledge.md`
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
+- `settlement/allocation.test.js` — who gets how much of a scarce resource: the calculation with fixed and random cases, and its tooltips
+- `settlement/resource.test.js` — `ResourceStorage` by itself: sharing by priority, limits, overflow, one-off changes
+- `settlement/production.test.js` — real buildings on shared storages: chains, scarce inputs, upgrades
+- `settlement/resource_flow.test.js` — real games over many days: all goods are accounted for, and the order of clicks doesn't matter
+- `settlement/resource_quirks.test.js` — odd behaviour of the resource system as it is today, with exact numbers, and known bugs (see the catalogue in `settlement/knowledge.md`)
 
 To run only specific test files:
 
@@ -112,11 +138,15 @@ dark_ages/
       scenarios.js                # Scenario definitions (plain data objects, no game imports)
       ScenarioSelectUI.js         # Scenario selection screen shown before game starts
       diplomacy.js                # TradeAgreement class + npcWillAcceptTrade() (§5)
+      diplomacyUI.js              # Trade agreements and proposals, in the settlement of an NPC
+      playerActions.js            # Everything the player can do, and when it is allowed
       timer.js                    # Timer extends Variable; drives all ticks
       seasons.js                  # Season constants + daysInYear (= 12!)
       rolling.js                  # Dice-roll helpers (success/failure/major)
-      character.js                # Character, Culture, Trait, Faction + UI components
-      events.js                   # Event hierarchy + all concrete event types
+      character.js                # Character, Culture, Trait, Faction
+      characterUI.js              # Character, faction and research screens
+      events/                     # Event class, all concrete events, battles, and their pop-ups
+      DraggableModal.js           # Pop-up that can be dragged and resized
       logger.js                   # Singleton Logger + LoggerComponent (debug inspector)
       save_load.js                # serializeObject / deserializeObject (JSON save system)
       UIBase.js                   # Base React class component with Variable subscriptions
@@ -182,7 +212,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 |-------|------|-------------|
 | `startingPopulation` | number | Player settlement starting population (default 37) |
 | `startingTreasury` | number | Starting gold (default 10) |
-| `startingResources` | `{[resourceName]: number}` | Extra resources added to player settlement |
+| `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default) |
 | `startingBuildingSizes` | `{[buildingName]: number}` | Force building sizes (uses building `.name` static strings) |
 | `startingBuildingUpgrades` | `{[buildingName]: number}` | Force upgrades by index (0 = first upgrade) |
 | `startingArmy` | `{[unitResourceName]: number}` | Pre-arm soldiers (weapon resources must be in `startingResources`) |
@@ -225,6 +255,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `GameUI` renders a 3-column layout: SidePanel | MainUI+HUD | Logger
 - `UIBase` is the base class for all class-based UI components; it subscribes to a list of Variables and calls `setState` on change
 - `MainUI` renders either `SettlementComponent` or `CharacterComponent` depending on what is selected
+- Everything the player does goes through `playerActions.js`, which also decides whether a button is enabled. See `src/game_logic/knowledge.md`
+- The UI files (`*UI.js`) import the logic, never the other way round
 - `SidePanel` lists player character and all settlements as clickable nav items; also has 📜 Research and 📖 How to Play (tutorial) nav items
 - `HUD` shows timer, harvest quality, play/pause/next-day buttons, treasury
 - `TutorialUI` is a pure React component (no Variable subscriptions) shown when the player clicks 📖 How to Play in the side panel; contains interactive tooltip and trending-variable demos
@@ -259,16 +291,15 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - 25+ resource types defined in `Resources` object
 - Each has a `storageMultiplier` (storage capacity per storage building size unit)
 - Resources with `cumulates: false` (housing, roads, religion, entertainment, tools) are "flow" resources — their `amount` is recalculated each tick, not accumulated
-- `ResourceStorage` manages supply/demand queuing with priority ordering (buildings=1, citizens=2, market=3)
-- `updateDemands()` distributes available supply across demands in priority order
+- `ResourceAllocator` (`settlement/allocation.js`) shares out all resources of a settlement together: buildings (producers before consumers), then citizens, then the market. Among equals, everyone gets the same proportion of what they want
 
 #### Events
-- `Event` base class: checks `eventShouldFire()` every `checkEvery` ticks
-- `SettlementEvent` applies `SettlementBonus` objects on fire, removes them on end. The `Temporary*Bonus` ones stay: they fade over their own duration, which is often years for a one-day event
-- `RegularSettlementEvent` adds variance to check interval
+- An event is checked every `checkEvery` days (with some variance), and then has a `chance` of happening. Its `occur()` returns what happens: the text, the effects and the choices
+- The effects are `SettlementBonus` objects, removed when the event ends. The `Temporary*Bonus` ones stay: they fade over their own duration, which is often years for a one-day event
+- **How to write a new event**: see `src/game_logic/knowledge.md`
 - Events can `forcePause` the game clock until the player makes a choice
 - `EventChoice` / `ProbabilisticEventChoice` for player decisions
-- Active events: all 15 settlement events are active for player settlements (see `settlementEvents` in `settlement.js`); NPC settlements have none
+- Active events: all 15 settlement events are active for player settlements (see `createSettlementEvents()` in `events/index.js`); NPC settlements have none
 - Global events: `HarvestEvent` fires every year, affects farm productivity and food prices
 
 #### Market
@@ -323,7 +354,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 **Rule: any numeric game-state value that can be a `Variable` MUST be a `Variable`.** Do not use plain JS numbers, plain object fields, or dicts to track game state that the player might want to inspect or that feeds into other calculations. If you find yourself writing `this.someNumber = 0` for a value that represents income, a rate, a count, or any other game quantity, stop and ask whether it should be a `Variable` instead. The answer is almost always yes.
 
 - If a value is already a `Variable`, always render it with `VariableComponent` / `CumulatorComponent` / `TrendingVariableComponent`. Never extract `.currentValue` and display it as plain text.
-- If a value is derived from Variables but is not itself a Variable, consider wrapping it in a `Variable` with appropriate modifiers so it can be displayed with a tooltip.
+- If a value is derived from Variables, make it a `Variable` whose modifiers are those Variables themselves. Don't copy their `currentValue` into a new one: that breaks the chain, so the player can't see where the number comes from, and it doesn't update.
 - Plain text numbers (e.g. `{someVar.currentValue}`) are only acceptable for ephemeral UI state that has no meaningful breakdown (e.g. a button label showing a count that the player already understands).
 - `CumulatorComponent` additionally shows the expected change per tick (`(+N)` / `(-N)`) — always prefer it over `VariableComponent` for `Cumulator` instances.
 - **Never wrap a `VariableComponent` in a `CustomTooltip`.** This creates two overlapping tooltips. Instead, pass a `description` prop to `VariableComponent` — it is prepended (in italic) to the Variable's own tooltip.
@@ -339,8 +370,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `CustomTooltip` wraps `HTMLTooltip` and accepts `Variable` instances, strings, or `{text, style}` objects
 - **If a number can be displayed as a `Variable` (i.e. it is or can be wrapped in a `Variable` instance), it almost always should be.** This gives the player tooltip breakdowns for free. Examples: melee strength on the skirmish screen, bow strength, strategy skill, ground advantage — all should be `VariableComponent`, not plain text.
 - **Never wrap a `VariableComponent` in a `CustomTooltip`.** This creates two overlapping tooltips. Instead, pass a `description` prop to `VariableComponent` — it is prepended (in italic) to the Variable's own tooltip. Use `CustomTooltip` only for things that are NOT already `VariableComponent`s.
-- **Inline Variables in text**: when a log entry or message contains numbers that should be hoverable, use the `{ text: string, vars: { [key]: Variable } }` pattern. Put `{key}` tokens in the text string; the renderer replaces them with inline `VariableComponent`s. See `BattleUI.renderLogEntry(entry)` for the reference implementation.
-- **Draggable modals**: add a `data-drag-handle` attribute to the title bar element. In the component, track `_dragState` and `_modalPos = { x, y }` (pixel offset from center). On `mousedown` on the drag handle, attach `mousemove`/`mouseup` to `window`. Store position and call `forceUpdate()`. Pass `top: calc(50% + ${pos.y}px), left: calc(50% + ${pos.x}px)` to the `Box` sx prop. Add `resize: both; overflow: auto` for resizability. See `EventComponent` and `BattleUI` for the reference implementation.
+- **Inline Variables in text**: when a log entry or message contains numbers that should be hoverable, use the `{ text: string, vars: { [key]: Variable } }` pattern. Put `{key}` tokens in the text string; the renderer replaces them with inline `VariableComponent`s. See `LogEntry` in `events/BattleUI.js` for the reference implementation.
+- **Draggable modals**: use `DraggableModal`.
 
 ### Theme System (`theme.js`)
 - Four themes selectable live during playtesting: **Parchment**, **Parchment Dark**, **Iron**, **Iron Slate**
@@ -386,7 +417,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - **Move to character screen on first day**: ✅ **Implemented**. `Character` constructor calls `gameClock.forceStopTimer(reason)` when `isPlayer=true`. `checkTraitsComplete()` is called after every `addTrait`/`removeTrait`; releases the stop once all 5 trait groups are filled, re-applies if a trait is removed leaving a group empty.
 - **Nomad events for population growth**: Add events where nomads arrive and can be taken in to boost immigration. (See Events section below for detail.)
 - **Permanent game message log**: ✅ **Implemented**. `game.messageLog` is a permanent array of `{text, day}` entries. All messages go through `game.addGameMessage()`. A collapsible `MessageLogPanel` is shown below the 3-column layout in `GameUI`, toggled by a button.
-- **Auto-sell excess goods to market**: ✅ **Implemented, bug-fixed, and fully reactive**. When storage is full and production overflows, excess is automatically sold at market sell price for **all** tradeable resources (no opt-in). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. Visible in treasury tooltip and per-resource in the Trading tab **immediately** (no tick lag). **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used the already-clamped `expectedChange`. Fix: `aggregate()` now applies modifiers to `baseValue` directly without clamping. **Bug 2 fixed**: `autoSellIncome` was set imperatively once per tick (after treasury banked), causing a one-tick display lag. Fix: `autoSellIncome` is now a reactive Variable chain (`ResourceStorage.expectedExcess × marketSellPrice`). `expectedExcess` subscribes to `amount`/`supply`/`demand`/`totalStorage` and updates immediately. `Settlement.autoSellExcessGoods()` has been removed.
+- **Auto-sell excess goods to market**: ✅ **Implemented, bug-fixed, and fully reactive**. When storage is full and production overflows, excess is automatically sold at market sell price for **all** tradeable resources (no opt-in), up to the trade limit that normal sales have as well; the rest is lost, which is shown in red. Income flows through the Variable system: per-resource `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. Visible in treasury tooltip and per-resource in the Trading tab **immediately** (no tick lag). **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used the already-clamped `expectedChange`. Fix: `aggregate()` now applies modifiers to `baseValue` directly without clamping. **Bug 2 fixed**: `autoSellIncome` was set imperatively once per tick (after treasury banked), causing a one-tick display lag. Fix: `autoSellIncome` is now a reactive Variable chain (`ResourceStorage.expectedExcess × marketSellPrice`). `expectedExcess` subscribes to `amount`/`supply`/`demand`/`totalStorage` and updates immediately. `Settlement.autoSellExcessGoods()` has been removed.
 - **UIBase subscription bug**: ✅ **Fixed**. `UIBase` now supports a `addVariableGetters([{key, get}])` dynamic subscription mechanism. Getters are re-evaluated on every `componentDidUpdate`; if any variable identity changes, subscriptions are re-wired. `CharacterComponent` updated to use this pattern.
 
 ### Optimisation Notes
@@ -457,7 +488,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 #### Event System Improvements
 - **Wolf attack**: make it depend on how much weaponry the settlement has available.
 - **Fire event**: add a probabilistic outcome where high administration allows better building organisation. Add an `EventEffect` that permanently increases `checkEvery` (i.e. fire prevention improves after a fire).
-- **Default `_eventShouldFire()`**: add a probability prop to the base class so simple events don't need to override it. Add an `EventEffect` that changes the firing probability.
+- Add an `EventEffect` that changes the `chance` of an event.
 
 ### Next Up (MVP Priorities)
 
@@ -520,13 +551,27 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Moderate
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
-- **Event choices leak subscriptions**: `getEventChoices()` runs on every render while an event is open, and for some events (wolf attack, court intrigue) creates Variables that subscribe to the leader's skills each time.
-- **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
+- ~~**Selling off a stock loses a day of income.**~~ Fixed 2026-12-17: at a tick, everything that was shown during the day is banked before anything is shared out again (`settlement/allocation.js`).
+- ~~**Event choices leak subscriptions**~~ Fixed 2026-12-17: choices are made once each time an event happens, and stop listening to the leader's skills when it ends.
+- ~~**Pestilence was too harsh.**~~ Fixed 2026-12-17: the damage is now the larger of the roll and the minimum of its severity, instead of their sum.
+- ~~**Archers couldn't be hurt in melee.**~~ Fixed 2026-12-17: the fighters fall first, and the casualties that are left over are archers, on both sides.
+- **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
+
+- **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
+- **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
+- **The player is shown wrong chances if a skill pushes them above 100% or below 0%**: `getProbabilities()` limits the chance to 0-1 and `rollSuccess()` doesn't. At 150%, a major success is shown as 33% but is 49.5%. In `rolling.test.js`.
 
 ### Minor
-- A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members.
+- A tooltip can be out of date: if the base value of a Variable changes but the result doesn't, it still shows the old base value (e.g. changing how much to buy while bankrupt). In `variable/variable_display.test.js`, like the next four.
+- The "(+5)" of a `Cumulator` is wrong if its base value changes while it stays at its maximum, and is 0 at first if it is created with modifiers.
+- A `TrendingVariable` with only `trendingSpeed` goes down slowly but up at once. Happiness and health have two speeds, so only the tutorial uses this.
+- A `VariableComponent` that gets another Variable keeps showing the old one until it is rendered again, e.g. after choosing another settlement.
+- ~~On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day.~~ Fixed 2026-12-17 by sharing out all resources in one pass.
+- In a Custom Scenario, buildings that the preset doesn't mention (library, hunting cabin) are shown as "None" but have size 1, and the slider of the hunting cabin goes to 6 where the maximum is 3. In `ScenarioSelectUI.test.js`.
+- `Timer.unforceStopTimer()` with a reason that isn't there makes a running clock tick twice as fast. Nothing does this now. In `timer.test.js`.
+- If two things force the clock to stop at the same time, it doesn't start again by itself after both are done: the player has to press play.
+- A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members. Changing to another faction later throws too, as the traits of the old one are removed twice (in `character_traits.test.js`).
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
-- After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 
@@ -547,8 +592,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - Circular subscription chains do not cause infinite recursion (depth guard)
 
 ### Settlement
-- `ResourceStorage.updateDemands()` distributes supply correctly across priorities
-- `ResourceStorage.addDemand()` / `removeDemand()` correctly wire/unwire modifiers
 - `ResourceStorage.oneOffDemand()` reduces `baseValue` correctly
 - Building `canBuild()` returns false when resources insufficient
 - Building `build()` deducts correct resources
@@ -562,9 +605,9 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Events
 - `Event.triggerChecks()` fires when `checkEvery` ticks have elapsed
 - `Event.isActive()` / `daysLeft()` return correct values
-- `SettlementEvent.fire()` applies bonuses to settlement
-- `SettlementEvent.end()` removes bonuses from settlement
-- `ProbabilisticEventChoice.getEffects()` returns correct effects for each roll outcome
+- `Event.fire()` applies bonuses to settlement
+- `Event.end()` removes bonuses from settlement
+- `ProbabilisticEventChoice.roll()` returns correct effects for each roll outcome
 - `HarvestEvent` fires every year and modifies farm productivity and food price
 - `CropBlight` choice "Destroy some fields" reduces farm size and halves duration
 - Event ban (`setEventBan`) prevents re-firing within ban period

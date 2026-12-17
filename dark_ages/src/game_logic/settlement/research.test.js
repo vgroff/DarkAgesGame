@@ -1,0 +1,212 @@
+/**
+ * research.test.js
+ *
+ * Research belongs to a faction: all its settlements pay for it and all of them benefit.
+ */
+
+import Game from '../game';
+import { makeVillage, nextDay, setUpEnvironment, setValue } from './resourceTestHelpers';
+import { createResearchTree, Research } from './research';
+import { BogIronPit, CoalMine, CoalPit, PeatBog } from './building';
+import { Resources } from './resource';
+
+setUpEnvironment();
+
+const researchStorage = settlement => settlement.resourceStorages.find(s => s.resource === Resources.research);
+const setResearch = (settlement, amount) => setValue(researchStorage(settlement).amount, amount);
+const getFaction = game => game.playerCharacter.faction;
+const allItems = faction => Object.values(faction.researchTree).flat();
+/** The player also leads the second settlement */
+function makeLargeFaction() {
+    const village = makeVillage();
+    village.game.settlements[1].setLeader(village.game.playerCharacter);
+    return village;
+}
+
+/** Everything that research can change about the buildings of a settlement. Productivity without the health etc. of the people. */
+const describeBuildings = settlement => settlement.getBuildings().map(b => ({
+    name: b.name,
+    unlocked: b.unlocked,
+    upgrades: b.upgrades.map(upgrade => upgrade.unlocked),
+    maxSize: b.size.max ? b.size.max.currentValue : Infinity,
+    bonuses: b.productivity ? [b.productivity, b.efficiency].map(v => v.modifiers.map(modifier => modifier.name)) : [],
+}));
+const describeSettlement = settlement => JSON.stringify([
+    describeBuildings(settlement), settlement.generalProductivity.modifiers.map(modifier => modifier.name),
+]);
+
+describe('Researching', () => {
+    test('costs research points, once', () => {
+        const { game, settlement } = makeVillage();
+        const faction = getFaction(game);
+        const [item] = faction.researchTree.agriculture;
+        setResearch(settlement, item.researchCost + 5);
+        const before = describeSettlement(settlement);
+        faction.activateResearch(item);
+        expect(item.researched).toBe(true);
+        expect(faction.getTotalResearch()).toBeCloseTo(5);
+
+        setResearch(settlement, 1000);
+        const after = describeSettlement(settlement);
+        expect(after).not.toBe(before);
+        expect(faction.canResearch(item)).toBe(false);
+        faction.activateResearch(item);
+        expect(faction.getTotalResearch()).toBe(1000);
+        expect(describeSettlement(settlement)).toBe(after);
+    });
+
+    test('exactly enough points is enough, slightly less does nothing', () => {
+        const { game, settlement } = makeVillage();
+        const faction = getFaction(game);
+        const [item] = faction.researchTree.housing;
+        setResearch(settlement, item.researchCost - 0.1);
+        const before = describeSettlement(settlement);
+        expect(faction.canResearch(item)).toBe(false);
+        faction.activateResearch(item);
+        expect(item.researched).toBe(false);
+        expect(faction.getTotalResearch()).toBeCloseTo(item.researchCost - 0.1);
+        expect(describeSettlement(settlement)).toBe(before);
+        setResearch(settlement, item.researchCost);
+        expect(faction.canResearch(item)).toBe(true);
+    });
+
+    test('has to be done in order within a category', () => {
+        const { game, settlement } = makeVillage();
+        const faction = getFaction(game);
+        Object.values(faction.researchTree).forEach(items => items.forEach((item, i) => {
+            setResearch(settlement, 1e6);
+            items.slice(i + 1).forEach(later => {
+                faction.activateResearch(later);
+                expect([later.name, later.researched]).toEqual([later.name, false]);
+            });
+            faction.activateResearch(item);
+            expect([item.name, item.researched]).toEqual([item.name, true]);
+        }));
+    });
+});
+
+describe('The research tree', () => {
+    test('has unique names, a cost for everything, and costs never go down within a category', () => {
+        const tree = createResearchTree();
+        const names = Object.values(tree).flat().map(item => item.name);
+        expect(new Set(names).size).toBe(names.length);
+        Object.values(tree).forEach(items => items.forEach((item, i) => {
+            expect(item.researchCost).toBeGreaterThan(0);
+            expect(item.researchCost).toBeGreaterThanOrEqual(i === 0 ? 0 : items[i - 1].researchCost);
+            expect(item.getEffectList()).toHaveLength(item.researchBonuses.length);
+            expect(item.researchBonuses.length).toBeGreaterThan(0);
+        }));
+    });
+
+    // Surface mining is for pits that only exist on some terrains, see the question in settlement/knowledge.md
+    test.each(['Marshlands', 'Farmlands'])('everything in it does something in %s, and in the end everything is unlocked', terrain => {
+        const { game, settlement } = makeVillage({ terrain });
+        const faction = getFaction(game);
+        // With the values, so that a bonus of 0% doesn't count
+        const getNumbers = () => JSON.stringify([
+            settlement.generalProductivity.currentValue,
+            ...describeBuildings(settlement).map(({ bonuses, ...building }) => building),
+            ...settlement.resourceBuildings.map(b => [b.productivity.currentValue, b.efficiency.currentValue]),
+        ]);
+        allItems(faction).forEach(item => {
+            setResearch(settlement, 1e6);
+            const before = getNumbers();
+            faction.activateResearch(item);
+            expect([item.name, getNumbers() !== before]).toEqual([item.name, true]);
+        });
+        settlement.getBuildings().forEach(b => {
+            expect([b.name, b.unlocked]).toEqual([b.name, true]);
+            b.upgrades.forEach(upgrade => expect([upgrade.name, upgrade.unlocked]).toEqual([upgrade.name, true]));
+        });
+    });
+
+    test('productivity research never makes anything less productive', () => {
+        const { game, settlement } = makeVillage();
+        const faction = getFaction(game);
+        const getProductivity = () => settlement.resourceBuildings.map(b => b.productivity.currentValue);
+        const start = getProductivity();
+        allItems(faction).forEach(item => {
+            const before = getProductivity();
+            setResearch(settlement, 1e6);
+            faction.activateResearch(item);
+            getProductivity().forEach((productivity, i) => expect(productivity).toBeGreaterThanOrEqual(before[i]));
+        });
+        getProductivity().forEach((productivity, i) => expect(productivity).toBeGreaterThan(start[i]));
+    });
+
+    test('is separate for each game, and for each faction', () => {
+        const { game, settlement } = makeVillage();
+        const other = makeVillage();
+        const isResearched = tree => Object.values(tree).flat().some(item => item.researched);
+        allItems(getFaction(game)).forEach(item => {
+            setResearch(settlement, 1e6);
+            getFaction(game).activateResearch(item);
+        });
+        expect(isResearched(getFaction(game).researchTree)).toBe(true);
+        expect(isResearched(Research.tree)).toBe(false);
+        expect(isResearched(getFaction(other.game).researchTree)).toBe(false);
+        expect(isResearched(game.npcCharacter.faction.researchTree)).toBe(false);
+        expect(describeSettlement(other.settlement)).toBe(describeSettlement(makeVillage().settlement));
+    });
+});
+
+describe('A faction with two settlements', () => {
+    test('shares the costs in proportion to what each has, and both benefit', () => {
+        const { game } = makeLargeFaction();
+        const faction = getFaction(game);
+        const [item] = faction.researchTree.productivity;
+        const [first, second] = game.settlements;
+        setResearch(first, 3 * item.researchCost);
+        setResearch(second, item.researchCost);
+        expect(faction.getTotalResearch()).toBe(4 * item.researchCost);
+        const before = game.settlements.map(s => s.generalProductivity.currentValue);
+        faction.activateResearch(item);
+        expect(researchStorage(first).amount.baseValue).toBeCloseTo(2.25 * item.researchCost);
+        expect(researchStorage(second).amount.baseValue).toBeCloseTo(0.75 * item.researchCost);
+        game.settlements.forEach((s, i) => expect(s.generalProductivity.currentValue).toBeGreaterThan(before[i]));
+    });
+
+    test('can afford together what neither can afford alone', () => {
+        const { game } = makeLargeFaction();
+        const faction = getFaction(game);
+        const [item] = faction.researchTree.agriculture;
+        game.settlements.forEach(s => setResearch(s, 0.6 * item.researchCost));
+        faction.activateResearch(item);
+        expect(item.researched).toBe(true);
+        expect(faction.getTotalResearch()).toBeCloseTo(0.2 * item.researchCost);
+        game.settlements.forEach(s => expect(researchStorage(s).amount.baseValue).toBeGreaterThanOrEqual(0));
+    });
+});
+
+test('the NPC researches the cheapest thing it can, once a year, without helping the player', () => {
+    const village = makeVillage({ population: 30, stock: { food: 400, coal: 200 } });
+    const { game, settlement } = village;
+    const npc = game.npcCharacter.faction;
+    setResearch(game.settlements[1], 1e6);
+    const researched = faction => allItems(faction).filter(item => item.researched);
+    const before = describeSettlement(game.settlements[1]);
+    for (let year = 1; year <= 2; year++) {
+        const cheapest = Math.min(...allItems(npc).filter(item => npc.canResearch(item)).map(item => item.researchCost));
+        const old = researched(npc);
+        for (let day = 1; day <= 12; day++) {
+            expect(researched(npc)).toHaveLength(year - 1);
+            nextDay(village);
+        }
+        const [item, ...others] = researched(npc).filter(i => !old.includes(i));
+        expect(others).toEqual([]);
+        expect(item.researchCost).toBe(cheapest);
+    }
+    expect(describeSettlement(game.settlements[1])).not.toBe(before);
+    expect(researched(getFaction(game))).toEqual([]);
+    expect(allItems({ researchTree: settlement.research }).filter(item => item.researched)).toEqual([]);
+});
+
+test('the mines and pits that research can unlock are the ones that exist', () => {
+    // Deep mining unlocks the coal mine everywhere, the others only exist on their own terrain
+    const pits = [BogIronPit, CoalPit, PeatBog, CoalMine].map(type => type.name);
+    const getPits = playerTerrain => new Game({ id: 'test', playerTerrain }).settlements[0].getBuildings()
+        .map(b => b.name).filter(name => pits.includes(name));
+    expect(getPits('Marshlands').sort()).toEqual([BogIronPit.name, CoalMine.name, PeatBog.name].sort());
+    expect(getPits('Farmlands').sort()).toEqual([CoalMine.name, CoalPit.name].sort());
+    expect(getPits('Woodlands')).toEqual([CoalMine.name]);
+});

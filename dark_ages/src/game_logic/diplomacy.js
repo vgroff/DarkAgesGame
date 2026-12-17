@@ -8,8 +8,9 @@ import { daysInYear } from './seasons';
 /**
  * A yearly resource exchange between two settlements: `fromSettlement` gives `fromAmount` of `fromResource`, and gets
  * `toAmount` of `toResource` from `toSettlement`. If either side doesn't have its goods, nothing is exchanged and the
- * agreement is cancelled. Goods that don't fit in the receiver's storage are lost.
- * Max 2 active agreements simultaneously (enforced in UI).
+ * agreement is cancelled. Goods that don't fit in the receiver's storage are overflow: sold up to
+ * the trade limit.
+ * Max 2 active agreements simultaneously (see proposeTrade in playerActions.js).
  */
 export class TradeAgreement {
     constructor({ fromSettlement, toSettlement, fromResource, fromAmount, toResource, toAmount, gameClock, onCancel }) {
@@ -37,9 +38,9 @@ export class TradeAgreement {
             this.cancel(`${toSettlement.name} could not deliver ${toAmount} ${toResource.name}`);
         } else {
             getStorage(fromSettlement, fromResource).oneOffDemand(fromAmount, 'trade agreement');
-            getStorage(toSettlement, fromResource).oneOffSupply(fromAmount, 'trade agreement');
+            getStorage(toSettlement, fromResource).deliver(fromAmount, 'trade agreement');
             getStorage(toSettlement, toResource).oneOffDemand(toAmount, 'trade agreement');
-            getStorage(fromSettlement, toResource).oneOffSupply(toAmount, 'trade agreement');
+            getStorage(fromSettlement, toResource).deliver(toAmount, 'trade agreement');
         }
     }
     cancel(reason) {

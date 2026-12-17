@@ -4,6 +4,7 @@ import { TimerComponent } from './timer';
 import Button from '@mui/material/Button';
 import config from './config.js'
 import Grid from  '@mui/material/Grid';
+import { playerActions } from './playerActions';
 import { CustomTooltip, titleCase } from './utils';
 import { successToQualityText } from './rolling';
 import { Logger } from './logger';
@@ -20,7 +21,7 @@ class HUD extends UIBase {
         const theme = this.context;
         const c = theme ? theme.colors : null;
 
-        let harvestQuality = successToQualityText(this.props.harvestEvent.harvestSuccess);
+        let harvestQuality = successToQualityText(this.props.harvestEvent.occurrence.harvestSuccess);
 
         // HUD buttons — larger, filled with accent colour when active so they stand out
         const activeHudBtnSx = c ? {
@@ -45,8 +46,18 @@ class HUD extends UIBase {
             '&.Mui-disabled': { color: c.textMuted, borderColor: c.borderLight },
         } : { fontSize: '15px', padding: '5px 18px' };
 
-        const isRunning = this.props.gameClock.isRunning();
         const isForceStopped = this.props.gameClock.isForceStopped();
+        const clockButton = (action, label) => {
+            const { allowed } = action.can(this.props.game);
+            return <span>{/* The tooltip doesn't work on a disabled button itself */}
+                <Button
+                    variant={allowed ? 'contained' : 'disabled'}
+                    disabled={!allowed}
+                    onClick={() => { action.do(this.props.game); this.forceUpdate(); }}
+                    sx={allowed ? activeHudBtnSx : disabledHudBtnSx}
+                >{label}</Button>
+            </span>;
+        };
 
         const timerStyle = {
             color: c ? c.hudText : 'inherit',
@@ -104,11 +115,7 @@ class HUD extends UIBase {
                                 items={forceStopTooltip || ['Play']}
                                 style={{ textAlign: 'center', alignItems: 'center', justifyContent: 'center' }}
                             >
-                                <Button
-                                    variant={isRunning || isForceStopped ? 'disabled' : 'contained'}
-                                    onClick={this.props.gameClock.startTimer.bind(this.props.gameClock)}
-                                    sx={isRunning || isForceStopped ? disabledHudBtnSx : activeHudBtnSx}
-                                >▶ Play</Button>
+                                {clockButton(playerActions.play, '▶ Play')}
                             </CustomTooltip>
                         </Grid>
 
@@ -118,11 +125,7 @@ class HUD extends UIBase {
                                 items={forceStopTooltip || ['Pause']}
                                 style={{ textAlign: 'center', alignItems: 'center', justifyContent: 'center' }}
                             >
-                                <Button
-                                    variant={!isRunning ? 'disabled' : 'contained'}
-                                    onClick={this.props.gameClock.stopTimer.bind(this.props.gameClock)}
-                                    sx={!isRunning ? disabledHudBtnSx : activeHudBtnSx}
-                                >⏸ Pause</Button>
+                                {clockButton(playerActions.pause, '⏸ Pause')}
                             </CustomTooltip>
                         </Grid>
 
@@ -132,11 +135,7 @@ class HUD extends UIBase {
                                 items={forceStopTooltip || ['Next Day']}
                                 style={{ textAlign: 'center', alignItems: 'center', justifyContent: 'center' }}
                             >
-                                <Button
-                                    variant={isRunning ? 'disabled' : 'contained'}
-                                    onClick={this.props.gameClock.forceTick.bind(this.props.gameClock)}
-                                    sx={isRunning ? disabledHudBtnSx : activeHudBtnSx}
-                                >🌅 Next Day</Button>
+                                {clockButton(playerActions.nextDay, '🌅 Next Day')}
                             </CustomTooltip>
                         </Grid>
                     </Grid>
