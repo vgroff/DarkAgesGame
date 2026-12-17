@@ -15,11 +15,6 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, explanation }) => check === 'outdated value' && explanation.includes(NOT_SETTLED),
     },
     {
-        id: 'ration a hair below full', where: 'here',
-        description: 'Adding up steps of 0.1 can leave a ration at 0.9999999999999999. Then "more" is allowed, but the change to 1 is too small for Variable to notice, so nothing happens.',
-        matches: ({ check, about }) => check === 'action without effect' && /^"changeRation [\w ]+ 0\.\d+"$/.test(about),
-    },
-    {
         id: 'soldiers disarmed when people leave', where: 'here',
         description: 'If there are more soldiers than people, e.g. after an event killed some or homes were lost, soldiers are disarmed and their weapons go back to the storage. No text says so.',
         matches: ({ check, about }) => check === 'promised cost' && /^change of ([\w ]+ weaponry|[\w ]*(bows|spears|swords)) by "(?!arm |disarm )/.test(about),

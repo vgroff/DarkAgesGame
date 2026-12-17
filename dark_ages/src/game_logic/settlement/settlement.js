@@ -1,5 +1,6 @@
 import {VariableModifier, multiplication, subtraction, division, makeTextFile, priority, roundTo, scaledAddition, UnaryModifier, scaledMultiplication, invLogit, min, Variable, castInt, addition, TrendingVariable, Cumulator} from '../UIUtils.js';
 import { Logger } from '../logger.js';
+import { roundNumber } from '../utils.js';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
 import { bankingOrder, ResourceAllocator, usePriority } from './allocation.js';
 import { Resources, ResourceStorage } from './resource.js';
@@ -474,7 +475,8 @@ export class Settlement {
         return false;
     }
     addToDesiredRation(ration, amount) {
-        ration.setNewBaseValue(ration.currentValue + amount, "user set new ration", 0);
+        // Rounded to the smallest step (0.01), as steps of 0.1 add up to 0.9999999999999999 instead of a full ration
+        ration.setNewBaseValue(roundNumber(ration.currentValue + amount, 2), "user set new ration", 0);
     }
     addToBuildingSize(building, direction) {
         if (direction === 1) {

@@ -585,7 +585,7 @@ For each effect in `demand.effects`, creates a Variable with the appropriate mod
 ### `RationingComponent`
 
 Shows `idealRation`, `demandedRation`, `recievedRation` (note: misspelled) with +/- buttons, disabled at a ration of 1 and 0.
-Amount per click: 0.01, Ctrl=0.05, Shift=0.10.
+Amount per click: 0.01, Ctrl=0.05, Shift=0.10. `Settlement.addToDesiredRation()` rounds the new ration to 0.01, so that steps add up to exactly 1.
 
 ### Known Issues
 
