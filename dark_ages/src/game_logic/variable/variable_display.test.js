@@ -144,7 +144,7 @@ describe('Numbers that are not updated', () => {
         expect(store.expectedChange).toBe(2);
     });
 
-    knownBug('a TrendingVariable with one speed for both directions also rises slowly', () => {
+    test('a TrendingVariable with one speed for both directions also rises slowly', () => {
         const clock = makeClock();
         const target = make('target', 0.2);
         const mood = new TrendingVariable({ name: 'mood', startingValue: 0, modifiers: [modifier(target, addition)], timer: clock, trendingRoundTo: 3, trendingSpeed: 0.1, smallestTrend: 0.001 });
@@ -152,6 +152,6 @@ describe('Numbers that are not updated', () => {
         expect(mood.currentValue).toBeCloseTo(0.19);
         clock.forceTick();
         setValue(target, 0.8);
-        expect(mood.currentValue).toBeLessThan(0.3); // Jumps to 0.8
+        expect(mood.currentValue).toBeCloseTo(0.9 * 0.19 + 0.1 * 0.8);
     });
 });

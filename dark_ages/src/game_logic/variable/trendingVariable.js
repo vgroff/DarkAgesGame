@@ -41,9 +41,9 @@ export class TrendingVariable extends Variable {
         }
         let speed;
         if (this.currentlyTrendingTo < this.trendingValueAtTurnStart) {
-            speed = this.trendingDownSpeed ? this.trendingDownSpeed : this.trendingSpeed;
-        } else if (this.trendingUpSpeed && this.currentlyTrendingTo > this.trendingValueAtTurnStart) {
-            speed = this.trendingUpSpeed ? this.trendingUpSpeed : this.trendingSpeed;
+            speed = this.trendingDownSpeed ?? this.trendingSpeed;
+        } else if (this.currentlyTrendingTo > this.trendingValueAtTurnStart) {
+            speed = this.trendingUpSpeed ?? this.trendingSpeed;
         } else {
             speed = 1;
         }

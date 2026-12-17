@@ -461,7 +461,7 @@ Overrides parent. Calls `super.recalculate(..., quietly=true)` to compute the ta
 currentlyTrendingTo = round(currentValue, trendingRoundTo)
 if trendingValueAtTurnStart undefined: trendingValueAtTurnStart = currentlyTrendingTo
 
-speed = trendingDownSpeed if trending down, trendingUpSpeed if trending up, else 1
+speed = trendingDownSpeed if trending down, trendingUpSpeed if trending up (or trendingSpeed if that isn't given), else 1
 
 currentValue = speed × currentlyTrendingTo + (1 - speed) × trendingValueAtTurnStart
 trendingChange = currentValue - trendingValueAtTurnStart
