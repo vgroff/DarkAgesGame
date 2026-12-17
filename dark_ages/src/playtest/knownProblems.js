@@ -5,7 +5,7 @@
  * `where` says where it is described: "quirk 1.3" is in the catalogue of quirks in game_logic/settlement/knowledge.md,
  * "Known Bugs" is in the knowledge.md of dark_ages, and "here" means that these checks found it.
  */
-import { GROWTH_TOO, NEW_NUMBERS, NO_SPACE, POPULATION_FIRST } from './changeChecks';
+import { NEW_NUMBERS, NO_SPACE, POPULATION_FIRST } from './changeChecks';
 import { NOT_SETTLED } from './stateChecks';
 
 export const KNOWN_PROBLEMS = [
@@ -48,11 +48,6 @@ export const KNOWN_PROBLEMS = [
         id: 'end of the population freeze', where: 'Known Bugs, "Subscriber priority"',
         description: 'The freeze of the population on day 1 ends just before the population changes on day 2, so that change is not what was shown.',
         matches: ({ check, about, day }) => check === 'day change' && about.endsWith('population size internal') && day === 2,
-    },
-    {
-        id: 'growth counted twice', where: 'Known Bugs, ChangePopulationBonus',
-        description: 'When an event adds or kills people, the growth of that day is added as well.',
-        matches: ({ check, explanation }) => ['effect size', 'promised cost'].includes(check) && explanation.includes(GROWTH_TOO),
     },
     {
         id: 'effects multiply each other', where: 'here',
