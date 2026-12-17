@@ -6,7 +6,7 @@ import {Logger, LoggerComponent} from './logger'
 import {SidePanel} from './sidePanelUI'
 import { Box, Button, Modal, Typography } from '@mui/material';
 import React from 'react';
-import { FactionResearchComponent } from './character';
+import { FactionResearchComponent } from './characterUI';
 import { ThemeContext } from './theme';
 import { TutorialUI } from './TutorialUI';
 

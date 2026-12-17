@@ -5,7 +5,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Game from './game';
-import { FactionComponent } from './character';
+import { FactionComponent } from './characterUI';
 import { Resources } from './settlement/resource';
 
 beforeAll(() => {
