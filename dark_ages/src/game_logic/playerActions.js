@@ -289,23 +289,23 @@ function replaceTrait(character, trait) {
 
 /** { character, trait }: a new trait from the `choices` of one of the character's traitGroups. It replaces the old one. */
 const chooseTrait = action({
-    refuse: (game, { character, trait }) => notYou(character)
+    refuse: (game, { character, trait }) => notYou(character) || afterDayOne(game)
         || (!getTraitGroup(character, trait) && `${trait.name} is not a trait that you can choose`),
     apply: (game, { character, trait }) => replaceTrait(character, trait),
 });
 /** { character, preset }: one of LEADER_PRESETS, replaces all five traits */
 const choosePreset = action({
-    refuse: (game, { character }) => notYou(character),
+    refuse: (game, { character }) => notYou(character) || afterDayOne(game),
     apply: (game, { character, preset }) => preset.traits.forEach(TraitClass => replaceTrait(character, new TraitClass())),
 });
 /** { character, culture }: a new culture, e.g. new Cultures.Roman() */
 const chooseCulture = action({
-    refuse: (game, { character }) => notYou(character),
+    refuse: (game, { character }) => notYou(character) || afterDayOne(game),
     apply: (game, { character, culture }) => character.changeCulture(culture),
 });
 /** { character, religion }: a new religion, see getAllowedReligions() */
 const chooseReligion = action({
-    refuse: (game, { character, religion }) => notYou(character)
+    refuse: (game, { character, religion }) => notYou(character) || afterDayOne(game)
         || (!getAllowedReligions(character.culture).some(Religion => religion instanceof Religion)
             && `${religion.name} doesn't go with ${character.culture.name} culture`),
     apply: (game, { character, religion }) => character.changeReligion(religion),

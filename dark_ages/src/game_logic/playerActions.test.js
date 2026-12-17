@@ -408,6 +408,16 @@ describe('character and faction', () => {
         expectRefused('chooseReligion', { character, religion: { name: 'football' } }, /football doesn't go with/, () => character.religion.name);
     });
 
+    test('traits, culture and religion can only be changed before the first day has passed', () => {
+        expectAllowed('nextDay');
+        const [Trait] = character.traitGroups.abilityTrait.choices;
+        const getChoices = () => [character.culture.name, character.religion.name, character.traits.map(({ name }) => name)];
+        expectRefused('chooseTrait', { character, trait: new Trait() }, /^Only before the first day has passed$/, getChoices);
+        expectRefused('choosePreset', { character, preset: LEADER_PRESETS[1] }, /before the first day/, getChoices);
+        expectRefused('chooseCulture', { character, culture: new Cultures.Roman() }, /before the first day/, getChoices);
+        expectRefused('chooseReligion', { character, religion: character.religion }, /before the first day/, getChoices);
+    });
+
     test('privileges', () => {
         const [nobles, citizens] = faction.privileges;
         const getNums = () => faction.privileges.map(({ num }) => num);
@@ -496,9 +506,10 @@ test('nothing can be done after the game is over, except reading the messages', 
 });
 
 describe('the UI uses the same rules', () => {
+    let uiTimer; // Each tick makes the screen up to date
     const renderGame = () => render(
         <ThemeContext.Provider value={getTheme('parchment')}>
-            <GameUI game={game} internalTimer={new Timer({ name: 'test', every: 500 })} />
+            <GameUI game={game} internalTimer={uiTimer = new Timer({ name: 'test', every: 500 })} />
         </ThemeContext.Provider>
     );
     const button = name => screen.getAllByRole('button', { name, hidden: true })[0];
@@ -523,6 +534,15 @@ describe('the UI uses the same rules', () => {
         expect(button('+').disabled).toBe(false);
         fireEvent.click(button('Confirm Privilege Changes'));
         expect(button('Confirm Privilege Changes').disabled).toBe(true);
+    });
+
+    test('after the first day, the presets are disabled and the traits can no longer be opened', () => {
+        renderGame();
+        expect(button(LEADER_PRESETS[1].name).disabled).toBe(false);
+        act(() => { game.gameClock.forceTick(); uiTimer.forceTick(); });
+        fireEvent.click(screen.getByText(/Ability/i)); // Would open the list of choices
+        expect(button(LEADER_PRESETS[1].name).disabled).toBe(true);
+        expect(screen.queryByRole('combobox')).toBeNull();
     });
 
     test('research', () => {

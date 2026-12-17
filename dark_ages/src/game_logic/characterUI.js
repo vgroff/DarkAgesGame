@@ -17,7 +17,7 @@ export class ChoiceComponent extends React.Component {
         this.chosen = this.props.chosen;
         this.groupName = this.props.groupName;
         this.choices = this.props.choices;
-        this.editable = this.props.editable !== undefined ? this.props.editable : false;
+        this.editable = this.props.editable !== undefined ? this.props.editable : false; // If not, lockedReason can say why
         this.edit = this.state.edit && this.editable;
         if (!this.chosen && this.choices) {
             this.edit = true;
@@ -38,6 +38,7 @@ export class ChoiceComponent extends React.Component {
                             </span>
                         </CustomTooltip>
                     ))}
+                    {this.props.lockedReason && <span style={{ fontStyle: 'italic', display: 'block', marginTop: '4px' }}>{this.props.lockedReason}</span>}
                 </div>
             );
             tooltipElement = (chosen, label) => (
@@ -47,7 +48,7 @@ export class ChoiceComponent extends React.Component {
             );
         } else {
             tooltipElement = (chosen, label) => (
-                <CustomTooltip items={chosen.getText ? chosen.getText() : []} style={{ textAlign: 'center', alignItems: 'center', justifyContent: 'center' }}>
+                <CustomTooltip items={[...(chosen.getText ? chosen.getText() : []), ...(this.props.lockedReason ? [this.props.lockedReason] : [])]} style={{ textAlign: 'center', alignItems: 'center', justifyContent: 'center' }}>
                     <span>{label}</span>
                 </CustomTooltip>
             );
@@ -170,6 +171,12 @@ export class CharacterComponent extends UIBase {
     }
     childRender() {
         this.character = this.props.character;
+        // Whether the player may change these now, and if not why (only on the first day)
+        const ask = (action, args) => playerActions[action].can(this.props.game, { character: this.character, ...args });
+        const cultureRule = ask('chooseCulture', { culture: this.character.culture });
+        const religionRule = ask('chooseReligion', { religion: this.character.religion });
+        const presetRule = preset => ask('choosePreset', { preset });
+        const traitRule = ({ trait, choices }) => ask('chooseTrait', { trait: trait || new choices[0]() });
         const theme = this.context;
         const c = theme ? theme.colors : null;
 
@@ -239,7 +246,7 @@ export class CharacterComponent extends UIBase {
             </div>
             <div style={{ ...statRowStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '13px', color: c ? c.textMuted : '#888', minWidth: '52px' }}>Culture:</span>
-                <ChoiceComponent key="culture" editable={this.character.isPlayer}
+                <ChoiceComponent key="culture" editable={cultureRule.allowed} lockedReason={this.character.isPlayer ? cultureRule.reason : null}
                     chosen={this.character.culture}
                     choices={Object.values(Cultures).map(choice => new choice())}
                     groupName={null}
@@ -248,7 +255,7 @@ export class CharacterComponent extends UIBase {
             </div>
             <div style={{ ...statRowStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '13px', color: c ? c.textMuted : '#888', minWidth: '52px' }}>Religion:</span>
-                <ChoiceComponent key={`religion_${this.character.culture?.name}`} editable={this.character.isPlayer}
+                <ChoiceComponent key={`religion_${this.character.culture?.name}`} editable={religionRule.allowed} lockedReason={this.character.isPlayer ? religionRule.reason : null}
                     chosen={this.character.religion}
                     choices={getAllowedReligions(this.character.culture).map(R => new R())}
                     groupName={null}
@@ -296,17 +303,18 @@ export class CharacterComponent extends UIBase {
             {this.character.isPlayer && <div style={presetBoxStyle}>
                 <span style={presetLabelStyle}>Quick Presets:</span>
                 {LEADER_PRESETS.map(preset =>
-                    <CustomTooltip key={preset.name} items={[preset.description]} style={{textAlign: 'center'}}>
-                        <Button variant="outlined" size="small" onClick={() => this.do('choosePreset', { preset })} sx={presetBtnSx}>
+                    <CustomTooltip key={preset.name} items={[preset.description, presetRule(preset).reason].filter(Boolean)} style={{textAlign: 'center'}}>
+                        <span><Button variant="outlined" size="small" disabled={!presetRule(preset).allowed} onClick={() => this.do('choosePreset', { preset })} sx={presetBtnSx}>
                             {preset.name}
-                        </Button>
+                        </Button></span>
                     </CustomTooltip>
                 )}
             </div>}
             {Object.entries(this.character.traitGroups).map(([key, traitGroup], i) =>
                 (this.character.isPlayer || traitGroup.trait)
                     ? <div key={`trait_group_${key}_${i}`} style={statRowStyle}>
-                        <ChoiceComponent editable={this.character.isPlayer} chosen={traitGroup.trait}
+                        <ChoiceComponent editable={traitRule(traitGroup).allowed} lockedReason={this.character.isPlayer ? traitRule(traitGroup).reason : null}
+                            chosen={traitGroup.trait}
                             choices={traitGroup.choices.map(choice => new choice())} groupName={traitGroup.name}
                             handleChange={trait => this.do('chooseTrait', { trait })} />
                       </div>

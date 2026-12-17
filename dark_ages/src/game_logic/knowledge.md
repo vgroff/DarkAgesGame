@@ -83,6 +83,7 @@ Arguments are the game's own objects, not their names. All actions:
 
 - After the game is over, and during a battle until its report is closed, only reading messages and the battle actions are allowed
 - Unread messages don't block anything here, though in the UI they cover the screen
+- Traits, presets, culture and religion can only be chosen before the first day has passed (`afterDayOne`). On the character screen they are then locked, and the tooltip says why (`lockedReason` of `ChoiceComponent`)
 - Everything here that depends on the `events/` folder is in one section. The choices of an event are found by name, because `getEventChoices()` can make new ones every time
 
 ---
