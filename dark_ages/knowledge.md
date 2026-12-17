@@ -74,6 +74,10 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `settlement/bonus.test.js` — applies every bonus class to two targets at once, and undoes it on each of them separately
 - `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
+- `settlement/resource.test.js` — `ResourceStorage` by itself: sharing by priority, limits, overflow, one-off changes
+- `settlement/production.test.js` — real buildings on shared storages: chains, scarce inputs, upgrades
+- `settlement/resource_flow.test.js` — real games over many days: all goods are accounted for, and the order of clicks doesn't matter
+- `settlement/resource_quirks.test.js` — odd behaviour of the resource system as it is today, with exact numbers, and known bugs (see the catalogue in `settlement/knowledge.md`)
 
 To run only specific test files:
 
