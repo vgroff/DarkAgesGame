@@ -67,7 +67,7 @@ export const KNOWN_PROBLEMS = [
     },
     {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
-        description: 'What does not fit in the storage is lost, e.g. after a downgrade, or the weapon of a soldier who is disarmed. No text says so.',
+        description: 'What does not fit in the storage is lost, e.g. after a downgrade. No text says so. (The weapons of a soldier who is disarmed are sold instead, as far as the trade limit allows, but this check only sees that the stock did not grow.)',
         matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
     },
 ];

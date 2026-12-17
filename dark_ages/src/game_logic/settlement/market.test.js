@@ -5,10 +5,11 @@
  * How the market shares goods with everyone else is in resource.test.js, and the treasury in faction.test.js.
  */
 
-import { makeVillage, nextDay, setUpEnvironment, setValue } from './resourceTestHelpers';
+import { demandFrom, makeVillage, nextDay, setUpEnvironment, setValue } from './resourceTestHelpers';
 import { addModifier, ChangePriceBonus } from './bonus';
 import { addition } from '../variable/modifier';
 import { Resources } from './resource';
+import { Variable } from '../UIUtils';
 
 setUpEnvironment();
 
@@ -182,4 +183,57 @@ test('a bankrupt faction can sell but not buy, and buys the same as before once 
     expect(stone.actualSellAmount.currentValue).toBe(sold);
     game.playerCharacter.faction.addToTreasury(2000, 'test');
     expect(iron.buyAmount.currentValue).toBe(bought);
+});
+
+describe('Only what fits in the storage is bought', () => {
+    /** Nobody makes or uses iron unless the test says so. `spare`: the room that is left in the storage */
+    const setUp = (spare = 0) => {
+        const village = makeTrader();
+        const stock = () => village.storage(Resources.iron).amount;
+        const room = village.storage(Resources.iron).totalStorage.currentValue;
+        setValue(stock(), room - spare);
+        setValue(village.iron.buyProp, 5); // Far more than fits: 40 people × the trade limit
+        return { ...village, stock, room };
+    };
+
+    test('not more than there is room for, also over several days', () => {
+        const village = setUp(3);
+        const { iron, stock, room } = village;
+        expect(iron.desiredBuyAmount.currentValue).toBeGreaterThan(3);
+        expect(iron.buyAmount.currentValue).toBeCloseTo(3);
+        expect(stock().currentValue).toBeCloseTo(room);
+        nextDay(village);
+        expect(stock().baseValue).toBeCloseTo(room);
+        expect(iron.buyAmount.currentValue).toBeCloseTo(0);
+        expect(iron.netIncome.currentValue).toBeCloseTo(0); // Nothing is paid for what isn't bought
+    });
+
+    test('what is used today makes room, and what is added besides the purchase takes it', () => {
+        const village = setUp();
+        const { iron, storage } = village;
+        const user = demandFrom(storage(Resources.iron), 7);
+        expect(iron.buyAmount.currentValue).toBeCloseTo(7);
+        storage(Resources.iron).addSupply(new Variable({ name: 'gift', startingValue: 2 }));
+        expect(iron.buyAmount.currentValue).toBeCloseTo(5);
+        expect(user.received).toBeCloseTo(7);
+    });
+
+    test('a full storage that is used every day buys the same every day, and stays full', () => {
+        const village = setUp();
+        const { iron, storage, stock, room } = village;
+        demandFrom(storage(Resources.iron), 7);
+        const bought = [];
+        for (let day = 0; day < 6; day++) {
+            bought.push(iron.buyAmount.currentValue);
+            nextDay(village);
+            expect(stock().baseValue).toBeCloseTo(room);
+        }
+        bought.forEach(amount => expect(amount).toBeCloseTo(7));
+    });
+
+    test('the tooltip says why', () => {
+        const { iron } = setUp();
+        expect(iron.buyAmount.explanations.some(({ variable }) => variable === iron.roomToBuy)).toBe(true);
+        expect(iron.roomToBuy.currentValue).toBe(0);
+    });
 });

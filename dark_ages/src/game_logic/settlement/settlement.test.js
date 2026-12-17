@@ -436,11 +436,10 @@ describe('Settlement — happiness and health', () => {
         expect(s.happiness.currentValue).toBeLessThanOrEqual(1);
     });
 
-    test('health is between 0 and 1 at game start', () => {
+    test('health is above 0 at game start (and can be above 1 when everyone is well fed)', () => {
         const game = freshGame();
         const s = playerSettlement(game);
-        expect(s.health.currentValue).toBeGreaterThanOrEqual(0);
-        expect(s.health.currentValue).toBeLessThanOrEqual(1);
+        expect(s.health.currentValue).toBeGreaterThan(0);
     });
 
     test('happiness has trendingChange defined', () => {

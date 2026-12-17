@@ -249,6 +249,7 @@ export class ResourceAllocator {
         this.rounds = groupIntoRounds(plainUsers);
         this.rounds.forEach((round, i) => round.forEach(({ user }) => { user.round = i; }));
         this.storages.forEach(storage => storage.demands.sort((a, b) => a.user.round - b.user.round));
+        this.storages.forEach(storage => setTerms(storage.wantedToday, storage.demands.map(({ amount }) => amount)));
         this.users.forEach(user => user.needs.forEach(need => this.connectTotals(need)));
     }
     /**

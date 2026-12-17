@@ -414,14 +414,13 @@ describe('4. unclear', () => {
         });
     });
 
-    test('weapons of disarmed soldiers that do not fit are lost', () => {
-        // Why: only trade agreements use deliver(), the rest uses oneOffSupply()
+    test('(decided) weapons of disarmed soldiers that do not fit are sold too', () => {
         const { storage, settlement, marketFor } = makeQuietVillage({ stock: { ironWeaponry: 5 } });
         settlement.armSoldiers(ironSpears, 5);
         storage(ironWeaponry).oneOffSupply(98, 'test'); // There is room for 100
         settlement.disarmSoldiers(ironSpears, 5);
         expect(storage(ironWeaponry).amount.baseValue).toBe(100);
-        expectNumbers(readSalesOf(marketFor(ironWeaponry)), [0, 0]);
+        expectNumbers(readSalesOf(marketFor(ironWeaponry)), [3, 0]);
     });
 
     describe('(decided) overflow is sold, but it counts for the trade limit', () => {
@@ -468,16 +467,6 @@ describe('4. unclear', () => {
         });
     });
 
-    test('buying into a full storage buys high and sells low', () => {
-        const { marketFor, storage, game } = makeQuietVillage({ stock: { iron: 400 } });
-        const market = marketFor(iron);
-        setValue(market.buyProp, 0.2);
-        expect(storage(iron).amount.currentValue).toBe(400);
-        expect(game.treasury.currentValue).toBeCloseTo(
-            1000 - 8 * (market.marketBuyPrice.currentValue - market.marketSellPrice.currentValue)
-        );
-    });
-
     test('you can buy more than you can pay for, once', () => {
         // Why: buying isn't limited by the treasury. Being in debt stops it, from the next day
         const village = makeQuietVillage({ stock: { iron: 100 } });
@@ -503,19 +492,19 @@ describe('4. unclear', () => {
         expect(states).toEqual([0, 0, 1, 1, 0]);
     });
 
-    test('pressing "Sell" while bankrupt can leave you buying and selling the same thing', () => {
-        // Why: the button looks at the current buyProp, which is 0 when bankrupt, and not at the one that returns later
+    test('pressing "Sell" while bankrupt first stops what you would buy later', () => {
+        // The button looks at the buyProp that you chose, not at the 0 of being bankrupt
         const { settlement, marketFor, storage, game } = makeQuietVillage({ stock: { iron: 100 } });
         const market = marketFor(iron);
         const press = direction => settlement.market.changeTrade(market, direction, 0.1);
         press(1);
         setValue(game.treasury, -1);
         press(-1);
-        expectNumbers([market.buyAmount.currentValue, market.actualSellAmount.currentValue], [0, 4]);
+        expectNumbers([market.buyProp.baseValue, market.desiredSellProp.baseValue], [0, 0]);
+        press(-1);
         setValue(game.treasury, 10);
-        expectNumbers([market.buyAmount.currentValue, market.actualSellAmount.currentValue], [4, 4]);
-        expect(storage(iron).amount.currentValue).toBeCloseTo(100);
-        expect(market.netIncome.currentValue).toBeCloseTo(4 * (market.marketSellPrice.currentValue - market.marketBuyPrice.currentValue));
+        expectNumbers([market.buyAmount.currentValue, market.actualSellAmount.currentValue], [0, 4]);
+        expect(storage(iron).amount.currentValue).toBeCloseTo(96);
     });
 
     test('an upgrade destroys the old goods, except what is used that day', () => {

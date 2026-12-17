@@ -102,14 +102,14 @@ export class Army {
         this.log('Armed soldiers', unitResource, count);
         return true;
     }
-    /** The opposite of arm(): the weapons go back to the storage. Returns whether that was possible. */
+    /** The opposite of arm(): the weapons go back to the storage, and what doesn't fit is sold like other overflow. Returns whether that was possible. */
     disarm(unitResource, count) {
         const unitStorage = this.getStorage(unitResource);
         if (!unitStorage || unitStorage.amount.baseValue < count) return false;
         unitStorage.oneOffDemand(count, `disarm ${unitResource.name}`);
         const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
         if (weaponCost) {
-            this.getStorage(Resources[weaponCost.resourceName]).oneOffSupply(weaponCost.amount * count, `disarm ${unitResource.name}`);
+            this.getStorage(Resources[weaponCost.resourceName]).deliver(weaponCost.amount * count, `disarm ${unitResource.name}`);
         }
         this.log('Disarmed soldiers', unitResource, count);
         return true;

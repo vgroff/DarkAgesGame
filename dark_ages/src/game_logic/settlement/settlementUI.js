@@ -32,7 +32,11 @@ export class SettlementComponent extends UIBase {
         return event.shiftKey ? 10 : 1;
     }
     can(action, args) {
-        return playerActions[action].can(this.props.game, { settlement: this.settlement, ...args }).allowed;
+        return this.rule(action, args).allowed;
+    }
+    /** { allowed, reason } */
+    rule(action, args) {
+        return playerActions[action].can(this.props.game, { settlement: this.settlement, ...args });
     }
     /** @param {string} action one of playerActions */
     do(action, args) {
@@ -224,8 +228,8 @@ export class SettlementComponent extends UIBase {
                     <MarketResourceComponent
                         marketResource={mr}
                         resourceStorage={resourceStorage}
-                        canBuy={this.can('buy', { resource: mr.resource, amount: 0.01 })}
-                        canSell={this.can('sell', { resource: mr.resource, amount: 0.01 })}
+                        buyRule={this.rule('buy', { resource: mr.resource, amount: 0.01 })}
+                        sellRule={this.rule('sell', { resource: mr.resource, amount: 0.01 })}
                         buyFromMarket={(e, direction) => this.do(direction > 0 ? 'buy' : 'sell', { resource: mr.resource, amount: this.getAmount(e) * 0.01 })}
                     />
                 </Grid>;

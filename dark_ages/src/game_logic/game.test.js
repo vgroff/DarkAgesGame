@@ -12,7 +12,7 @@ import { DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, SCENARIO_LIST, SCENARIOS,
 import { Farm, Housing, Library, Quarry } from './settlement/building';
 import { Resources } from './settlement/resource';
 import * as terrains from './settlement/terrain';
-import { knownBug, setUpEnvironment, setValue, withSeededRandom } from './settlement/resourceTestHelpers';
+import { setUpEnvironment, setValue, withSeededRandom } from './settlement/resourceTestHelpers';
 
 setUpEnvironment();
 
@@ -125,15 +125,30 @@ describe('The first day', () => {
         expect(getMood(game)).toEqual(before);
     });
 
-    knownBug('trying another ration and putting it back changes nothing: a new village does not stay hungry', () => {
-        // Health and happiness jump to about 0 with the rations, and so does the productivity. Then there isn't enough
-        // food any more to get out of it: productivity goes from 0.78 to 0.25, and stays there
-        const game = makeGame({ ...SCENARIOS.newGame, skipTraitSelection: true });
-        const untouched = makeGame({ ...SCENARIOS.newGame, skipTraitSelection: true });
+    test.each([
+        [37, 'Marshlands'], [37, 'Farmlands'], [37, 'Woodlands'], [10, 'Mountains'], [80, 'NoTerrain'],
+    ])('trying another ration and putting it back changes nothing: a new village of %i in %s does not stay hungry', (startingPopulation, playerTerrain) => {
+        // It has one day of food and coal, so the productivity that the rations of 0 took away comes back
+        const scenario = { ...SCENARIOS.newGame, skipTraitSelection: true, startingPopulation, playerTerrain };
+        const game = makeGame(scenario);
+        const untouched = makeGame(scenario);
         setRations(game, 0);
         setRations(game, 1);
         [game, untouched].forEach(each => tick(each, 5));
-        getMood(game).forEach((value, i) => expect(value).toBeGreaterThan(getMood(untouched)[i] * 0.9));
+        const productivity = ({ settlements: [settlement] }) => settlement.generalProductivity.currentValue;
+        expect(productivity(game)).toBe(productivity(untouched));
+        expect(getMood(game)).toEqual(getMood(untouched));
+    });
+
+    test('every village starts with one day of food and coal, unless the scenario says otherwise', () => {
+        const game = makeGame({ startingPopulation: 52 });
+        const [player, npc] = game.settlements;
+        for (const settlement of [player, npc]) {
+            const people = settlement.populationSizeExternal.currentValue;
+            const stock = resource => settlement.resourceStorages.find(storage => storage.resource === resource).amount.baseValue;
+            expect([stock(Resources.food), stock(Resources.coal)]).toEqual([people, people]); // The ideal ration is 1 each
+        }
+        expect(getStock(makeGame({ startingResources: { [Resources.food.name]: 3 } }), Resources.food).baseValue).toBe(3);
     });
 });
 

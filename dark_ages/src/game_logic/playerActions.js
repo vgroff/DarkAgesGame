@@ -11,7 +11,7 @@
  * No React in here: the UI imports this, never the other way round.
  */
 import { getAllowedReligions } from './character';
-import { TradeAgreement, npcWillAcceptTrade } from './diplomacy';
+import { TradeAgreement, judgeTrade } from './diplomacy';
 import { Roads } from './settlement/building';
 import { MilitaryUnits } from './settlement/military';
 import { Resources } from './settlement/resource';
@@ -51,6 +51,7 @@ const badAmount = amount => !(Number.isInteger(amount) && amount > 0) && 'The am
 const noName = name => !name.trim() && 'The name can\'t be empty';
 const clockStopped = ({ gameClock }) => gameClock.isForceStopped() && `The clock is stopped: ${gameClock.forceStops.join(', ')}`;
 const notUnlocked = building => !building.unlocked && `${building.displayName} is not unlocked yet`;
+const afterDayOne = ({ gameClock }) => gameClock.currentValue > 0 && 'Only before the first day has passed';
 
 /** @param costs pairs of [resource, amount] */
 function tooExpensive(settlement, costs) {
@@ -69,14 +70,24 @@ export function canMake(settlement, resource) {
     return settlement.resourceBuildings.some(building => building.outputResource === resource && building.unlocked);
 }
 
-const notStorable = resource => !resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`;
+const cantTrade = resource => (!resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`)
+    || (!resource.canBeTransported && `You can't trade ${resource.name}, as it can't be taken to another settlement`);
 
-/** What a settlement can give in a trade agreement. Not housing and the like: there is never a stock to deliver from. */
+/** What a settlement can give in a trade agreement. Not housing and the like: there is never a stock to deliver from. Nor labour time. */
 export function getTradeGoods(settlement) {
     return [...new Set(settlement.resourceBuildings
         .filter(building => building.unlocked && building.size.currentValue > 0)
         .map(building => building.outputResource)
-        .filter(resource => !notStorable(resource)))];
+        .filter(resource => !cantTrade(resource)))];
+}
+
+/** See judgeTrade() in diplomacy.js */
+function npcRefuses(settlement, offer) {
+    const { worth, cost, deliverable } = judgeTrade(settlement, offer);
+    return (deliverable.currentValue < offer.requestAmount
+            && `${settlement.name} can't give ${offer.requestAmount} ${offer.requestResource.name} a year, only ${roundNumber(deliverable.currentValue)}`)
+        || (worth.currentValue < cost.currentValue
+            && `${settlement.name} won't accept: what you offer is worth ${roundNumber(worth.currentValue, 2)} to it, and what you ask for ${roundNumber(cost.currentValue, 2)}`);
 }
 
 export const MAX_TRADE_AGREEMENTS = 2;
@@ -98,6 +109,11 @@ const pause = action({
 const nextDay = action({
     refuse: game => clockStopped(game) || (game.gameClock.isRunning() && 'Pause the game first'),
     apply: game => game.gameClock.forceTick(),
+});
+/** { replaceGame }: makes the same start again (see Game.startAgain()), and gives it to replaceGame(newGame) */
+const startOver = action({
+    refuse: game => afterDayOne(game),
+    apply: (game, { replaceGame }) => replaceGame(game.startAgain()),
 });
 /** Closes the oldest message (game.gameMessages[0]) */
 const readMessage = action({
@@ -188,6 +204,9 @@ const marketAction = direction => action({
             || (!marketResource && `${resource.name} can't be traded`)
             || (!canMake(settlement, resource) && `You can't make ${resource.name} yet`)
             || (!(Number.isFinite(amount) && amount > 0) && 'The amount has to be a number above 0')
+            // Buying more is refused, but buying less (Buy while you sell) or selling is still allowed
+            || (settlement.bankrupt.currentValue === 1 && direction > 0 && settlement.market.getTradeVariable(marketResource, direction).sign === 1
+                && 'You can\'t buy while you are bankrupt')
             || (settlement.market.isAtLimit(marketResource, direction)
                 && `You can't ${direction > 0 ? 'buy' : 'sell'} more than ${roundNumber(settlement.market.marketAmountFactor.currentValue)} ${resource.name} per person per day`);
     },
@@ -206,11 +225,12 @@ const proposeTrade = action({
             || (settlement.leader.isPlayer && `${settlement.name} is already yours`)
             || (getActiveAgreements(game).length >= MAX_TRADE_AGREEMENTS && `You can't have more than ${MAX_TRADE_AGREEMENTS} trade agreements`)
             || ((!offerResource || !requestResource) && 'Choose what to offer and what to ask for')
-            || notStorable(offerResource) || notStorable(requestResource)
+            || cantTrade(offerResource) || cantTrade(requestResource)
             || (!getTradeGoods(own).includes(offerResource) && `You don't make ${offerResource.name}`)
             || (!getTradeGoods(settlement).includes(requestResource) && `${settlement.name} doesn't make ${requestResource.name}`)
             || badTradeAmount(offerAmount) || badTradeAmount(requestAmount)
-            || (!npcWillAcceptTrade(settlement, offerResource, requestResource) && 'The NPC will not accept this deal.');
+            || (offerResource === requestResource && 'Ask for something else than you offer')
+            || npcRefuses(settlement, { offerResource, offerAmount, requestResource, requestAmount });
     },
     apply: (game, { settlement, offerResource, offerAmount, requestResource, requestAmount }) => {
         game.tradeAgreements.push(new TradeAgreement({
@@ -283,23 +303,23 @@ function replaceTrait(character, trait) {
 
 /** { character, trait }: a new trait from the `choices` of one of the character's traitGroups. It replaces the old one. */
 const chooseTrait = action({
-    refuse: (game, { character, trait }) => notYou(character)
+    refuse: (game, { character, trait }) => notYou(character) || afterDayOne(game)
         || (!getTraitGroup(character, trait) && `${trait.name} is not a trait that you can choose`),
     apply: (game, { character, trait }) => replaceTrait(character, trait),
 });
 /** { character, preset }: one of LEADER_PRESETS, replaces all five traits */
 const choosePreset = action({
-    refuse: (game, { character }) => notYou(character),
+    refuse: (game, { character }) => notYou(character) || afterDayOne(game),
     apply: (game, { character, preset }) => preset.traits.forEach(TraitClass => replaceTrait(character, new TraitClass())),
 });
 /** { character, culture }: a new culture, e.g. new Cultures.Roman() */
 const chooseCulture = action({
-    refuse: (game, { character }) => notYou(character),
+    refuse: (game, { character }) => notYou(character) || afterDayOne(game),
     apply: (game, { character, culture }) => character.changeCulture(culture),
 });
 /** { character, religion }: a new religion, see getAllowedReligions() */
 const chooseReligion = action({
-    refuse: (game, { character, religion }) => notYou(character)
+    refuse: (game, { character, religion }) => notYou(character) || afterDayOne(game)
         || (!getAllowedReligions(character.culture).some(Religion => religion instanceof Religion)
             && `${religion.name} doesn't go with ${character.culture.name} culture`),
     apply: (game, { character, religion }) => character.changeReligion(religion),
@@ -395,7 +415,7 @@ const closeBattleReport = action({
 });
 
 export const playerActions = {
-    play, pause, nextDay, readMessage,
+    play, pause, nextDay, startOver, readMessage,
     build, demolish, upgrade, downgrade, addWorkers, removeWorkers, setAutoAssign,
     changeRation, buy, sell, proposeTrade, cancelTrade,
     arm, disarm,

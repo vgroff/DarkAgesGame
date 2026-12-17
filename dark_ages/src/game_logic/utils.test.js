@@ -8,10 +8,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { getTheme, THEME_LIST, ThemeContext, useTheme } from './theme';
 import { withSeededRandom } from './settlement/resourceTestHelpers';
-import { CustomTooltip, HTMLTooltip, percentagize, randomRange, roundNumber, titleCase } from './utils';
+import { CustomTooltip, HTMLTooltip, describeChange, percentagize, randomRange, roundNumber, titleCase } from './utils';
 import { Variable } from './variable/variable';
 
 describe('Text and numbers', () => {
+    test('a change says Decrease when it makes something smaller', () => {
+        expect(describeChange('food production', 0.85)).toBe('Decrease food production by 15%');
+        expect(describeChange('food production', 1.2)).toBe('Increase food production by 20%');
+        expect(describeChange('legitimacy', -0.1, false)).toBe('Decrease legitimacy by 0.1');
+        expect(describeChange('legitimacy', 0.25, false)).toBe('Increase legitimacy by 0.25');
+    });
     test('titleCase changes only the first letter', () => {
         expect(titleCase("lumberjack's hut (Iron)")).toBe("Lumberjack's hut (Iron)");
     });

@@ -14,6 +14,7 @@ function App() {
         return timer;
     });
     const [game, setGame] = React.useState(null);
+    const [gameNumber, setGameNumber] = React.useState(0);
     // null = show scenario select; non-null = game is running
     const [scenarioChosen, setScenarioChosen] = React.useState(false);
     const [uiState, setUiState] = React.useState({
@@ -178,7 +179,9 @@ function App() {
         <ThemeContext.Provider value={theme}>
             {/* Root page background */}
             <div style={{ minHeight: '100vh', backgroundColor: theme.colors.pageBg }}>
-                <GameUI 
+                <GameUI
+                    key={gameNumber} // A new game gets a new screen, which doesn't keep anything of the old one
+                    replaceGame={newGame => { setGame(newGame); setGameNumber(number => number + 1); }}
                     internalTimer={timer}
                     game={game}
                     uiState={uiState}

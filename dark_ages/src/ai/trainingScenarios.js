@@ -4,7 +4,7 @@
  * Defines the matrix of training scenarios used to evaluate AI parameter sets.
  *
  * The "day 0" training environment:
- *   - All available buildings maxed out (or at a large size)
+ *   - All kinds of buildings, with more jobs than there are people
  *   - No starting resources (clean slate)
  *   - skipTraitSelection: true (no forced stop for trait selection)
  *   - eventBanUntilDay: 999 (no events during training)
@@ -18,7 +18,8 @@
  *   - Population size: paired with research level (none→40, basic→60, advanced→80)
  *
  * This gives 4 × 3 = 12 training scenarios.
- * The GA fitness is the average reward across all scenarios.
+ *
+ * Note that the building sizes ignore research: even with no research there are breweries, iron mines etc.
  */
 
 import {
@@ -37,14 +38,10 @@ import {
 // Research preset arrays
 // ---------------------------------------------------------------------------
 
-/**
- * No research unlocked — only base buildings available.
- */
+/** No research, so no bonuses and no upgrades. All buildings exist anyway, see buildingSizesForPop(). */
 const RESEARCH_NONE = [];
 
-/**
- * Basic research: housing, tools, agriculture basics, roads.
- */
+/** The first research of most categories */
 const RESEARCH_BASIC = [
     Research.tree.housing[0].name,       // Wooden Huts
     Research.tree.tools[0].name,         // Stone Tools
@@ -57,10 +54,7 @@ const RESEARCH_BASIC = [
     Research.tree.mining[0].name,        // Quarrying (unlock Quarry → enables stone tools chain)
 ];
 
-/**
- * Advanced research: everything in basic plus iron tools, iron weaponry,
- * brick houses, mining, charcoal improvements.
- */
+/** Basic research, plus brick houses, iron tools and weaponry, and improvements for farms, kilns and lumberjacks */
 const RESEARCH_ADVANCED = [
     ...RESEARCH_BASIC,
     Research.tree.housing[1].name,       // Brick Houses
@@ -70,7 +64,6 @@ const RESEARCH_ADVANCED = [
     Research.tree.agriculture[2].name,   // Heavy Plough
     Research.tree.charcoal[0].name,      // Larger Kilns
     Research.tree.woodcutting[0].name,   // Larger Axes
-    Research.tree.mining[0].name,        // Quarrying
     Research.tree.mining[1].name,        // Stonecutting
     Research.tree.military[1].name,      // Bowyery and Fletching
     Research.tree.military[2].name,      // Iron Weaponry
@@ -83,9 +76,7 @@ const RESEARCH_ADVANCED = [
 // ---------------------------------------------------------------------------
 
 /**
- * Building sizes for a given population.
- * All buildings are maxed or set to a large size appropriate for the population.
- * No resources are given — the AI must work with what it can produce.
+ * Building sizes for a given population. There are more jobs than people, so the AI has a real choice.
  *
  * @param {number} pop - population size
  * @returns {object} startingBuildingSizes map
@@ -226,17 +217,9 @@ for (const terrain of TERRAINS) {
     }
 }
 
-/**
- * A smaller subset of training scenarios for quick evaluation during development.
- * Uses only Farmlands + Marshlands, basic research.
- */
+/** For quick runs during development */
 export const QUICK_TRAINING_SCENARIOS = TRAINING_SCENARIOS.filter(s =>
     (s.playerTerrain === Farmlands.name || s.playerTerrain === Marshlands.name) &&
     s.id.includes('_basic_')
 );
 
-/**
- * Seed scenarios for initial population evaluation and final tournament.
- * All 12 training scenarios (one per terrain × research level).
- */
-export const SEED_TRAINING_SCENARIOS = TRAINING_SCENARIOS;

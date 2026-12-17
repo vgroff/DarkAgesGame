@@ -64,7 +64,10 @@ export class BanditRaid extends Event {
             raidSummary: playerWon ? null : this.raid(settlement, { playerFled, deadSoldiers: dead }),
         };
     }
-    /** Puts the weapons of the dead back into storage, except for those that broke. Returns the numbers for each type of weapon. */
+    /**
+     * Puts the weapons of the dead back into storage, except for those that broke. What doesn't fit is sold like other
+     * overflow, as far as the trade limit allows. Returns the numbers for each type of weapon.
+     */
     recoverWeapons(settlement, deadUnitNames) {
         const proportionBroken = 0.2 + 0.1*Math.random();
         const totals = {};
@@ -73,9 +76,9 @@ export class BanditRaid extends Event {
         }
         return Object.entries(totals).map(([resourceName, total]) => {
             const broken = Math.round(total * proportionBroken);
-            settlement.resourceStorages.find(({ resource }) => resource === Resources[resourceName])
-                .oneOffSupply(total - broken, 'weapons recovered after battle');
-            return { name: Resources[resourceName].name, recovered: total - broken, broken };
+            const didNotFit = settlement.resourceStorages.find(({ resource }) => resource === Resources[resourceName])
+                .deliver(total - broken, 'weapons recovered after battle');
+            return { name: Resources[resourceName].name, recovered: total - broken, broken, didNotFit };
         });
     }
     closeBattleReport() {

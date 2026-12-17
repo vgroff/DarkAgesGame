@@ -53,11 +53,11 @@ Tests use Jest via `react-scripts`. On Windows, from `dark_ages/` in Git Bash:
 
 ```sh
 export PATH="/c/Program Files/nodejs:$PATH"
-CI=true npx --no-install react-scripts test --watchAll=false --maxWorkers=2 --testPathIgnorePatterns ga_runner --testPathIgnorePatterns ai_diagnostic
+CI=true npx --no-install react-scripts test --watchAll=false --maxWorkers=2
 ```
 
 - **Always pass `--maxWorkers=2`.** By default Jest starts about one process per core, and several agents testing at once can use up all the memory.
-- `ga_runner` and `ai_diagnostic` are slow training/diagnostic scripts, not tests.
+- Training and diagnosing the AI are scripts, not tests: see `src/ai/knowledge.md`.
 - In a git worktree under `.claude/`, Jest may find no tests. Add `--testMatch '**/*.test.js'`.
 
 On Linux, `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, so use the nvm dot-source form (works in both `sh` and `zsh`):
@@ -131,15 +131,7 @@ dark_ages/
   src/
     App.js                        # Root React component; owns game instance, save/load UI, scenario select
     index.js                      # ReactDOM entry point
-    ai/                           # AI module — headless runner, job allocator, GA trainer
-      aiParams.js                 # Parameter schema + defaults (idealProductionPerCapita, resourceImportance)
-      rewardFunctions.js          # Named reward functions ("moods"): balanced, survivalist, etc.
-      jobAllocator.js             # Core AI: allocateJobs() + scoreBuildingForWorker()
-      headlessRunner.js           # HeadlessRunner class + evaluateParams() — no React/DOM required
-      trainingScenarios.js        # 36 training scenarios (4 terrains × 3 research × 3 populations)
-      geneticAlgorithm.js         # runGA() — tunes AI params via genetic algorithm
-      index.js                    # Re-export barrel
-      knowledge.md                # AI assistant notes for the AI module
+    ai/                           # Settlement AI: who works where. Not used in the game yet (see its knowledge.md)
     playtest/                     # Checks that look for problems while the game is played, a random player, and Variables as text (see its knowledge.md)
     cli/                          # The command line for testers: play.js, README.md (how to play) and knowledge.md
     game_logic/
@@ -147,7 +139,7 @@ dark_ages/
       game.js                     # Game class: top-level orchestrator; accepts scenario config
       scenarios.js                # Scenario definitions (plain data objects, no game imports)
       ScenarioSelectUI.js         # Scenario selection screen shown before game starts
-      diplomacy.js                # TradeAgreement class + npcWillAcceptTrade() (§5)
+      diplomacy.js                # TradeAgreement class + judgeTrade(): which trades the NPC accepts (§5)
       diplomacyUI.js              # Trade agreements and proposals, in the settlement of an NPC
       playerActions.js            # Everything the player can do, and when it is allowed
       timer.js                    # Timer extends Variable; drives all ticks
@@ -223,7 +215,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 |-------|------|-------------|
 | `startingPopulation` | number | Player settlement starting population (default 37) |
 | `startingTreasury` | number | Starting gold (default 10) |
-| `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default) |
+| `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default: one day of food and coal) |
 | `startingBuildingSizes` | `{[buildingName]: number}` | Force building sizes (uses building `.name` static strings) |
 | `startingBuildingUpgrades` | `{[buildingName]: number}` | Force upgrades by index (0 = first upgrade) |
 | `startingArmy` | `{[unitResourceName]: number}` | Pre-arm soldiers (weapon resources must be in `startingResources`) |
@@ -256,6 +248,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `handleScenarioStart(scenarioConfig)` creates `new Game(scenarioConfig)` and sets `scenarioChosen = true`
 - Game clock is NOT started in `handleScenarioStart` — player uses HUD Play button
 - "↩ Scenario Select" button stops game clock and returns to scenario select
+- "↺ Start day 1 again" in the HUD, before the first day has passed, swaps in `game.startAgain()`: the same start again, with the traits to choose again (see `src/game_logic/knowledge.md`)
 - Loading a save file also sets `scenarioChosen = true` (skips scenario select)
 - Load save file input is shown on both the scenario select screen and the game screen
 - Custom Scenario mode passes a config with `id: 'customScenario'` — `Game` treats it identically to any other scenario config
@@ -318,7 +311,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `tradeFactor` (boosted by roads, never below 0) determines max trade volume and price spread, with diminishing returns
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)
-- Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier
+- Only what fits in the storage is bought: the room takes the stock at the start of the day, what is made and what is used today into account (`roomToBuy`, see `src/game_logic/settlement/knowledge.md`)
+- Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier. While bankrupt, the player can't buy more (the Buy button says why), but can sell and buy less. What was chosen is still shown, and is bought again once the debts are paid
 - `netMarketIncome` feeds into the `treasury` of the settlement leader's faction via `SumAggModifier`
 
 #### Research
@@ -526,14 +520,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 ### AI System (`src/ai/`)
 
-Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.md` for full details.
-
-**Implemented (Phase 1 — job allocation):**
-- `HeadlessRunner` — constructs `Game` headlessly (no React/DOM), advances ticks via `forceTick()`, reads reward metrics
-- `allocateJobs(settlement, params)` — stateless greedy job allocator using a scoring formula with two tunable params per resource (`idealProductionPerCapita`, `resourceImportance`)
-- Named reward functions ("moods"): `balanced`, `survivalist`, `expansionist`, `warlord`, plus individual metrics
-- 36 training scenarios (4 terrains × 3 research levels × 3 populations)
-- `runGA(options)` — genetic algorithm to tune params via fitness evaluation across training scenarios
+Decides who works where in a settlement. Not used by the game yet: it runs in scripts and tests, and should replace the in-game auto-assign. See `src/ai/knowledge.md` for the files and scripts (`npm run ai:train`, `ai:diagnose`, `ai:ceiling`), and `plans/AI_planning/ceiling_results.md` for how good it is.
 
 **Planned (future phases):**
 - Building construction AI (`buildingAllocator.js`)
@@ -564,18 +551,15 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Moderate
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
-- **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
-- **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
 - **The population can go below 0**: events that kill people (fire, wolves, bandits) don't stop at 0, and a village near 0 that starves then has -4 people, with production below 0. Found by the random games in `src/playtest/` (seed 39, day 50, before the rework of goods).
 
 ### Minor
-- `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 - Found by the random games in `src/playtest/` (each is in `src/playtest/knownProblems.js`):
   - On the Mountains a settlement has two coal mines: every settlement gets one, and the terrain adds another. `getBuildingByName()` only finds the first, so an event that changes the size of the coal mine only changes that one.
   - Adding up ration steps of 0.1 can leave a ration at 0.9999999999999999. "More" is then allowed, but the change to 1 is below what `Variable` notices, so nothing happens.
   - (**ask**) Effects on happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added, so later multiplications change them: "Legitimacy changed by -8%" of a trait gave -2%, "Trade factor changed by 0.3" gave 0.24.
-  - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools), and a disarmed soldier's weapons are lost if the storage is full. When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
+  - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools). (A disarmed soldier's weapons that don't fit are no longer lost: they are sold like other overflow.) When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
   - The tooltip of the population change on day 0 can miss its line "Maxed with day 1 pop freeze", e.g. after demolishing the mud huts in a new game.
 
 ## Unit Testing Ideas

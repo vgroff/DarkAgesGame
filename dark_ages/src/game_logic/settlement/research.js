@@ -25,12 +25,13 @@ export class Research {
         this.researchCost = props.researchCost;
         this.researched = false;
     }
-    getEffectList() {
-        let effectList = []
-        for (const researchBonus of this.researchBonuses) {
-            effectList.push(researchBonus.getEffectText());
-        }
-        return effectList;
+    /** @param settlements those of the faction: an effect that would do nothing in all of them says so, until it is researched */
+    getEffectList(settlements = []) {
+        return this.researchBonuses.map(bonus => {
+            const reasons = this.researched ? [] : settlements.map(settlement => bonus.whyUseless(settlement));
+            const useless = reasons.length > 0 && reasons.every(Boolean);
+            return useless ? `${bonus.getEffectText()} (does nothing: ${reasons.join(', ')})` : bonus.getEffectText();
+        });
     }
 };
 
@@ -41,7 +42,7 @@ export class ResearchComponent extends React.Component {
     }
     render() {
         let costText = this.research.researched ? '' : `\nCosts ${this.research.researchCost} research`;
-        return <CustomTooltip items={this.research.getEffectList().concat([costText])}>
+        return <CustomTooltip items={this.research.getEffectList(this.props.settlements).concat([costText])}>
             <Grid container justifyContent="center" alignItems="center"  style={{alignItems: "center", justifyContent: "center"}} >
                 <Grid item xs={8}>
                     {titleCase(this.research.name)}

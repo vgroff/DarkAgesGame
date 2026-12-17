@@ -150,7 +150,7 @@ class GameUI extends UIBase {
                             borderBottom: `1px solid ${c.hudBorder}`,
                         }}>
                             <div style={{ padding: '4px 8px' }}>
-                                <HUD game={this.game} gameClock={this.gameClock} treasury={this.game.treasury} harvestEvent={this.game.harvestEvent}/>
+                                <HUD game={this.game} gameClock={this.gameClock} treasury={this.game.treasury} harvestEvent={this.game.harvestEvent} replaceGame={this.props.replaceGame}/>
                             </div>
 
                             {/* §2 Warning banner — inside sticky block so it stays visible */}

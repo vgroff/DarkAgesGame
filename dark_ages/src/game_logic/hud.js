@@ -47,13 +47,13 @@ class HUD extends UIBase {
         } : { fontSize: '15px', padding: '5px 18px' };
 
         const isForceStopped = this.props.gameClock.isForceStopped();
-        const clockButton = (action, label) => {
-            const { allowed } = action.can(this.props.game);
+        const clockButton = (action, label, args) => {
+            const { allowed } = action.can(this.props.game, args);
             return <span>{/* The tooltip doesn't work on a disabled button itself */}
                 <Button
                     variant={allowed ? 'contained' : 'disabled'}
                     disabled={!allowed}
-                    onClick={() => { action.do(this.props.game); this.forceUpdate(); }}
+                    onClick={() => { action.do(this.props.game, args); this.forceUpdate(); }}
                     sx={allowed ? activeHudBtnSx : disabledHudBtnSx}
                 >{label}</Button>
             </span>;
@@ -138,6 +138,17 @@ class HUD extends UIBase {
                                 {clockButton(playerActions.nextDay, '🌅 Next Day')}
                             </CustomTooltip>
                         </Grid>
+
+                        {/* Only before the first day has passed, and only if the app can swap the game */}
+                        {this.props.replaceGame && playerActions.startOver.can(this.props.game).allowed &&
+                            <Grid item xs={12} style={{ textAlign: 'center', margin: 'auto' }}>
+                                <CustomTooltip
+                                    items={['The same start again: the same names and village, and the traits are chosen again']}
+                                    style={{ textAlign: 'center', alignItems: 'center', justifyContent: 'center' }}
+                                >
+                                    {clockButton(playerActions.startOver, '↺ Start day 1 again', { replaceGame: this.props.replaceGame })}
+                                </CustomTooltip>
+                            </Grid>}
                     </Grid>
                 </Grid>
 
