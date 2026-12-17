@@ -63,5 +63,12 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 17. **A faction whose leader leaves** keeps that leader, and a faction can end up with no members.
     *Suggestion: a faction without members disappears; otherwise the oldest member becomes the leader. Only matters once characters can change faction in play.* - yeah something like that, or maybe we auto-generate a new leader. Don't worry too much, just make a note of it
     **→ Noted under "Later Builds" in `dark_ages/knowledge.md`.**
-    
 
+## New, from the automatic checks (17 December)
+
+18. **Effects multiply each other.** A bonus is applied in the order it was added, so later multiplications change it. A trait that says "Legitimacy changed by -8%" gave -2%, "Trade factor changed by 0.3" gave 0.24, and a fire's "Happiness changed by -0.08" gave -0.065. The tooltip shows the right total, but the text of the effect promises more than it does.
+    *Suggestion: keep the maths, and change the texts to say what they really do, e.g. "-0.08 before other effects". Or should additions always come before multiplications, whatever their order?*
+19. **Goods lost without a word.** A downgrade destroyed 281 iron tools, and disarming soldiers into full storage lost their bows (that last one is now sold, question 12). Neither text says so.
+    *Suggestion: say it in the text of the button and in the message log, with the amount.*
+20. **Research can unlock a building that your terrain doesn't have**, such as the coal pit.
+    *Suggestion: the same as question 5: the text says so.*
