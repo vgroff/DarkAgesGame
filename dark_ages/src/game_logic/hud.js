@@ -20,7 +20,7 @@ class HUD extends UIBase {
         const theme = this.context;
         const c = theme ? theme.colors : null;
 
-        let harvestQuality = successToQualityText(this.props.harvestEvent.harvestSuccess);
+        let harvestQuality = successToQualityText(this.props.harvestEvent.occurrence.harvestSuccess);
 
         // HUD buttons — larger, filled with accent colour when active so they stand out
         const activeHudBtnSx = c ? {

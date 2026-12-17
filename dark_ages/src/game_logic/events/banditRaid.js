@@ -5,7 +5,7 @@ import { ChangePopulationBonus, SpecificBuildingChangeSizeBonus, TemporaryLocalL
 import { MilitaryUnits } from "../settlement/military";
 import { Variable } from "../UIUtils";
 import { applyBattleAftermath, buildBanditArmy, buildPlayerArmy, resolveMeleeRound, resolveSkirmishRound } from "./battle";
-import { EventChoice, RegularSettlementEvent } from "./event";
+import { EventChoice, RegularSettlementEvent } from "./oldEvent";
 
 export class BanditRaid extends RegularSettlementEvent {
     constructor(props) {
@@ -28,12 +28,12 @@ export class BanditRaid extends RegularSettlementEvent {
         this._raidSummary = null;   // set when raid is applied without a battle (tribute/do-nothing)
         this._tributePaid = null;   // gold amount paid as tribute, if applicable
     }
-    fire() {
+    oldFire() {
         // Forget the reports of the last raid
         this._battleState = null;
         this._raidSummary = null;
         this._tributePaid = null;
-        super.fire();
+        super.oldFire();
     }
     eventShouldFire_() { return successToTruthy(rollSuccess(0.3)); }
     getBonuses() { return []; }

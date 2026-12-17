@@ -40,6 +40,7 @@ const REVERSIBLE_SETTLEMENT_BONUSES = [
     ['SimpleSettlementModifier', { variableAccessor: 'tradeFactor', amount: 0.1, type: addition }, s => s.tradeFactor],
     ['GeneralProductivityBonus', { amount: 1.1 }, s => s.generalProductivity],
     ['HealthBonus', { amount: 1.1 }, s => s.health],
+    ['CoalDemandBonus', { amount: 1.1 }, s => s.popDemands.coal.idealAmount],
     ['HappinessBonus', { amount: 1.1 }, s => s.happiness],
     ['LocalLegitimacyBonus', { amount: 1.1 }, s => s.localLegitimacy],
     ['SpecificBuildingProductivityBonus', { building: Farm.name, amount: 1.1 }, s => building(s, Farm).productivity],
@@ -167,7 +168,7 @@ test.each(PERMANENT_BONUSES)('%s is permanent, on both settlements', (className,
 test('every bonus class is tested above', () => {
     const tested = [REVERSIBLE_SETTLEMENT_BONUSES, CHARACTER_BONUSES, TEMPORARY_SETTLEMENT_BONUSES, TEMPORARY_CHARACTER_BONUSES, PERMANENT_BONUSES]
         .flat().map(([className]) => className).concat('ChangePriceBonus');
-    const notEffects = ['Bonus', 'SettlementBonus', 'CharacterBonus', 'ActiveBonuses'];
+    const notEffects = ['addModifier', 'Bonus', 'SettlementBonus', 'CharacterBonus', 'ActiveBonuses'];
     expect(tested.concat(notEffects).sort()).toEqual(Object.keys(bonuses).sort());
 });
 

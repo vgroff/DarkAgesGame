@@ -38,7 +38,6 @@ function startBattle(soldiers, seed) {
         return state / 2147483647;
     });
     const event = settlement.settlementEvents.find(({ name }) => name === 'bandit raid');
-    event.lastTriggered = 0;
     event.fire();
     event.applyChoice(event.getEventChoices().find(choice => choice.name === 'Fight them off'));
     return { game, event, settlement };

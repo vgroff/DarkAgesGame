@@ -4,24 +4,12 @@ import { titleCase } from "./utils";
 import {Timer} from './timer'
 import {daysInYear, seasons} from './seasons'
 import { Farmlands, Marshlands, Woodlands, Mountains, NoTerrain } from "./settlement/terrain";
-import { HarvestEvent, BanditRaid, CropBlight, Pestilence, WarmSpell, Blizzard, NomadsArrive, MerchantBoom, CourtIntrigue } from "./events";
+import { HarvestEvent, BanditRaid } from "./events";
 import { Character, Cultures, ChildhoodTraits, AbilityTraits, PersonalityTraits, FameTraits, TrinketTraits, CULTURE_RELIGION_COMPATIBILITY, getAllowedReligions, getDefaultReligion, getRandomCharacterName } from "./character";
 import { TradeAgreement, npcWillAcceptTrade } from "./diplomacy";
 import { Resources } from "./settlement/resource";
 import { Logger, LOG_LEVELS } from "./logger";
 export { TradeAgreement, npcWillAcceptTrade };
-
-// Map event class names (as strings) to their constructors, for scenario forceEventsOnDayOne
-const EVENT_CLASS_MAP = {
-    BanditRaid,
-    CropBlight,
-    Pestilence,
-    WarmSpell,
-    Blizzard,
-    NomadsArrive,
-    MerchantBoom,
-    CourtIntrigue,
-};
 
 // Map trait display names (as used in scenario config) to their constructors
 const ALL_TRAIT_CLASSES = [
@@ -134,7 +122,6 @@ class Game {
             settlements: this.settlements,
             timer: this.gameClock,
             // Force a decent (not amazing) first harvest if the scenario requests it.
-            // This flag is consumed by getBonuses() on the first fire and then cleared.
             forceGoodNextHarvest: scenario?.goodFirstYearHarvest ?? true,
             // Show a pop-up message to the player when the harvest fires.
             addGameMessage: this.addGameMessage.bind(this),
@@ -514,14 +501,7 @@ class Game {
                             event.bannedUntil = -1e9;
                             // Fire directly
                             if (!event.isActive()) {
-                                event.lastTriggered = this.gameClock.currentValue;
                                 event.fire();
-                                if (event.forcePause) {
-                                    this.gameClock.forceStopTimer("Event: " + event.name);
-                                } else if (event.pause) {
-                                    this.gameClock.stopTimer();
-                                }
-                                event.read = false;
                             }
                         }
                     }

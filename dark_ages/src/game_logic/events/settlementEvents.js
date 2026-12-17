@@ -1,12 +1,13 @@
 import { Logger } from "../logger";
-import { rollSuccess, successToNumber, successToTruthy, majorSuccessText, successText, failureText } from "../rolling";
+import { chooseRandomly, failureText, majorFailureText, majorSuccessText, rollSuccess, successText, successToNumber, successToTruthy } from "../rolling";
 import { daysInYear, winter } from "../seasons";
-import { ChangePopulationBonus, ChangePriceBonus, GeneralProductivityBonus, HealthBonus, SimpleSettlementModifier, SpecificBuildingChangeSizeBonus, SpecificBuildingProductivityBonus, TemporaryGeneralProductivityBonus, TemporaryHappinessBonus, TemporaryLocalLegitimacyBonus } from "../settlement/bonus";
+import { ChangePopulationBonus, ChangePriceBonus, CoalDemandBonus, GeneralProductivityBonus, HealthBonus, SimpleSettlementModifier, SpecificBuildingChangeSizeBonus, SpecificBuildingProductivityBonus, TemporaryGeneralProductivityBonus, TemporaryHappinessBonus, TemporaryLocalLegitimacyBonus } from "../settlement/bonus";
 import { Farm, HuntingCabin, IronMine } from "../settlement/building";
 import { Resources } from "../settlement/resource";
 import { Variable, VariableModifier, addition, multiplication, subtraction } from "../UIUtils";
 import { roundNumber } from "../utils";
-import { ChangeEventDuration, EventChoice, ProbabilisticEventChoice, RegularSettlementEvent, SettlementEvent, TemporaryEventDisabled } from "./event";
+import { Event } from "./event";
+import { ChangeEventDuration, EventChoice, ProbabilisticEventChoice, RegularSettlementEvent, TemporaryEventDisabled } from "./oldEvent";
 
 /** A part of the building's size, rounded up: at least 1, but never more than there is. */
 function partOfBuildingSize(building, proportion) {
@@ -51,30 +52,12 @@ export class CropBlight extends RegularSettlementEvent {
     }
 }
 
-export class LocalMiracle extends RegularSettlementEvent {
+export class LocalMiracle extends Event {
     constructor(props) {
-        super({
-            name: "local miracle",
-            checkEveryAvg: daysInYear*4,
-            variance: 0.25, 
-            eventDuration:  roundNumber(daysInYear*1.5, 0),
-            ...props
-        });
+        super({ name: "local miracle", checkEvery: daysInYear*4, variance: 0.25, chance: 0.25, eventDuration: daysInYear*1.5, ...props });
     }
-    eventShouldFire_() {
-        return successToTruthy(rollSuccess(0.25));
-    }
-    getEventChoices() {
-        return [];
-    }
-    getBonuses() {
-        let happinessModifier = 0.2;
-        return [new TemporaryHappinessBonus({
-            name: "effect of local miracle", 
-            amount: happinessModifier,
-            duration: this.eventDuration.currentValue,
-            timer: this.timer
-        })];
+    occur() {
+        return { effects: [new TemporaryHappinessBonus({ name: "effect of local miracle", amount: 0.2, duration: this.eventDuration.currentValue })] };
     }
 }
 
@@ -140,48 +123,30 @@ export class MineShaftCollapse extends RegularSettlementEvent {
     }
 }
 
-export class Fire extends RegularSettlementEvent {
+export class Fire extends Event {
     constructor(props) {
-        super({
-            name: "fire!",
-            checkEveryAvg: daysInYear*3,
-            variance: 0.45, 
-            eventDuration: 1,
-            pause: true,
-            ...props
-        });
+        super({ name: "fire!", checkEvery: daysInYear*3, variance: 0.45, chance: 0.25, eventDuration: 1, pause: true, ...props });
     }
-    eventShouldFire_() {
-        return successToTruthy(rollSuccess(0.25));
-    }
-    getEventChoices() {
-        return [];
-    }
-    getBonuses() {
-        let bonuses = [];
-        let success = rollSuccess(0.15);
-        let buildings = this.settlements[0].getBuildings().filter(building => building.size.currentValue > 0 && building.flammable);
+    occur(settlement) {
+        const success = rollSuccess(0.15);
+        const successNumber = successToNumber(success, 1); // 2, 1, -1 or -2
+        const buildings = settlement.getBuildings().filter(building => building.size.currentValue > 0 && building.flammable);
         if (buildings.length === 0) {
-            console.log("WARN: couldn't find a building to burn, this is weird");
-            return [];
+            Logger.warn("Couldn't find a building to burn, this is weird");
+            return {};
         }
-        let building = buildings[Math.floor(Math.random()*buildings.length)];
-        let successNumber = successToNumber(success, 1);
-        let buildingSizeChange = -1*Math.round(Math.max(1, Math.min(building.size.currentValue, (0.3-0.2*successNumber)*building.size.currentValue)));
-        bonuses.push(new SpecificBuildingChangeSizeBonus({building: building.name, amount: buildingSizeChange}));
+        const building = chooseRandomly(buildings);
+        const size = building.size.currentValue;
+        const numDestroyed = Math.round(Math.max(1, Math.min(size, (0.3 - 0.2*successNumber)*size)));
+        const effects = [new SpecificBuildingChangeSizeBonus({ building: building.name, amount: -numDestroyed })];
         if (!successToTruthy(success)) {
-            let numDead = Math.round(Math.max(1, Math.min(10, building.size.currentValue*(0.5-successNumber)))); // successNumber negative here
-            bonuses.push(new ChangePopulationBonus({
-                name: "death from fire", 
-                amount: -numDead
-            }), new TemporaryHappinessBonus({
-                name: "grieving death from fire", 
-                amount: 0.04*successNumber, // successNumber negative here
-                duration: roundNumber(daysInYear*1.5, 0),
-                timer: this.timer
-            }));
+            const numDead = Math.round(Math.max(1, Math.min(10, size*(0.5 - successNumber))));
+            effects.push(
+                new ChangePopulationBonus({ name: "death from fire", amount: -numDead }),
+                new TemporaryHappinessBonus({ name: "grieving death from fire", amount: 0.04*successNumber, duration: daysInYear*1.5 })
+            );
         }
-        return bonuses;
+        return { effects };
     }
 }
 
@@ -486,262 +451,84 @@ export class CourtIntrigue extends RegularSettlementEvent {
     }
 }
 
-export class HarvestEvent extends SettlementEvent {
-    constructor(props) {
-        super({
-            name: "harvest event",
-            checkEvery: daysInYear,
-            singleSettlement: false,
-            ...props
-        });
-        // this.triggerChecks(); // Harvest fires immediately
-        this.lastChecked = -this.checkEvery; // Harvest fires on day one of the year
-        // If true, the next getBonuses() call will produce a "success" (decent, not amazing) harvest.
-        // Set by _applyScenario when goodFirstYearHarvest is enabled.
-        this.forceGoodNextHarvest = props.forceGoodNextHarvest || false;
-        // Optional callback to show a game message pop-up when the harvest fires.
-        this.addGameMessage = props.addGameMessage || null;
-        // HarvestEvent is a GLOBAL event (stored in game.globalEvents, not settlement.settlementEvents).
-        // The eventBanUntilDay scenario field only iterates settlement.settlementEvents, so the harvest
-        // is already excluded from the event ban by architecture. This flag documents that intent and
-        // can be checked defensively if the ban logic is ever refactored.
-        this.excludeFromEventBan = true;
+/** Happens every year, to all settlements at once. So this belongs to the game, and event bans don't affect it. */
+export class HarvestEvent extends Event {
+    constructor({ forceGoodNextHarvest = false, addGameMessage = () => {}, ...props }) {
+        super({ name: "harvest event", checkEvery: daysInYear, ...props });
+        this.lastChecked = -this.checkEvery; // So that it happens on the first day of the year
+        this.forceGoodNextHarvest = forceGoodNextHarvest; // The next one will be good (but not excellent)
+        this.addGameMessage = addGameMessage;
     }
-    eventShouldFire_(day, settlements) {
-        return true;
-    }
-    getBonuses() {
-        if (this.forceGoodNextHarvest) {
-            // Force a "success" outcome — decent but not amazing (modifier = 1.0)
-            // successToNumber('success', 3) = 1, so 0.95 + 0.05*1 = 1.0
-            this.forceGoodNextHarvest = false; // Only applies once
-            this.harvestSuccess = successText;
-            this.harvestModifier = 1.0;
-        } else {
-            this.harvestSuccess = rollSuccess(0.7);
-            let harvestSuccess  = successToNumber(this.harvestSuccess, 3);
-            this.harvestModifier = 0.95 + 0.05*harvestSuccess; // varies between ~0.75 and ~1.15
-        }
-        Logger.info(`Harvest result: ${this.harvestSuccess}`, { modifier: this.harvestModifier, day: this.timer.currentValue });
-        // Show a pop-up message to the player with the harvest result
-        if (this.addGameMessage) {
-            const qualityText = this.harvestSuccess === majorSuccessText ? 'Excellent' :
-                                this.harvestSuccess === successText ? 'Good' :
-                                this.harvestSuccess === failureText ? 'Poor' : 'Very Poor';
-            const modifierPct = Math.round((this.harvestModifier - 1) * 100);
-            const sign = modifierPct >= 0 ? '+' : '';
-            this.addGameMessage(`🌾 Harvest: ${qualityText} (farm productivity ${sign}${modifierPct}%)`);
-        }
-        return [
-            new SpecificBuildingProductivityBonus({name: "effect of weather on the harvest", building: Farm.name, amount: this.harvestModifier}),
-            new ChangePriceBonus({name: "effect of weather on the harvest", resource: Resources.food, amount: 1/this.harvestModifier})
-        ];
+    occur() {
+        const harvestSuccess = this.forceGoodNextHarvest ? successText : rollSuccess(0.7);
+        this.forceGoodNextHarvest = false;
+        const amount = 0.95 + 0.05*successToNumber(harvestSuccess, 3); // 1.15, 1, 0.9 or 0.75
+        const quality = { [majorSuccessText]: 'Excellent', [successText]: 'Good', [failureText]: 'Poor', [majorFailureText]: 'Very Poor' }[harvestSuccess];
+        const percentage = Math.round((amount - 1) * 100);
+        this.addGameMessage(`🌾 Harvest: ${quality} (farm productivity ${percentage >= 0 ? '+' : ''}${percentage}%)`);
+        return {
+            harvestSuccess,
+            effects: [
+                new SpecificBuildingProductivityBonus({ name: "effect of weather on the harvest", building: Farm.name, amount }),
+                new ChangePriceBonus({ name: "effect of weather on the harvest", resource: Resources.food, amount: 1/amount }),
+            ],
+        };
     }
 }
 
-// ─── §3.3 New Events ──────────────────────────────────────────────────────────
-
-export class WarmSpell extends RegularSettlementEvent {
+export class WarmSpell extends Event {
     constructor(props) {
-        super({
-            name: "warm spell",
-            checkEveryAvg: daysInYear * 2,
-            variance: 0.4,
-            eventDuration: Math.round(daysInYear / 2),
-            ...props
-        });
-        this._coalModifier = null;
+        super({ name: "warm spell", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
     }
-    eventShouldFire_() { return successToTruthy(rollSuccess(0.3)); }
-    getEventChoices() { return []; }
-    getBonuses() {
-        return [
-            new TemporaryHappinessBonus({
-                name: "warm spell happiness",
-                amount: 0.08,
-                duration: this.eventDuration.currentValue,
-                timer: this.timer
-            })
-        ];
-    }
-    getText() {
-        const base = super.getText ? super.getText() : [`Event ${this.name} will last for ${this.eventDuration ? this.eventDuration.currentValue : 0} days and has following effects:`];
-        // The coal reduction is applied directly (not via a SettlementBonus), so we add it manually
-        return [...base, 'Coal demand reduced by 30% (×0.7) for the duration.'];
-    }
-    fire_() {
-        const bonuses = this.getBonuses();
-        bonuses.forEach(bonus => {
-            bonus.setOrigin("Event:" + this.name);
-            this.settlements.forEach(s => s.activateBonus(bonus));
-        });
-        this.lastBonuses = bonuses;
-        this.choiceApplied = false;
-        this.appliedChoice = null;
-        // Reduce coal demand by 30% (×0.7 multiplier)
-        this._coalModifier = new VariableModifier({
-            name: "warm spell coal reduction",
-            startingValue: 0.7,
-            type: multiplication
-        });
-        this.settlements.forEach(s => {
-            if (s.popDemands && s.popDemands.coal) {
-                s.popDemands.coal.idealAmount.addModifier(this._coalModifier);
-            }
-        });
-    }
-    end_() {
-        this.deactivateBonusesAndEventEffects();
-        if (this._coalModifier) {
-            this.settlements.forEach(s => {
-                if (s.popDemands && s.popDemands.coal) {
-                    try { s.popDemands.coal.idealAmount.removeModifier(this._coalModifier); } catch(e) {}
-                }
-            });
-            this._coalModifier = null;
-        }
-        this.lastBonuses = null;
-        this.choiceApplied = false;
-        this.appliedChoice = null;
+    occur() {
+        return { effects: [
+            new TemporaryHappinessBonus({ name: "warm spell happiness", amount: 0.08, duration: this.eventDuration.currentValue }),
+            new CoalDemandBonus({ name: "warm spell coal reduction", amount: 0.7 }),
+        ]};
     }
 }
 
-export class MerchantBoom extends RegularSettlementEvent {
+export class MerchantBoom extends Event {
     constructor(props) {
-        super({
-            name: "merchant boom",
-            checkEveryAvg: daysInYear * 3,
-            variance: 0.35,
-            eventDuration: Math.round(daysInYear / 3),
-            ...props
-        });
+        super({ name: "merchant boom", checkEvery: daysInYear*3, variance: 0.35, chance: 0.25, eventDuration: daysInYear/3, ...props });
     }
-    eventShouldFire_() { return successToTruthy(rollSuccess(0.25)); }
-    getEventChoices() { return []; }
-    getBonuses() {
-        return [new SimpleSettlementModifier({
-            name: "merchant boom trade factor",
-            variableAccessor: "tradeFactor",
-            amount: 0.3,
-            type: addition
-        })];
+    occur() {
+        return { effects: [new SimpleSettlementModifier({ name: "merchant boom trade factor", variableAccessor: "tradeFactor", variableHumanReadable: "trade factor", amount: 0.3, type: addition })] };
     }
 }
 
-export class HuntingGameSurplus extends RegularSettlementEvent {
+export class HuntingGameSurplus extends Event {
     constructor(props) {
-        super({
-            name: "hunting game surplus",
-            checkEveryAvg: daysInYear * 2,
-            variance: 0.4,
-            eventDuration: Math.round(daysInYear / 2),
-            ...props
-        });
+        super({ name: "hunting game surplus", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
     }
-    eventShouldFire_() { return successToTruthy(rollSuccess(0.3)); }
-    getEventChoices() { return []; }
-    getBonuses() {
-        return [new SpecificBuildingProductivityBonus({
-            name: "hunting game surplus",
-            building: HuntingCabin.name,
-            amount: 1.3
-        })];
+    occur() {
+        return { effects: [new SpecificBuildingProductivityBonus({ name: "hunting game surplus", building: HuntingCabin.name, amount: 1.3 })] };
     }
 }
 
-export class DryHuntingLands extends RegularSettlementEvent {
+export class DryHuntingLands extends Event {
     constructor(props) {
-        super({
-            name: "dry hunting lands",
-            checkEveryAvg: daysInYear * 2.5,
-            variance: 0.4,
-            eventDuration: Math.round(daysInYear * 0.65),
-            ...props
-        });
+        super({ name: "dry hunting lands", checkEvery: daysInYear*2.5, variance: 0.4, chance: 0.25, eventDuration: 8, ...props });
     }
-    eventShouldFire_() { return successToTruthy(rollSuccess(0.25)); }
-    getEventChoices() { return []; }
-    getBonuses() {
-        return [new SpecificBuildingProductivityBonus({
-            name: "dry hunting lands",
-            building: HuntingCabin.name,
-            amount: 0.5
-        })];
+    occur() {
+        return { effects: [new SpecificBuildingProductivityBonus({ name: "dry hunting lands", building: HuntingCabin.name, amount: 0.5 })] };
     }
 }
 
-export class Blizzard extends RegularSettlementEvent {
+export class Blizzard extends Event {
     constructor(props) {
-        super({
-            name: "blizzard",
-            checkEveryAvg: daysInYear,
-            variance: 0.3,
-            eventDuration: 3,
-            ...props
-        });
-        this._coalModifier = null;
-        this._tradeModifier = null;
+        super({ name: "blizzard", checkEvery: daysInYear, variance: 0.3, chance: 0.2, eventDuration: 3, ...props });
     }
-    eventShouldFire_() {
-        // Only fires in winter
-        if (this.timer.translatedTime.season !== winter) return false;
-        return successToTruthy(rollSuccess(0.2));
+    canFire() {
+        return this.timer.translatedTime.season === winter;
     }
-    getEventChoices() { return []; }
-    getBonuses() {
-        return [
-            new SpecificBuildingProductivityBonus({
-                name: "blizzard farm penalty",
-                building: Farm.name,
-                amount: 0.75
-            }),
-            new GeneralProductivityBonus({
-                name: "blizzard productivity penalty",
-                amount: 0.85
-            })
-        ];
-    }
-    fire_() {
-        const bonuses = this.getBonuses();
-        bonuses.forEach(bonus => {
-            bonus.setOrigin("Event:" + this.name);
-            this.settlements.forEach(s => s.activateBonus(bonus));
-        });
-        this.lastBonuses = bonuses;
-        this.choiceApplied = false;
-        this.appliedChoice = null;
-        this._coalModifier = new VariableModifier({
-            name: "blizzard coal demand",
-            startingValue: 1.0,
-            type: addition
-        });
-        this._tradeModifier = new VariableModifier({
-            name: "blizzard trade penalty",
-            startingValue: -0.5,
-            type: addition
-        });
-        this.settlements.forEach(s => {
-            if (s.popDemands && s.popDemands.coal) {
-                s.popDemands.coal.idealAmount.addModifier(this._coalModifier);
-            }
-            s.tradeFactor.addModifier(this._tradeModifier);
-        });
-    }
-    end_() {
-        this.deactivateBonusesAndEventEffects();
-        this.settlements.forEach(s => {
-            if (this._coalModifier && s.popDemands && s.popDemands.coal) {
-                try { s.popDemands.coal.idealAmount.removeModifier(this._coalModifier); } catch(e) {}
-            }
-            if (this._tradeModifier) {
-                try { s.tradeFactor.removeModifier(this._tradeModifier); } catch(e) {}
-            }
-        });
-        this._coalModifier = null;
-        this._tradeModifier = null;
-        this.lastBonuses = null;
-        this.choiceApplied = false;
-        this.appliedChoice = null;
+    occur() {
+        return { effects: [
+            new SpecificBuildingProductivityBonus({ name: "blizzard farm penalty", building: Farm.name, amount: 0.75 }),
+            new GeneralProductivityBonus({ name: "blizzard productivity penalty", amount: 0.85 }),
+            new CoalDemandBonus({ name: "blizzard coal demand", amount: 1, type: addition }),
+            new SimpleSettlementModifier({ name: "blizzard trade penalty", variableAccessor: "tradeFactor", variableHumanReadable: "trade factor", amount: -0.5, type: addition }),
+        ]};
     }
 }
 

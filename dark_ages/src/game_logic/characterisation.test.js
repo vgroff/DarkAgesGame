@@ -47,7 +47,7 @@ function withSeededRandom(seed, fn) {
 /** Pick the first choice of any event waiting for one, then drop whatever else is pausing the clock. */
 function resolveForcedPauses(game) {
     game.settlements.forEach(settlement => settlement.settlementEvents.forEach(event => {
-        if (event.isActive() && !event.choiceApplied) {
+        if (event.isActive() && !event.appliedChoice) {
             const choices = event.getEventChoices();
             if (choices.length > 0) {
                 event.applyChoice(choices[0]);
