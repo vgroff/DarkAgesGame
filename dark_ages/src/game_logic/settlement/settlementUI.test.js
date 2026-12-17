@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import Game from '../game';
 import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './building';
 import { Resources } from './resource';
-import { SettlementComponent } from './settlement';
+import { SettlementComponent } from './settlementUI';
 
 // jsdom doesn't have these, and variable.js uses them
 global.URL.createObjectURL = () => 'blob:mock';
@@ -43,7 +43,7 @@ const renderSettlement = (settlement, setSelected = () => {}) => render(
     <SettlementComponent settlement={settlement} game={game} setSelected={setSelected} />
 );
 const openTab = name => fireEvent.click(screen.getByRole('tab', { name }));
-const button = (name, container = screen) => container.getAllByRole('button', { name })[0];
+const button = name => screen.getAllByRole('button', { name })[0];
 
 describe('production tab', () => {
     test('shows the settlement, its buildings and its resources', () => {

@@ -1,6 +1,7 @@
 import UIBase from './UIBase';
 import Grid from  '@mui/material/Grid';
-import { Settlement, SettlementComponent } from './settlement/settlement';
+import { Settlement } from './settlement/settlement';
+import { SettlementComponent } from './settlement/settlementUI';
 import { Character, CharacterComponent } from './character';
 
 
