@@ -829,7 +829,7 @@ Called on all bonuses when they are added to a `Trait` or `Event`. Appends `" fr
 ### Construction
 
 Per resource (only resources with `storageMultiplier` are tradeable):
-- `desiredSellProp`: Variable (0..marketAmountFactor) — player-set sell proportion
+- `desiredSellProp`: Variable (0..marketAmountFactor) — player-set sell proportion. Despite the name "Prop", these are amounts per inhabitant per day, and their names say so ("wanted sales of X per inhabitant per day", "purchases of X per inhabitant per day")
 - `buyProp`: Variable (0..marketAmountFactor) — player-set buy proportion; zeroed when bankrupt
 - `desiredSellAmount` = population × desiredSellProp
 - `desiredBuyAmount` = population × buyProp
@@ -886,6 +886,7 @@ Used by the `buy` and `sell` actions of `playerActions.js`:
 - Positive direction (buy): if `buyProp > 0` or `desiredSellProp = 0`, increase `buyProp`; else decrease `desiredSellProp`
 - Negative direction (sell): if `desiredSellProp > 0` or `buyProp = 0`, increase `desiredSellProp`; else decrease `buyProp`
 - Amount in the UI: 0.01 per click, 0.05 with Ctrl, 0.10 with Shift
+- Asking for more than `marketAmountFactor` gives that maximum (the Variable clamps itself); the tooltip then says "Set by player, but at most the Market amount factor"
 
 ### Known Issues
 
