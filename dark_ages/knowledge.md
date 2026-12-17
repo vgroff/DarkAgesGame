@@ -13,6 +13,7 @@ Medieval strategy/management game built with React.
 >
 > - **Always update all relevant knowledge.md files** when you make changes, add features, or fix bugs.
 > - **Do not make game design decisions without asking.** If you are unsure whether something is a feature or a bug, ask. Lean towards asking rather than assuming. Ask in the chat, or by giving me a .md design document to read, but never by making edits for me to check. In some cases you may even be given auto-approved edit perms for the duration of a task, in which case I will not read any code edits either way. If you make an edit and only realise it's implications after making it, it's better to check with me regarding what you did than to ignore it.
+> - **Always use Variables and Modifiers, and always base them on existing Variables and Modifiers, wherever possible.** There should be a very good reason for not doing so. Every number should be traceable to the numbers it comes from, all the way down. See "Variable Display Philosophy" below.
 > - **Bugs may be fixed without confirmation**, but if you are unsure whether something is intentional design or a bug, ask first.
 > - **The developer's notes (handwritten_notes.md) are rough and may contain incorrect analysis or bad solutions.** The problems they point to are likely real, but the proposed solutions should be questioned. Use them as direction, not prescription.
 > - **Do not assume the developer will catch mistakes in your edits.** Be conservative and explicit about what you are changing and why.
@@ -347,7 +348,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 **Rule: any numeric game-state value that can be a `Variable` MUST be a `Variable`.** Do not use plain JS numbers, plain object fields, or dicts to track game state that the player might want to inspect or that feeds into other calculations. If you find yourself writing `this.someNumber = 0` for a value that represents income, a rate, a count, or any other game quantity, stop and ask whether it should be a `Variable` instead. The answer is almost always yes.
 
 - If a value is already a `Variable`, always render it with `VariableComponent` / `CumulatorComponent` / `TrendingVariableComponent`. Never extract `.currentValue` and display it as plain text.
-- If a value is derived from Variables but is not itself a Variable, consider wrapping it in a `Variable` with appropriate modifiers so it can be displayed with a tooltip.
+- If a value is derived from Variables, make it a `Variable` whose modifiers are those Variables themselves. Don't copy their `currentValue` into a new one: that breaks the chain, so the player can't see where the number comes from, and it doesn't update.
 - Plain text numbers (e.g. `{someVar.currentValue}`) are only acceptable for ephemeral UI state that has no meaningful breakdown (e.g. a button label showing a count that the player already understands).
 - `CumulatorComponent` additionally shows the expected change per tick (`(+N)` / `(-N)`) — always prefer it over `VariableComponent` for `Cumulator` instances.
 - **Never wrap a `VariableComponent` in a `CustomTooltip`.** This creates two overlapping tooltips. Instead, pass a `description` prop to `VariableComponent` — it is prepended (in italic) to the Variable's own tooltip.
