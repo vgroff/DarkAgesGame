@@ -14,7 +14,7 @@ import { describeVariable } from './variablePaths';
  * If Variables that change each other in a circle didn't settle, what follows from them may be this far off, as a
  * proportion (or 1, for small numbers), until it is right again.
  */
-export const MAX_UNSETTLED = 0.1;
+const MAX_UNSETTLED = 0.1;
 
 /** Whether it is as expected, or only a bit off because a circle didn't settle. Remembers that for `key` in `unsettled`. */
 function isSettling(key, actual, expected, proportion, absolute, { isSettled, unsettled }) {
@@ -100,7 +100,7 @@ export function checkTooltips(game, { variables }, report) {
         } catch {
             continue; // Reported by checkVariables()
         }
-        const lines = variable.abridgedExplanations.filter(line => line && line.type); // The others are about the base value or a limit
+        const lines = variable.abridgedExplanations.filter(line => line && line.type && !variable.baseValueExplanations.includes(line)); // Those without a type are about a limit
         const problem = findWrongLine(lines, expectedLines);
         if (problem) {
             report({
@@ -181,7 +181,7 @@ export function checkArmy(game, found, report) {
 }
 
 /** Stock, storage space, and whether the available goods are shared out according to the priorities. */
-export function checkStorages(game, found, report, progress) {
+export function checkStorages(game, found, report, { isSettled }) {
     for (const settlement of game.settlements) {
         for (const storage of settlement.resourceStorages) {
             const { resource, amount, demands, cumulates } = storage;
@@ -195,26 +195,35 @@ export function checkStorages(game, found, report, progress) {
             const supply = storage.supply.variable.currentValue;
             const available = (cumulates ? amount.baseValue : 0) + supply;
             const used = storage.demand.variable.currentValue;
-            if (used > available && !isSettling(storage, used, available, 1e-3, 0.01, progress)) {
+            if (used > available && !isClose(used, available, 1e-3, 0.01)) {
                 report({ check: 'goods from nothing', severity: 'error', about, actual: used, expected: `at most ${available}`, explanation: 'More is used today than there is.' });
             }
             if (supply < -1e-6) report({ check: 'negative production', severity: 'error', about, actual: supply, expected: 'at least 0' });
 
-            let left = available;
-            for (const { totalDemand, actualDesiredProp, actualDesiredPropFulfilled } of demands) {
-                const demand = totalDemand.currentValue * actualDesiredProp.currentValue;
-                const given = totalDemand.currentValue * actualDesiredPropFulfilled.currentValue;
-                const expected = Math.min(demand, Math.max(0, left));
-                if (!isSettling(totalDemand, given, expected, 1e-2, 0.02, progress)) {
-                    report({
-                        check: 'shares of goods', severity: 'error', about: `${about} for ${totalDemand.name}`, actual: given, expected,
-                        explanation: `Wants ${demand.toFixed(2)}, and those with a higher priority left ${left.toFixed(2)}.`,
-                    });
-                    break; // The rest follows from this one
-                }
-                left -= given;
-            }
+            if (isSettled) checkShares(about, available, demands, report);
         }
+    }
+}
+
+/**
+ * Those who need it are served in rounds. In a round everyone gets the same part of what they need, unless they can do
+ * with less because they lack something else. If that part is less than everything, nothing may be left.
+ */
+function checkShares(about, available, demands, report) {
+    const rounds = new Map();
+    demands.filter(({ amount }) => amount.currentValue > 0).forEach(need => rounds.set(need.user.round, [...(rounds.get(need.user.round) || []), need]));
+    let left = available;
+    for (const [, needs] of [...rounds].sort(([a], [b]) => a - b)) {
+        const wanted = needs.reduce((total, { amount }) => total + amount.currentValue, 0);
+        const before = left;
+        left -= needs.reduce((total, { taken }) => total + taken.currentValue, 0);
+        const proportions = needs.map(({ proportion }) => proportion.currentValue);
+        const [highest, lowest] = [Math.max(...proportions), Math.min(...proportions)];
+        const names = needs.map(({ user }) => user.name).join(' and ');
+        const problem = props => report({ check: 'shares of goods', severity: 'error', about: `${about} for ${names}`, explanation: `They want ${wanted.toFixed(2)}, and there is ${before.toFixed(2)} for them.`, ...props });
+        if (!isClose(highest, lowest, 1e-3)) return problem({ actual: `between ${lowest} and ${highest} of it`, expected: 'the same part for everyone' });
+        if (lowest < 0 || highest > 1) return problem({ actual: `${highest} of it`, expected: 'from 0 to 1 of it' });
+        if (highest < 1 - 1e-3 && left > 0.02 + 1e-3 * before) return problem({ actual: `${left.toFixed(2)} left over`, expected: 'nothing, as they did not get everything' });
     }
 }
 
@@ -237,7 +246,7 @@ export function checkBuildings(game, found, report) {
             }
             building.inputResources.forEach(({ resource }) => {
                 const storage = settlement.resourceStorages.find(storage => storage.resource === resource);
-                const count = storage.demands.filter(({ totalDemand }) => totalDemand.owner === building).length;
+                const count = storage.demands.filter(({ amount }) => amount.owner === building).length;
                 if (count !== 1) report({ check: 'building', severity: 'error', about: `times that ${about} asks for ${resource.name}`, actual: count, expected: 1 });
             });
             const hasSource = building.filledJobs.currentValue > 0 || building.passiveProduction;
@@ -255,9 +264,9 @@ export function checkRecipes(game, found, report, progress) {
             const output = building.totalProduction.currentValue;
             for (const { resource, multiplier } of building.inputResources) {
                 const storage = settlement.resourceStorages.find(storage => storage.resource === resource);
-                const demand = storage.demands.find(({ totalDemand }) => totalDemand.owner === building);
+                const demand = storage.demands.find(({ amount }) => amount.owner === building);
                 if (!demand) continue; // Reported by checkBuildings()
-                const used = demand.totalDemand.currentValue * demand.actualDesiredPropFulfilled.currentValue;
+                const used = demand.taken.currentValue;
                 const needed = output * multiplier / building.efficiency.currentValue;
                 if (!isSettling(demand, used, needed, 1e-2, 0.02, progress)) {
                     report({

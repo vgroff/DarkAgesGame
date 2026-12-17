@@ -10,6 +10,7 @@
  */
 import { Logger, LOG_LEVELS } from '../game_logic/logger';
 import { Variable } from '../game_logic/UIUtils';
+import { ResourceAllocator } from '../game_logic/settlement/allocation';
 import { BankingRecorder, checkAction, checkDayChange, takeSnapshot } from './changeChecks';
 import { EffectTracker } from './effectChecks';
 import { countLooseSubscriptions, findVariablesAndModifiers } from './gameObjects';
@@ -25,19 +26,26 @@ const MAX_TIME = 2000; // ms for one action or day, without the checks
 
 /**
  * Runs fn, and returns whether all Variables settled. If Variables change each other in a circle (e.g. food, happiness
- * and productivity), the game stops calculating after some rounds and goes on the next day. That is fine.
+ * and productivity), the game stops calculating after some rounds and goes on the next day, or it shares out less than
+ * there is. That is fine.
  */
 function runAndWatch(fn) {
     const { _notifyUntilSettled } = Variable.prototype;
+    const { readInputs } = ResourceAllocator.prototype;
     let isSettled = true;
     Variable.prototype._notifyUntilSettled = function (...args) {
         _notifyUntilSettled.apply(this, args);
         if (this._changedWhileNotifying) isSettled = false;
     };
+    ResourceAllocator.prototype.readInputs = function (isCautious) {
+        if (isCautious) isSettled = false;
+        return readInputs.call(this, isCautious);
+    };
     try {
         fn();
     } finally {
         Variable.prototype._notifyUntilSettled = _notifyUntilSettled;
+        ResourceAllocator.prototype.readInputs = readInputs;
     }
     return isSettled;
 }
@@ -98,11 +106,10 @@ export class GameChecker {
     nextDay() {
         return this._collect(() => {
             const before = takeSnapshot(this.game, this.found);
-            const wasSettled = this.isSettled && this.unsettled.size === 0;
             this.recorder.start();
             this._run('next day', () => this.game.gameClock.forceTick());
             this.found = findVariablesAndModifiers(this.game);
-            checkDayChange(this.game, before, this.recorder, this.report, wasSettled && this.isSettled);
+            checkDayChange(this.game, before, this.recorder, this.report);
             this._checkState();
             if (this.checksScreens) checkScreens(this.game, this.report);
         });

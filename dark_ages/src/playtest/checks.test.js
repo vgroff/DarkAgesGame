@@ -12,7 +12,7 @@ beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
     global.URL.revokeObjectURL = () => {};
 });
-beforeEach(() => { jest.spyOn(console, 'log').mockImplementation(() => {}); });
+beforeEach(() => { ['log', 'warn'].forEach(key => jest.spyOn(console, key).mockImplementation(() => {})); });
 afterEach(() => { jest.restoreAllMocks(); });
 
 /** A game of a few days old without events, and its checker, which has already seen the problems that are normal. */
@@ -54,14 +54,16 @@ describe('the state of the game', () => {
         ['too much stock: wood', ({ getStorage }) => { getStorage('wood').amount.currentValue = 1e6; }],
         ['goods from nothing: coal', ({ getStorage }) => { getStorage('coal').demand.variable.currentValue = 1e6; }],
         ['negative production: food', ({ getStorage }) => { getStorage('food').supply.variable.currentValue = -2; }],
-        ['shares of goods: food for food ration', ({ getStorage }) => {
-            getStorage('food').demands.find(({ totalDemand }) => totalDemand.name === 'food ration').actualDesiredPropFulfilled.currentValue = 0.1;
+        ['shares of goods: food for citizens', ({ getStorage }) => {
+            const { proportion, taken } = getStorage('food').demands.find(({ user }) => user.name === 'citizens');
+            proportion.currentValue = 0.1;
+            taken.currentValue *= 0.1;
         }],
         ['output without input: wood for the charcoal kiln', ({ getBuilding }) => { getBuilding('charcoal kiln').totalProduction.currentValue *= 2; }],
         ['input without output: wood for the charcoal kiln', ({ getBuilding }) => { getBuilding('charcoal kiln').totalProduction.currentValue *= 0.5; }],
         ['building: size of farm', ({ getBuilding }) => { getBuilding('farm').size.currentValue = 1.5; }],
         ['building: farm', ({ settlement, getBuilding }) => { settlement.resourceBuildings.push(getBuilding('farm')); }],
-        ['building: destination of the output of farm', ({ getStorage, getBuilding }) => { getStorage('food').removeSupply(getBuilding('farm').totalProduction); }],
+        ['building: destination of the output of farm', ({ getStorage, getBuilding }) => { getStorage('food').removeSupplyModifier(getBuilding('farm').totalProduction); }],
         ['building: output of farm', ({ getBuilding }) => { getBuilding('farm').filledJobs.currentValue = 0; }],
         ['prices: selling price of wood', ({ settlement }) => {
             settlement.market.marketResources.find(({ resource }) => resource.name === 'wood').marketSellPrice.currentValue = 1000;
@@ -121,6 +123,10 @@ describe('a day', () => {
             game.gameClock.subscribe(() => getStorage('iron').amount.setNewBaseValue(3, 'gone'), -100);
         }],
         ['unexplained change: treasury', ({ game }) => { game.gameClock.subscribe(() => game.treasury.setNewBaseValue(1e5, 'a gift'), -100); }],
+        ['overflow: overflow of wood that was sold', ({ settlement, getStorage }) => {
+            getStorage('wood').oneOffSupply(1e4, 'a gift');
+            settlement.market.marketResources.find(({ resource }) => resource.name === 'wood').overflowSold.addModifier(new VariableModifier({ name: 'more', startingValue: 3, type: addition }));
+        }],
         ['money conservation: income of treasury', ({ game, settlement }) => {
             const { treasury } = settlement.leader.faction;
             treasury.addModifier(new VariableModifier({ name: 'money from nothing', startingValue: 100, type: addition }));

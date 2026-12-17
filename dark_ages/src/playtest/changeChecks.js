@@ -3,10 +3,9 @@
  */
 import { Cumulator } from '../game_logic/UIUtils';
 import { isClose } from './problem';
-import { MAX_UNSETTLED } from './stateChecks';
 import { describeVariable } from './variablePaths';
 
-export const NEW_NUMBERS = 'It already used numbers of the new day';
+export const NEW_NUMBERS = 'It already used numbers of the new day: ';
 export const GROWTH_TOO = 'The difference is the growth of that day';
 export const NO_SPACE = 'The storage is full, so the rest is lost';
 
@@ -19,12 +18,16 @@ function readFlows(settlement, storage) {
     const marketResource = settlement.market.marketResources.find(({ resource }) => resource === storage.resource);
     return {
         supplies: storage.supply.variable.modifiers.map(({ variable }) => ({ variable, amount: variable.currentValue })),
-        demands: storage.demands.map(({ totalDemand, actualDesiredPropFulfilled }) => (
-            { variable: totalDemand, amount: totalDemand.currentValue * actualDesiredPropFulfilled.currentValue }
-        )),
+        demands: storage.demands.map(({ amount, taken }) => ({ variable: amount, amount: taken.currentValue })),
         space: storage.resource.storageMultiplier ? storage.totalStorage.currentValue : Infinity,
-        trade: marketResource ? marketResource.netIncome.currentValue : 0,
-        sellPrice: marketResource ? marketResource.marketSellPrice.currentValue : 0,
+        ...(marketResource && {
+            trade: marketResource.netIncome.currentValue,
+            sold: marketResource.actualSellAmount.currentValue,
+            overflowSold: marketResource.overflowSold.currentValue,
+            overflowLost: marketResource.overflowLost.currentValue,
+            sellPrice: marketResource.marketSellPrice.currentValue,
+            tradeLimit: settlement.market.tradeLimit.currentValue,
+        }),
     };
 }
 
@@ -130,8 +133,7 @@ function readOtherState(game) {
 
 // ─── A day ────────────────────────────────────────────────────────────────────
 
-/** @param {boolean} isSettled false if Variables that change each other in a circle were still a bit off, see stateChecks.js */
-export function checkDayChange(game, before, recorder, report, isSettled) {
+export function checkDayChange(game, before, recorder, report) {
     const day = game.gameClock.currentValue;
     const expectedDay = before.day + (before.isStopped ? 0 : 1);
     if (day !== expectedDay) report({ check: 'clock', severity: 'error', about: 'day', actual: day, expected: expectedDay });
@@ -145,7 +147,7 @@ export function checkDayChange(game, before, recorder, report, isSettled) {
         } else if (!isClose(banking.to, shown.current, 2e-3, 0.01)) {
             report({
                 check: 'day change', severity: 'warning', about: describeVariable(game, variable), actual: banking.to, expected: shown.current,
-                explanation: `The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}. ${describeCause(game, banking, recorder.evening.get(variable), shown.base)}`,
+                explanation: `${describeCause(game, banking, recorder.evening.get(variable), shown.base)} The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}.`,
             });
         }
     }
@@ -162,7 +164,7 @@ export function checkDayChange(game, before, recorder, report, isSettled) {
             });
         }
     }
-    game.settlements.forEach(settlement => checkGoodsOfTheDay(game, settlement, recorder.bankings, report, isSettled));
+    game.settlements.forEach(settlement => checkGoodsOfTheDay(game, settlement, recorder.bankings, report));
     checkMoneyOfTheDay(game, recorder.bankings, report);
 }
 
@@ -176,25 +178,26 @@ function describeCause(game, { from, supplies = [], demands = [] }, evening, eve
         { difference: Math.abs(from - eveningStock), text: `a one-off change of ${(from - eveningStock).toFixed(2)} came first` },
         ...compare(supplies, evening.supplies, 'gave'), ...compare(demands, evening.demands, 'took'),
     ].filter(({ difference }) => difference > 5e-3).sort((a, b) => b.difference - a.difference).slice(0, 3);
-    return changes.length > 0 ? `${NEW_NUMBERS}: ${changes.map(({ text }) => text).join(', ')}.` : 'Nothing that goes in or out explains it.';
+    return changes.length > 0 ? `${NEW_NUMBERS}${changes.map(({ text }) => text).join(', ')}.` : 'Nothing that goes in or out explains it.';
 }
 
 /** Stock changes by exactly what goes in and out, and each building really used the inputs for the output that arrived. */
-function checkGoodsOfTheDay(game, settlement, bankings, report, isSettled) {
-    const tolerance = isSettled ? 0 : MAX_UNSETTLED;
+function checkGoodsOfTheDay(game, settlement, bankings, report) {
     const prefix = settlement === game.settlements[0] ? '' : `${settlement.name}/`;
     const getBanking = resource => bankings.get(settlement.resourceStorages.find(storage => storage.resource === resource).amount);
     for (const { resource, amount } of settlement.resourceStorages) {
         const banking = bankings.get(amount);
         if (!banking) continue;
         const { from, to, supplies, demands, space } = banking;
-        const expected = Math.min(space, from + sum(supplies) - sum(demands));
-        if (!isClose(to, expected, 2e-3, Math.max(0.02, tolerance * sum(demands)))) {
+        const total = from + sum(supplies) - sum(demands);
+        const expected = Math.min(space, total);
+        if (!isClose(to, expected, 2e-3, 0.02)) {
             report({
                 check: 'goods conservation', severity: 'error', about: `${prefix}${resource.name} at the end of the day`, actual: to, expected,
                 explanation: `Started with ${from.toFixed(2)}, ${sum(supplies).toFixed(2)} made or bought, ${sum(demands).toFixed(2)} used or sold, space for ${space}.`,
             });
         }
+        if (banking.tradeLimit !== undefined) checkOverflow(`${prefix}${resource.name}`, banking, Math.max(0, total - space), report);
     }
     for (const building of settlement.resourceBuildings) {
         const output = getBanking(building.outputResource);
@@ -205,7 +208,7 @@ function checkGoodsOfTheDay(game, settlement, bankings, report, isSettled) {
             const taken = input && input.demands.find(({ variable }) => variable.owner === building);
             if (!taken) continue;
             const needed = arrived.amount * multiplier / building.efficiency.currentValue;
-            if (!isClose(taken.amount, needed, Math.max(2e-2, tolerance), 0.02)) {
+            if (!isClose(taken.amount, needed, 1e-2, 0.02)) {
                 report({
                     check: taken.amount < needed ? 'output without input' : 'input without output', severity: 'error',
                     about: `${resource.name} used up by the ${prefix}${building.name} at the end of the day`, actual: taken.amount, expected: needed,
@@ -216,7 +219,19 @@ function checkGoodsOfTheDay(game, settlement, bankings, report, isSettled) {
     }
 }
 
-/** The treasury gets the money for the goods that were really traded or didn't fit. */
+/** What doesn't fit is sold, as far as the trade limit allows, and the rest is lost. */
+function checkOverflow(about, { sold, overflowSold, overflowLost, tradeLimit }, overflow, report) {
+    const expected = Math.min(overflow, Math.max(0, tradeLimit - sold));
+    const explanation = `${overflow.toFixed(2)} did not fit, and ${sold.toFixed(2)} of the trade limit of ${tradeLimit.toFixed(2)} was used already.`;
+    if (!isClose(overflowSold, expected, 2e-3, 0.02)) {
+        report({ check: 'overflow', severity: 'error', about: `overflow of ${about} that was sold`, actual: overflowSold, expected, explanation });
+    }
+    if (!isClose(overflowLost, overflow - expected, 2e-3, 0.02)) {
+        report({ check: 'overflow', severity: 'error', about: `overflow of ${about} that was lost`, actual: overflowLost, expected: overflow - expected, explanation });
+    }
+}
+
+/** The treasury gets the money for the goods that were really traded, or sold because they didn't fit. */
 function checkMoneyOfTheDay(game, bankings, report) {
     for (const treasury of getTreasuries(game)) {
         const banking = bankings.get(treasury);
@@ -225,9 +240,7 @@ function checkMoneyOfTheDay(game, bankings, report) {
         let expected = 0;
         for (const storage of settlements.flatMap(settlement => settlement.resourceStorages)) {
             const flows = bankings.get(storage.amount);
-            if (!flows) continue;
-            const overflow = Math.max(0, flows.from + sum(flows.supplies) - sum(flows.demands) - flows.space);
-            expected += flows.trade + overflow * flows.sellPrice;
+            if (flows && flows.tradeLimit !== undefined) expected += flows.trade + flows.overflowSold * flows.sellPrice;
         }
         const actual = banking.to - banking.from;
         if (!isClose(actual, expected, 1e-2, 0.05)) {

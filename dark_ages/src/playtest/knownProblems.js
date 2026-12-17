@@ -9,39 +9,20 @@ import { GROWTH_TOO, NEW_NUMBERS, NO_SPACE } from './changeChecks';
 
 export const KNOWN_PROBLEMS = [
     {
-        id: 'undefined in tooltip', where: 'quirk 3.7',
-        description: 'After building or researching something, the tooltip of the stock says "Turn start + undefined".',
-        matches: ({ check, actual }) => check === 'broken text' && actual.includes('Turn start + undefined'),
-    },
-    {
-        id: 'income of the next day', where: 'quirk 1.3',
-        description: 'The treasury goes to the next day after the storages, so it gets the market income of the next day.',
-        matches: ({ check }) => check === 'money conservation',
-    },
-    {
-        id: 'numbers of the next day', where: 'quirks 1.4 and 4.1',
-        description: 'New inhabitants, happiness, health, seasons and events of the new day already count when the goods of the old day are added up.',
-        matches: ({ check, explanation }) => check === 'day change' && explanation.includes(NEW_NUMBERS),
-    },
-    {
-        id: 'lost output', where: 'quirks 1.1 and 1.2',
-        description: 'If an input runs out, the buildings have used it up but their output of that day is lost.',
-        matches: ({ check, about }) => check === 'input without output' && about.includes('at the end of the day'),
-    },
-    {
         id: 'slow day', where: 'Known Bugs, "the game can freeze"',
         description: 'Population, rations, happiness and production can change each other for seconds before the game goes on.',
         matches: ({ check }) => check === 'slow',
     },
     {
+        id: 'new inhabitants already ate', where: 'quirk 4.1',
+        description: 'The population changes before the storages go to the next day, so who arrives overnight already used goods of the day before.',
+        matches: ({ check, explanation }) => check === 'day change' && explanation.startsWith(NEW_NUMBERS)
+            && explanation.slice(NEW_NUMBERS.length).split('. The evening')[0].split(', ').every(cause => /(ration|total selling of [\w ]+) took|buying amount of [\w ]+ gave/.test(cause)),
+    },
+    {
         id: 'growth counted twice', where: 'Known Bugs, ChangePopulationBonus',
         description: 'When an event adds or kills people, the growth of that day is added as well.',
         matches: ({ check, explanation }) => ['effect size', 'promised cost'].includes(check) && explanation.includes(GROWTH_TOO),
-    },
-    {
-        id: 'tooltip not refreshed', where: 'here',
-        description: 'The lines of a tooltip are only made again when the value or the number of lines changes. So they can be old, or miss something that is cancelled out (e.g. times 0, or a limit).',
-        matches: ({ check }) => check === 'outdated tooltip',
     },
     {
         id: 'effects multiply each other', where: 'here',
@@ -60,14 +41,9 @@ export const KNOWN_PROBLEMS = [
             && ((about.endsWith('population') && actual < 0) || (about.endsWith('housed + homeless') && expected < 0) || /the population, -/.test(expected)),
     },
     {
-        id: 'old change of a stock', where: 'here',
+        id: 'old change of a stock', where: 'Known Bugs, Cumulator',
         description: 'The change behind a stock, e.g. "(+5)", is only calculated again when the stock at the end of the day changes. After paying for something it can stay the same (full, or 0), and then the old change is still there.',
         matches: ({ check }) => check === 'expected change',
-    },
-    {
-        id: 'starting goods not shared out', where: 'here',
-        description: 'The goods that a scenario starts with do not count yet for the rations and buildings of the first day.',
-        matches: ({ check, day }) => check === 'shares of goods' && day === 0,
     },
     {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
