@@ -16,6 +16,10 @@
 
 import { Resources } from '../game_logic/settlement/resource.js';
 import { DEFAULT_REWARD_FUNCTION } from './rewardFunctions.js';
+import balancedParams from './params/balanced.json';
+import survivalistParams from './params/survivalist.json';
+import expansionistParams from './params/expansionist.json';
+import warlordParams from './params/warlord.json';
 
 /** All resources that are made by workers. Not housing and roads, which only depend on the size of the building. */
 export const AI_RESOURCE_NAMES = [
@@ -99,8 +103,13 @@ export const HAND_SET_AI_PARAMS = {
     },
 };
 
-/** Trained parameters, by the name of the reward they were trained for */
-export const TRAINED_AI_PARAMS = {};
+/** Trained parameters, by the name of the reward they were trained for. train.js --save-params writes these files */
+export const TRAINED_AI_PARAMS = {
+    balanced: balancedParams,
+    survivalist: survivalistParams,
+    expansionist: expansionistParams,
+    warlord: warlordParams,
+};
 
 /** The parameters for a reward. `balanced` is the one for the player's helper. */
 export function getAIParams(rewardName = DEFAULT_REWARD_FUNCTION) {

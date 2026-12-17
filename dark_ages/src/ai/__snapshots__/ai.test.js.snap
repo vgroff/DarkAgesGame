@@ -2,17 +2,17 @@
 
 exports[`in a real game allocations on the training scenarios 1`] = `
 Object {
-  "ai_training_Farmlands_advanced_pop80": "farm 20, hunting cabin 9, charcoal kiln 12, lumberjack's hut 22, construction site 4, library 2, church 1, brewery 3, apothecary 2, quarry 4, stonecutter's workshop 1",
-  "ai_training_Farmlands_basic_pop60": "farm 13, hunting cabin 9, charcoal kiln 10, lumberjack's hut 17, construction site 3, library 2, toolmaker 1, brewery 2, apothecary 1, quarry 2",
-  "ai_training_Farmlands_none_pop40": "farm 7, hunting cabin 9, charcoal kiln 7, lumberjack's hut 12, construction site 3, library 2",
-  "ai_training_Marshlands_advanced_pop80": "farm 22, hunting cabin 9, charcoal kiln 7, lumberjack's hut 18, construction site 5, library 2, tavern 1, church 1, brewery 4, apothecary 1, quarry 4, stonecutter's workshop 1, peat bog 5",
-  "ai_training_Marshlands_basic_pop60": "farm 14, hunting cabin 9, charcoal kiln 6, lumberjack's hut 15, construction site 4, library 2, toolmaker 1, brewery 2, apothecary 1, quarry 2, peat bog 4",
-  "ai_training_Marshlands_none_pop40": "farm 7, hunting cabin 9, charcoal kiln 4, lumberjack's hut 12, construction site 3, library 2, peat bog 3",
-  "ai_training_Mountains_advanced_pop80": "farm 24, hunting cabin 9, charcoal kiln 7, lumberjack's hut 18, construction site 5, library 2, tavern 1, church 1, brewery 4, apothecary 1, quarry 4, stonecutter's workshop 1, coal mine 3",
-  "ai_training_Mountains_basic_pop60": "farm 16, hunting cabin 9, charcoal kiln 4, lumberjack's hut 15, construction site 4, library 2, toolmaker 1, brewery 3, apothecary 1, quarry 2, coal mine 3",
-  "ai_training_Mountains_none_pop40": "farm 9, hunting cabin 9, charcoal kiln 2, lumberjack's hut 12, construction site 3, library 2, coal mine 3",
-  "ai_training_Woodlands_advanced_pop80": "farm 7, hunting cabin 18, charcoal kiln 13, lumberjack's hut 18, construction site 6, library 3, tavern 1, church 1, brewery 4, apothecary 2, quarry 4, stonecutter's workshop 2, bowyer 1",
-  "ai_training_Woodlands_basic_pop60": "hunting cabin 17, charcoal kiln 11, lumberjack's hut 15, construction site 5, library 2, tavern 1, toolmaker 1, brewery 3, apothecary 1, quarry 4",
-  "ai_training_Woodlands_none_pop40": "farm 2, hunting cabin 12, charcoal kiln 8, lumberjack's hut 12, construction site 4, library 2",
+  "ai_training_Farmlands_advanced_pop80": "farm 20, hunting cabin 9, charcoal kiln 21, lumberjack's hut 22, library 2, church 1, brewery 1, apothecary 1, quarry 2, stonecutter's workshop 1",
+  "ai_training_Farmlands_basic_pop60": "farm 11, hunting cabin 9, charcoal kiln 18, lumberjack's hut 18, library 1, toolmaker 1, brewery 1, quarry 1",
+  "ai_training_Farmlands_none_pop40": "farm 6, hunting cabin 9, charcoal kiln 12, lumberjack's hut 12, library 1",
+  "ai_training_Marshlands_advanced_pop80": "farm 25, hunting cabin 9, charcoal kiln 17, lumberjack's hut 15, library 2, church 1, brewery 1, apothecary 1, quarry 2, stonecutter's workshop 1, peat bog 6",
+  "ai_training_Marshlands_basic_pop60": "farm 15, hunting cabin 9, charcoal kiln 13, lumberjack's hut 12, library 1, toolmaker 1, brewery 1, apothecary 1, quarry 1, peat bog 6",
+  "ai_training_Marshlands_none_pop40": "farm 9, hunting cabin 9, charcoal kiln 8, lumberjack's hut 7, library 1, peat bog 6",
+  "ai_training_Mountains_advanced_pop80": "farm 28, hunting cabin 9, charcoal kiln 17, lumberjack's hut 15, library 2, church 1, brewery 1, apothecary 1, quarry 2, stonecutter's workshop 1, coal mine 3",
+  "ai_training_Mountains_basic_pop60": "farm 17, hunting cabin 9, charcoal kiln 14, lumberjack's hut 12, library 1, toolmaker 1, brewery 1, apothecary 1, quarry 1, coal mine 3",
+  "ai_training_Mountains_none_pop40": "farm 10, hunting cabin 9, charcoal kiln 9, lumberjack's hut 8, library 1, coal mine 3",
+  "ai_training_Woodlands_advanced_pop80": "farm 13, hunting cabin 18, charcoal kiln 23, lumberjack's hut 17, library 2, church 1, brewery 2, apothecary 1, quarry 2, stonecutter's workshop 1",
+  "ai_training_Woodlands_basic_pop60": "farm 5, hunting cabin 18, charcoal kiln 18, lumberjack's hut 13, library 2, toolmaker 1, brewery 1, apothecary 1, quarry 1",
+  "ai_training_Woodlands_none_pop40": "farm 7, hunting cabin 12, charcoal kiln 12, lumberjack's hut 8, library 1",
 }
 `;

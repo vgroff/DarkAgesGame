@@ -19,16 +19,17 @@ See also `plans/AI_planning/design.md` (the original design; the algorithm has c
 
 | File | Purpose |
 |------|---------|
-| `jobAllocator.js` | The AI: `planJobs()` decides, `allocateJobs()` also carries it out |
-| `aiParams.js` | Its parameters: two numbers per resource |
+| `jobAllocator.js` | The AI: `planJobs()` decides, `allocateJobs()` also carries it out. `rateJobs()` and `moveWorkers()` are for a dead zone |
+| `aiParams.js` | Its parameters: two numbers per resource. `getAIParams(reward)` gives those of a reward |
+| `params/` | The trained parameters, one file per reward |
 | `rewardFunctions.js` | What to maximise: `balanced`, `survivalist`, `expansionist`, `warlord`, or a single metric |
-| `trainingScenarios.js` | 12 scenarios: 4 terrains × 3 research levels (none, basic and advanced, with 40, 60 and 80 people) |
+| `trainingScenarios.js` | 12 scenarios: 4 terrains × 3 research levels (none, basic and advanced, with 40, 60 and 80 people), and 12 held-out ones |
 | `headlessRunner.js` | Runs a game without a browser. `evaluateScenario()` and `evaluateParams()` score the AI on day 0 |
 | `simulation.js` | `simulate()` plays a scenario for some days and scores all of them |
 | `geneticAlgorithm.js` | `runGA()` tunes the parameters |
 | `evaluationPool.js`, `evaluationWorker.js` | Spread the evaluations of the GA over worker threads |
 | `localSearch.js` | Finds good allocations by moving workers around. Slow |
-| `train.js`, `diagnose.js`, `ceiling.js` | The scripts, see below |
+| `train.js`, `diagnose.js`, `ceiling.js`, `compareParams.js`, `deadZone.js` | The scripts, see below |
 | `nodeSetup.js` | Lets plain Node run the game code (Babel and jsdom) |
 | `commandLine.js`, `resultFiles.js`, `random.js` | Helpers for the scripts |
 | `ai.test.js` | Tests |
@@ -41,14 +42,18 @@ From `dark_ages/`. Add `-- --help` to see all options.
 npm run ai:train -- --generations 50 --population 20   # Tune the parameters
 npm run ai:diagnose -- --scenario Marshlands --trace   # What does the AI do, and why?
 npm run ai:ceiling                                     # How far is it from the best allocations?
+node -r ./src/ai/nodeSetup.js src/ai/compareParams.js  # Trained parameters against the hand-set ones, on the held-out scenarios
+node -r ./src/ai/nodeSetup.js src/ai/deadZone.js       # Ways to not move workers for nothing
 ```
 
-- Results go to `src/ai/ga_results/`, which is not in git. `--start-from latest` continues training from them, and `--params latest` uses them in `ai:diagnose`. To use them by default, copy them into `DEFAULT_AI_PARAMS`.
+- Results go to `src/ai/ga_results/`, which is not in git. `--start-from latest --seed-perturbation 0` continues training from them, and `--params latest` uses them in `ai:diagnose`. `--save-params` makes the result the parameters of the reward (`params/<reward>.json`, in git).
 - Training uses 2 worker threads unless you ask for more (`--workers`). Together with the main thread that takes about 600 MB.
-- Training saves every 10 generations, so it can be stopped at any time.
+- Training saves every 10 generations, so it can be stopped at any time. At the end it also scores the parameters it started with and the result on the held-out scenarios.
 - `ai:ceiling` takes 1 to 10 minutes per scenario. It saves after each one, and continues where it was if you run it again. Delete its file or use another `--file` after changing the AI.
 
-**`DEFAULT_AI_PARAMS` are set by hand, and not trained on the current rules.** Retraining waits until the resource allocation rules have been changed.
+### Parameters per reward
+
+Each reward (`balanced`, `survivalist`, `expansionist`, `warlord`) has its own parameters, so that an NPC can have its own style. `getAIParams(name)` loads them; `DEFAULT_AI_PARAMS` are those of `balanced`, for the player's helper. A reward without a file in `params/` gets `HAND_SET_AI_PARAMS`, where training started. How they were trained, and how well they do: `plans/AI_planning/ceiling_results.md`.
 
 ## How it works
 
@@ -81,18 +86,20 @@ Healthy people produce more food and coal, which keeps them healthy. So the same
 - `support`: `10 × support` if negative, else `0.5 × support^0.25`
 - `health`: health - 0.4
 - `happiness`: with `x = happiness - 0.15`: `x` if negative, else `0.5 × x^0.25`
-- `economic`: `0.1 ×` the value of everything that is produced per person, at ideal prices. Inputs count too, so wood that becomes charcoal counts twice
+- `economic`: `0.1 ×` the value, at ideal prices, of what is left over each day for people, the market and storage, per person. That is what is added to each storage (made or bought) minus what buildings take out of it as inputs, so wood that becomes charcoal only counts as charcoal. An input that comes out of the stock counts as negative
 - `research`: `0.35 × (research per person)^0.4`
-- `military`: army strength per person. **Always 0 in the training scenarios**: it counts armed soldiers, and the AI can make weapons but not arm anyone. So `warlord` and `expansionist` are missing their military part
+- `military`: army strength per person. **Always 0 until the AI can arm soldiers**: it counts armed soldiers, and the AI can make weapons but not arm anyone. So `warlord` and `expansionist` are missing their military part. Vincent chose to leave the reward as it is (open question 24)
 - `wealth`: gold per person, also practically always 0 in training
 
 ### Training scenarios
 
-All kinds of buildings, with more jobs than people, nothing in stock, and no events. The buildings ignore research: even with no research there are breweries and iron mines.
+More jobs than people, nothing in stock, and no events. Like in a real game, a building that research unlocks only exists if that research is done: `getBuildingsLockedByResearch()` reads that from the research tree. So with no research there are only farms, hunters, lumberjacks, kilns, a construction site, a library, and the buildings of the terrain.
+
+`HELD_OUT_SCENARIOS` have the same terrains and research, 25% more people (50, 75, 100), and building sizes that vary at random (× 0.5 to 1.5). Training never sees them, so they show whether what it learned works elsewhere.
 
 ## Genetic algorithm
 
-Normal GA: keeps the best few, and fills up with children of good parents (tournament selection, uniform crossover, Gaussian mutation). `DEFAULT_AI_PARAMS` is always in the first generation. With `--sample N`, each generation is scored on N random scenarios; the best of each generation is then also scored on all of them, and the winner of that is the result. That includes the individuals it started with, so training can't end with something worse.
+Normal GA: keeps the best few, and fills up with children of good parents (tournament selection, uniform crossover, Gaussian mutation). The current parameters of the reward (`getAIParams`) are always in the first generation. With `--sample N`, each generation is scored on N random scenarios; the best of each generation is then also scored on all of them, and the winner of that is the result. That includes the individuals it started with, so training can't end with something worse.
 
 ## Tests
 
