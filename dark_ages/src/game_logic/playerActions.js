@@ -381,6 +381,12 @@ const battleMove = action({
     },
     apply: (game, { event, move }) => event.advanceBattle(move),
 });
+/** { event }: the player has seen what happened. In the UI that is opening its pop-up, which happens by itself. */
+const readEvent = action({
+    evenDuringBattle: true,
+    refuse: (game, { event }) => (!event.isActive() && `${event.name} is not going on`) || (event.read && `${event.name} has already been read`),
+    apply: (game, { event }) => { event.read = true; },
+});
 /** { event }: the clock stays stopped until this is done */
 const closeBattleReport = action({
     evenDuringBattle: true,

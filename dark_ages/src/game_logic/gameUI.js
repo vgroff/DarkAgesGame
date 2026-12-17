@@ -10,6 +10,7 @@ import { FactionResearchComponent } from './characterUI';
 import { playerActions } from './playerActions';
 import { ThemeContext } from './theme';
 import { TutorialUI } from './TutorialUI';
+import { updateWarnings } from './warnings';
 
 class GameUI extends UIBase {
     constructor(props) {
@@ -243,73 +244,7 @@ export class WarningBanner extends React.Component {
         const theme = this.context;
         const c = theme ? theme.colors : null;
 
-        const warnings = [];
-
-        // Collect warnings from all player settlements
-        for (const settlement of game.settlements) {
-            if (!settlement.leader || !settlement.leader.isPlayer) continue;
-            const sName = settlement.name;
-
-            // Homeless warning
-            if (settlement.homeless && settlement.homeless.currentValue > 0) {
-                const key = `homeless_${sName}`;
-                if (!game.warningsShown.has(key)) {
-                    game.warningsShown.add(key);
-                    game.addGameMessage(`Warning: ${sName} has ${Math.round(settlement.homeless.currentValue)} homeless people. Build more housing.`);
-                }
-                warnings.push({ text: `${sName}: ${Math.round(settlement.homeless.currentValue)} homeless`, color: 'orange' });
-            }
-
-            // Unemployed warning
-            if (settlement.unemployed && settlement.unemployed.currentValue > 0) {
-                const key = `unemployed_${sName}`;
-                if (!game.warningsShown.has(key)) {
-                    game.warningsShown.add(key);
-                    game.addGameMessage(`Warning: ${sName} has ${Math.round(settlement.unemployed.currentValue)} unemployed workers.`);
-                }
-                warnings.push({ text: `${sName}: ${Math.round(settlement.unemployed.currentValue)} unemployed`, color: '#b8a000' });
-            }
-
-            // Rebellion risk warning
-            if (settlement.totalRebellionSupport && settlement.totalRebellionSupport.currentValue > 0.3) {
-                const key = `rebellion_${sName}`;
-                if (!game.warningsShown.has(key)) {
-                    game.warningsShown.add(key);
-                    game.addGameMessage(`Warning: ${sName} is at risk of rebellion! Improve happiness or legitimacy.`);
-                }
-                warnings.push({ text: `${sName}: rebellion risk ${Math.round(settlement.totalRebellionSupport.currentValue * 100)}%`, color: 'red' });
-            }
-
-            // Starvation warning — check food ration
-            if (settlement.rationsAchieved && settlement.idealRations && settlement.rationResources) {
-                const foodIdx = settlement.rationResources.findIndex(r => r.name === 'food');
-                if (foodIdx >= 0) {
-                    const achieved = settlement.rationsAchieved[foodIdx];
-                    const ideal = settlement.idealRations[foodIdx];
-                    if (achieved && ideal && achieved.currentValue < ideal.currentValue * 0.5) {
-                        const key = `starvation_${sName}`;
-                        if (!game.warningsShown.has(key)) {
-                            game.warningsShown.add(key);
-                            game.addGameMessage(`Warning: ${sName} is experiencing food shortages!`);
-                        }
-                        warnings.push({ text: `${sName}: food shortage!`, color: 'red' });
-                    }
-                }
-            }
-        }
-
-        // Bankruptcy warning (global)
-        if (game.bankrupt && game.bankrupt.currentValue === 1) {
-            const key = 'bankrupt';
-            if (!game.warningsShown.has(key)) {
-                game.warningsShown.add(key);
-                game.addGameMessage('Warning: You are bankrupt! Market purchases are disabled.');
-            }
-            warnings.push({ text: 'BANKRUPT — market purchases disabled', color: 'red' });
-        } else if (game.warningsShown.has('bankrupt')) {
-            game.warningsShown.delete('bankrupt');
-        }
-
+        const warnings = updateWarnings(game);
         if (warnings.length === 0) return null;
 
         const bannerStyle = {

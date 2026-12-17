@@ -112,20 +112,22 @@ export function takeSnapshot(game, { variables }) {
 
 /** State that isn't in Variables, as { description: value } */
 function readOtherState(game) {
-    const state = { 'clock stops': game.gameClock.forceStops.join(', ') };
+    const state = { 'clock stops': game.gameClock.forceStops.join(', '), 'unread messages': game.gameMessages.length };
     for (const settlement of game.settlements) {
         settlement.getBuildings().forEach((building, i) => {
             state[`${building.name} (building ${i} of ${settlement.name})`] = `${building.displayName}, upgrade ${building.currentUpgradeIndex}, `
                 + `${building.unlocked ? 'unlocked' : 'locked'}, makes ${building.outputResource ? building.outputResource.name : 'nothing'}`;
         });
         state[`auto-assign in ${settlement.name}`] = Boolean(settlement.autoManageUnemployed);
-        settlement.settlementEvents.forEach(({ name, occurrence: { chosen, battle } }) => {
-            state[name] = `chosen: ${chosen ? chosen.name : 'nothing'}, ${battle ? `battle in round ${battle.round}, ${battle.ended ? 'ended' : 'going on'}` : 'no battle'}`;
+        settlement.settlementEvents.forEach(({ name, read, occurrence: { chosen, battle } }) => {
+            state[name] = `${read ? 'read' : 'unread'}, chosen: ${chosen ? chosen.name : 'nothing'}, ${battle ? `battle in round ${battle.round}, ${battle.ended ? 'ended' : 'going on'}` : 'no battle'}`;
         });
         state[`leader of ${settlement.name}`] = settlement.leader.name;
+        state[`name of settlement ${game.settlements.indexOf(settlement) + 1}`] = settlement.name;
     }
     const { faction, traits } = game.playerCharacter;
     state.traits = traits.map(({ name }) => name).join(', ');
+    state.faction = faction.name;
     state.privileges = faction.privileges.map(({ num }) => num).join(', ');
     state.research = Object.values(faction.researchTree).flat().filter(({ researched }) => researched).map(({ name }) => name).join(', ');
     state['trade agreements'] = game.tradeAgreements.length;
