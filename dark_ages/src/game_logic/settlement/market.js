@@ -1,9 +1,10 @@
-import { Variable, VariableModifier, addition, subtraction, scaledMultiplication, scaledAddition, multiplication, VariableComponent, CumulatorComponent } from "../UIUtils";
+import { Variable, VariableModifier, addition, subtraction, scaledMultiplication, scaledAddition, multiplication, min, VariableComponent, CumulatorComponent } from "../UIUtils";
 import { Button } from "@mui/material";
 import UIBase from "../UIBase";
 import { roundNumber } from "../utils";
 import { ThemeContext } from "../theme";
 import { usePriority } from "./allocation";
+import { isNoticeable, lossColor } from "./resource";
 
 
 export class Market {
@@ -35,6 +36,11 @@ export class Market {
                 new VariableModifier({variable: props.tradeFactor, type: scaledAddition, scale: 1, exponent: 0.75, bias: 0.25})
             ]
         });
+        // How much of each resource you can buy per day, and how much you can sell. Overflow counts as selling.
+        this.tradeLimit = new Variable({name: "trade limit per resource", startingValue: 0, modifiers: [
+            new VariableModifier({variable: this.population, type: addition}),
+            new VariableModifier({variable: this.marketAmountFactor, type: multiplication}),
+        ]});
         this.marketResources = this.resourceStorages.map(resourceStorage => {
             let resource = resourceStorage.resource;
             if (!resource.storageMultiplier) {
@@ -79,12 +85,23 @@ export class Market {
                 new VariableModifier({variable: buyAmount, type: addition}),
                 new VariableModifier({variable: marketBuyPrice, type: multiplication}),
             ]}); 
-            // Auto-sell overflow income: reactive Variable = expectedExcess × marketSellPrice.
-            // expectedExcess is a reactive Variable on ResourceStorage that updates whenever
-            // supply, demand, or storage changes — so this updates immediately without waiting
-            // for the next tick's aggregate(). No imperative update needed.
+            // What doesn't fit in the storage is sold, as far as the trade limit allows after the normal sales. The rest is lost.
+            const { expectedExcess } = resourceStorage;
+            const roomForOverflow = new Variable({name: `${resource.name} that can still be sold`, startingValue: 0, min: zero, modifiers: [
+                new VariableModifier({variable: this.tradeLimit, type: addition}),
+                new VariableModifier({variable: actualSellAmount, type: subtraction}),
+            ]});
+            const overflowSold = new Variable({name: `overflow of ${resource.name} sold`, startingValue: 0, modifiers: [
+                new VariableModifier({variable: expectedExcess, type: addition}),
+                new VariableModifier({variable: roomForOverflow, type: min, customPriority: 5}),
+            ]});
+            const overflowLost = new Variable({name: `${resource.name} lost, storage is full and trade limit is reached`, startingValue: 0, modifiers: [
+                new VariableModifier({variable: expectedExcess, type: addition}),
+                new VariableModifier({variable: overflowSold, type: subtraction}),
+            ]});
+            resourceStorage.overflowLost = overflowLost;
             const autoSellIncome = new Variable({name: `auto-sell overflow income from ${resource.name}`, startingValue: 0, modifiers: [
-                new VariableModifier({variable: resourceStorage.expectedExcess, type: addition}),
+                new VariableModifier({variable: overflowSold, type: addition}),
                 new VariableModifier({variable: marketSellPrice, type: multiplication}),
             ]});
             return {
@@ -101,6 +118,8 @@ export class Market {
                     new VariableModifier({variable: marketSellIncome, type: addition}),
                     new VariableModifier({variable: marketBuyCosts, type: subtraction}),
                 ]}),
+                overflowSold,
+                overflowLost,
                 autoSellIncome,
             }
         }).filter(v => v);
@@ -130,7 +149,8 @@ export class MarketResourceComponent extends UIBase {
     constructor(props){
         super(props);
         this.marketResource = props.marketResource;
-        this.addVariables([this.marketResource.buyProp, this.marketResource.desiredSellProp, this.marketResource.marketSellPrice])
+        this.addVariables([this.marketResource.buyProp, this.marketResource.desiredSellProp, this.marketResource.marketSellPrice,
+            this.marketResource.autoSellIncome, this.marketResource.overflowLost])
     }
     childRender() {
         this.marketResource = this.props.marketResource;
@@ -173,7 +193,8 @@ export class MarketResourceComponent extends UIBase {
                 <VariableComponent variable={mr.buyAmount} description="Units bought per day." /><br/>
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}
-            {mr.autoSellIncome.currentValue > 0 && <span><br/><VariableComponent variable={mr.autoSellIncome} description="Gold earned last tick from auto-selling overflow (production that exceeded storage capacity)." /></span>}
+            {mr.autoSellIncome.currentValue > 0 && <span><br/><VariableComponent variable={mr.autoSellIncome} description="Gold per day from selling what doesn't fit in the storage. Counts for the same trade limit as normal sales." /></span>}
+            {isNoticeable(mr.overflowLost) && <span><br/><VariableComponent variable={mr.overflowLost} style={{color: lossColor}} /></span>}
             </div>
             <Button variant={"outlined"} onClick={(e) => this.props.buyFromMarket(e, 1)} sx={btnSx}>Buy</Button>
             <Button variant={"outlined"} onClick={(e) => this.props.buyFromMarket(e, -1)} sx={btnSx}>Sell</Button>

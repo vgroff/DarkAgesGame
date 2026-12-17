@@ -911,8 +911,8 @@ describe('Settlement — auto-sell excess goods', () => {
         // Verify autoSellIncome starts at 0 (no background production in AUTO_SELL_TEST_SCENARIO)
         expect(woodMr.autoSellIncome.currentValue).toBe(0);
 
-        // Add overflow supply — autoSellIncome must update IMMEDIATELY (no tick)
-        const overflowAmount = 50;
+        // Add overflow supply (within the trade limit) — autoSellIncome must update IMMEDIATELY (no tick)
+        const overflowAmount = 5;
         const supplyVar = new Variable({ name: 'test overflow supply', startingValue: overflowAmount });
         woodRs.addSupply(supplyVar);
 
@@ -956,7 +956,7 @@ describe('Settlement — auto-sell excess goods', () => {
         const maxWood = woodRs.totalStorage.currentValue;
         woodRs.amount.setNewBaseValue(maxWood, 'test: fill to max');
 
-        const overflowAmount = 10;
+        const overflowAmount = 5; // Within the trade limit
         const supplyVar = new Variable({ name: 'test overflow supply', startingValue: overflowAmount });
         woodRs.addSupply(supplyVar);
 

@@ -262,10 +262,12 @@ describe('3. other bugs', () => {
                 nextDay(village);
                 return (village.game.treasury.baseValue - 1000) / price;
             });
-            return { goods, stock: village.storage(iron).amount.baseValue };
+            return { goods, limit: village.settlement.market.tradeLimit.currentValue, stock: village.storage(iron).amount.baseValue };
         }
-        test('it is sold once', () => {
-            expectNumbers(demolishStorage().goods, [100, 100, 100]);
+        test('it is sold once, up to the trade limit', () => {
+            const { goods, limit } = demolishStorage();
+            expect(limit).toBeLessThan(100); // That is how much doesn't fit
+            expectNumbers(goods, [limit, limit, limit]);
         });
     });
 
@@ -380,18 +382,53 @@ describe('4. unclear', () => {
         storage(iron).oneOffSupply(50, 'test');
         expect(storage(iron).amount.baseValue).toBe(400);
         expect(game.treasury.currentValue).toBe(1000);
-        supplyTo(storage(iron), 50);
-        expect(game.treasury.currentValue).toBeCloseTo(1000 + 50 * marketFor(iron).marketSellPrice.currentValue);
+        supplyTo(storage(iron), 5);
+        expect(game.treasury.currentValue).toBeCloseTo(1000 + 5 * marketFor(iron).marketSellPrice.currentValue);
     });
 
-    test('overflow is sold without a limit, also when bankrupt', () => {
-        // Why: it doesn't go through desiredSellProp, which is limited by the trade factor
-        const { storage, settlement, marketFor, game } = makeQuietVillage({ stock: { iron: 400 } });
-        setValue(game.treasury, -10);
-        supplyTo(storage(iron), 100);
-        const mostYouCanSell = settlement.market.marketAmountFactor.currentValue * 40;
-        expect(mostYouCanSell).toBeLessThan(20);
-        expect(marketFor(iron).autoSellIncome.currentValue).toBeCloseTo(100 * marketFor(iron).marketSellPrice.currentValue);
+
+    describe('(decided) overflow is sold, but it counts for the trade limit', () => {
+        const setUp = overflow => {
+            const village = makeQuietVillage({ stock: { iron: 400 } });
+            supplyTo(village.storage(iron), overflow);
+            const market = village.marketFor(iron);
+            const limit = 40 * village.settlement.market.marketAmountFactor.currentValue;
+            const readSales = () => [market.actualSellAmount, market.overflowSold, market.overflowLost].map(v => v.currentValue);
+            return { ...village, market, limit, readSales };
+        };
+        test('what fits in the limit is all sold', () => {
+            const { readSales, limit } = setUp(5);
+            expect(limit).toBeGreaterThan(5);
+            expectNumbers(readSales(), [0, 5, 0]);
+        });
+        test('the rest is lost', () => {
+            const village = setUp(100);
+            const { readSales, limit, market, game, storage } = village;
+            expect(limit).toBeLessThan(20);
+            expectNumbers(readSales(), [0, limit, 100 - limit]);
+            const income = limit * market.marketSellPrice.currentValue;
+            expect(market.autoSellIncome.currentValue).toBeCloseTo(income);
+            nextDay(village);
+            expect(game.treasury.baseValue).toBeCloseTo(1000 + income);
+            expect(storage(iron).amount.baseValue).toBe(400);
+        });
+        test('normal sales go first, and together they sell as much as overflow alone', () => {
+            const { readSales, limit, market } = setUp(100);
+            setValue(market.desiredSellProp, 0.1);
+            expectNumbers(readSales(), [4, limit - 4, 96 - (limit - 4)]);
+            setValue(market.desiredSellProp, 5);
+            expectNumbers(readSales(), [limit, 0, 100 - limit]);
+        });
+        test('a better trade factor raises the limit', () => {
+            const { readSales, limit, settlement } = setUp(100);
+            setValue(settlement.tradeFactor, settlement.tradeFactor.baseValue + 0.5);
+            expect(readSales()[1]).toBeGreaterThan(limit * 1.2);
+        });
+        test('being bankrupt doesn\'t matter', () => {
+            const { readSales, game } = setUp(5);
+            setValue(game.treasury, -10);
+            expectNumbers(readSales(), [0, 5, 0]);
+        });
     });
 
     test('buying into a full storage buys high and sells low', () => {

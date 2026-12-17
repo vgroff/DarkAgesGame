@@ -1,5 +1,5 @@
 import {VariableModifier, Variable, VariableComponent, Cumulator, subtraction, addition, CumulatorComponent, multiplication } from '../UIUtils.js';
-import { titleCase, CustomTooltip } from '../utils.js';
+import { titleCase, CustomTooltip, roundNumber } from '../utils.js';
 import React from 'react';
 import UIBase from '../UIBase';
 import {Logger} from '../logger.js';
@@ -53,9 +53,9 @@ export class ResourceStorage {
         // expectedExcess: how much production would overflow storage this tick.
         // = max(0, baseValue + supply - demand - totalStorage)
         // Updated reactively whenever amount, supply, demand, or totalStorage changes.
-        // Used by Market to compute autoSellIncome reactively (so treasury expectedChange
-        // reflects current overflow without waiting for the next tick's aggregate()).
+        // Market sells it, up to the trade limit, so that the treasury's expectedChange shows it right away.
         this.expectedExcess = new Variable({name: `${this.resource.name} expected overflow`, startingValue: 0});
+        this.overflowLost = null; // The part of it that can't be sold. Market makes this, if the resource can be traded
         const updateExpectedExcess = () => this.updateExpectedExcess();
         this.totalStorage.subscribe(updateExpectedExcess);
         this.supply.subscribe(updateExpectedExcess);
@@ -100,7 +100,12 @@ export class ResourceStorage {
         const net = this.supply.variable.currentValue - this.demand.variable.currentValue;
         const maxStorage = this.totalStorage.currentValue;
         const excess = Math.max(0, base + net - maxStorage);
-        this.expectedExcess.setNewBaseValue(excess, `overflow: ${base.toFixed(2)} + ${net.toFixed(2)} - ${maxStorage.toFixed(2)}`);
+        this.expectedExcess.setNewBaseValue(excess, excess === 0 ? 'Everything fits' : [
+            { text: `Start of the day: ${roundNumber(base, 2)}` },
+            { text: 'Added', variable: this.supply.variable, type: 'overflow', textPriority: true },
+            { text: 'Used', variable: this.demand.variable, type: 'overflow', textPriority: true },
+            { text: 'Room for', variable: this.totalStorage, type: 'overflow', textPriority: true },
+        ]);
     }
     /** Shares out everything again. Happens by itself, except after changing the stock of a full storage */
     updateDemands(indent) {
@@ -132,6 +137,10 @@ export class ResourceStorage {
 }
 
 
+export const lossColor = '#c62828';
+/** Whether a loss is worth showing: it would not be rounded to 0 */
+export const isNoticeable = variable => Boolean(variable) && variable.currentValue >= 0.005;
+
 export class ResourceStorageComponent extends UIBase {
     constructor(props) {
         super(props);
@@ -139,7 +148,8 @@ export class ResourceStorageComponent extends UIBase {
         this.toolTipVars = [
             titleCase(this.resourceStorage.resource.description)
         ]
-        this.addVariables([this.resourceStorage.amount]);
+        const { amount, overflowLost } = this.resourceStorage;
+        this.addVariables(overflowLost ? [amount, overflowLost] : [amount]);
     }
     childRender() {
         this.resourceStorage = this.props.resourceStorage;
@@ -149,6 +159,9 @@ export class ResourceStorageComponent extends UIBase {
             return <span style={{alignItems: "center", justifyContent: "center"}}>
                 <CustomTooltip items={this.toolTipVars}><span onClick={() => {Logger.setInspect(this.resourceStorage)}}>{icon} {titleCase(this.resourceStorage.resource.name)}: </span></CustomTooltip>
                 <CumulatorComponent variable={this.resourceStorage.amount} showName={false}/><br />
+                {isNoticeable(this.resourceStorage.overflowLost) && <span>
+                    <VariableComponent variable={this.resourceStorage.overflowLost} style={{ color: lossColor }}/><br />
+                </span>}
             </span>
         } else {
             // Flow resource: color excess green if > 0 (surplus), red if = 0 (none produced/no excess)

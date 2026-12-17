@@ -62,7 +62,6 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 18. **Settlement events** (currently only `CourtIntrigue`)
 19. **Leader assignment** via `setLeader()`
 20. **Coal demand adjustment** subscription
-21. **Auto-sell excess goods** subscription (calls `autoSellExcessGoods()` each tick)
 
 ### One-off Income
 
@@ -343,7 +342,8 @@ Key Variables:
 - `demand`: `VariableModifier` (subtraction) — sum of all demand amounts
 - `change` = supply - demand (prospective change, not applied directly)
 - `amount`: `Cumulator` (if cumulates) or `Variable` (if not); min=0, max=totalStorage (if storageMultiplier set)
-- `expectedExcess`: reactive `Variable` — `max(0, baseValue + supply - demand - totalStorage)`. Updated immediately whenever `amount`, `supply`, `demand`, or `totalStorage` changes (via subscriptions). Used by `Market` to compute `autoSellIncome` reactively without waiting for a timer tick.
+- `expectedExcess`: reactive `Variable` — `max(0, baseValue + supply - demand - totalStorage)`. Updated immediately whenever `amount`, `supply`, `demand`, or `totalStorage` changes (via subscriptions). `Market` sells it, up to the trade limit.
+- `overflowLost`: the part of `expectedExcess` that can't be sold. Made by `Market`; `null` for what can't be traded
 
 At a tick (`ResourceAllocator` in `allocation.js`, one per settlement, order in `bankingOrder`): the population is banked and its new demand shared out → sharing stops → every storage banks what was shown → the treasury banks what was sold → everything else of that tick (events, trade agreements, happiness and health, ...) → all storages share out again, and `expectedExcess` is updated. So what is banked is exactly what was shown during the day, apart from newcomers. Anything that changes a price or a stock at a tick belongs in the default priority 0.
 
@@ -434,7 +434,7 @@ All military unit data lives in `MilitaryUnits` as static class members. Import 
 ### `ResourceStorageComponent`
 
 - Subscribes to `resourceStorage.amount`
-- Cumulating resources: shows `CumulatorComponent` (with expected change)
+- Cumulating resources: shows `CumulatorComponent` (with expected change), and `overflowLost` in red if anything is lost
 - Flow resources: shows `VariableComponent` with "Excess" prefix, **colored green if excess > 0 (surplus), red if = 0 (none produced/no excess)**
 - Tooltip shows resource description
 - Prefixes resource name with emoji icon from `RESOURCE_ICONS`
@@ -462,7 +462,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 
 **3. Other bugs**
 1. ~~`expectedExcess` isn't updated when a storage fills up at a tick.~~ Fixed, together with 1.3.
-2. ~~Demolishing a full storage building sells the same goods again every day, forever.~~ Fixed: once.
+2. ~~Demolishing a full storage building sells the same goods again every day, forever.~~ Fixed: once, up to the trade limit.
 3. ~~Setting `amount` directly (the starting resources of a scenario do) doesn't share out the new stock.~~ Fixed: the allocator listens to it.
 4. ~~After an upgrade or downgrade the "Insufficient input" alert only updates when the number of workers changes.~~ Fixed.
 5. ~~An upgrade or downgrade moves a building to the end of the queue for its inputs.~~ Fixed: there is no queue, see "Who gets how much".
@@ -472,7 +472,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 **4. Unclear, ask the developer**
 1. The population is banked before the food, so someone who arrives overnight already ate the day before.
 2. Production that doesn't fit is sold, but a trade delivery that doesn't fit is lost.
-3. Overflow is sold without the trade limit, also when bankrupt.
+3. ~~Overflow is sold without the trade limit.~~ Decided: it shares the limit of normal sales, and the rest is lost. Still sold when bankrupt.
 4. Buying into a full storage buys high and sells low, every day.
 5. Buying isn't limited by the treasury, only stopped the day after it is below 0.
 6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
@@ -811,7 +811,9 @@ Per resource (only resources with `storageMultiplier` are tradeable):
 - `marketSellPrice` = idealPrice × marketSellPriceFactor
 - `marketBuyPrice` = idealPrice × marketBuyPriceFactor
 - `netIncome` = actualSellAmount × marketSellPrice - buyAmount × marketBuyPrice
-- `autoSellIncome`: Variable (startingValue 0) — updated each tick by `Settlement.autoSellExcessGoods()`. Set to `excessAmount × marketSellPrice` when storage overflows; 0 otherwise. Shown in Trading tab when non-zero.
+- `overflowSold` = min(`expectedExcess`, `tradeLimit` - actualSellAmount), where `tradeLimit` = population × marketAmountFactor. So normal sales and overflow share one limit per resource, the same as for buying (decided 2026-12-17)
+- `overflowLost` = `expectedExcess` - `overflowSold`. Shown in red in the Trading tab and with the resources
+- `autoSellIncome` = overflowSold × marketSellPrice. Shown in Trading tab when non-zero.
 
 After all per-resource objects are built:
 - `netMarketIncome`: Variable summing all `netIncome` Variables via addition modifiers
@@ -843,9 +845,9 @@ Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
 
 ### `MarketResourceComponent`
 
-- Subscribes to `buyProp`, `desiredSellProp`, `marketSellPrice`
+- Subscribes to `buyProp`, `desiredSellProp`, `marketSellPrice`, `autoSellIncome`, `overflowLost`
 - Shows sell price, buy price, sell/buy proportions (only if non-zero), net income (only if trading)
-- Shows `autoSellIncome` as a `VariableComponent` when `autoSellIncome.currentValue > 0` (i.e. overflow occurred last tick)
+- Shows `autoSellIncome` as a `VariableComponent` when there is any
 - Buy/Sell buttons call `buyFromMarket` prop
 
 ### `SettlementComponent` market interaction
@@ -865,9 +867,9 @@ Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
 
 > From `handwritten_notes.md`. Do not implement without confirmation.
 
-- **Auto-sell excess goods**: ✅ **Implemented and fully reactive**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price for **all** tradeable resources (no opt-in required). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` Variable → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. This makes auto-sell income visible in the treasury tooltip breakdown immediately — no timer tick required. The `autoSellIncome` Variable is also shown per-resource in the Trading tab when non-zero.
+- **Auto-sell excess goods**: ✅ **Implemented and fully reactive**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price for **all** tradeable resources (no opt-in required), up to the trade limit. Income flows through the Variable system: per-resource `marketResource.autoSellIncome` Variable → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. This makes auto-sell income visible in the treasury tooltip breakdown immediately — no timer tick required. The `autoSellIncome` Variable is also shown per-resource in the Trading tab when non-zero.
 
-  **Architecture**: `autoSellIncome = expectedExcess × marketSellPrice`. `expectedExcess` is a reactive Variable on `ResourceStorage` that subscribes to `amount`, `supply`, `demand`, and `totalStorage` — it updates immediately whenever any of these change. There is no imperative per-tick update; `Settlement.autoSellExcessGoods()` has been removed.
+  **Architecture**: `autoSellIncome = overflowSold × marketSellPrice`, see Construction above. `expectedExcess` is a reactive Variable on `ResourceStorage` that subscribes to `amount`, `supply`, `demand`, and `totalStorage` — it updates immediately whenever any of these change. There is no imperative per-tick update; `Settlement.autoSellExcessGoods()` has been removed.
 
   **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used `expectedChange = currentValue - baseValue`, and `currentValue` is already clamped to `max`. Fix: `aggregate()` now applies all modifiers to `baseValue` directly (without clamping) to get the true uncapped value before comparing to `max`.
 
