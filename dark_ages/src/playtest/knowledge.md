@@ -34,7 +34,7 @@ Severities: `error` should never happen, `warning` probably shouldn't, `text` me
 - `gameObjects.js`: finds all Variables of a game, and works out again what they should be
 - `tooltip.js`: the real UI components as plain text. `inspectVariable(variable, { depth })` shows a Variable with its tooltip and the tooltips inside it
 - `variablePaths.js`: names for Variables: `findVariable(game, 'buildings/farm/productivity')`, `searchPaths(game, 'farm')`, `listVariables(game)`
-- `moves.js`: `playerActions` with names instead of objects, so that a list of moves can be saved and played again. A new player action needs an entry here, or it is never tried.
+- `moves.js`: `playerActions` with names instead of objects (buildings by their id, which is their name unless there are two of a kind), so that a list of moves can be saved and played again. A new player action needs an entry here, or it is never tried.
 - `randomPlayer.js`: plays a game from a seed, plays it again, and shortens a list of moves to those that are needed for a problem
 - `problemReport.js`, `randomPlay.test.js`, `run.js`: many games and their report
 

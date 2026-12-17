@@ -135,7 +135,7 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 ### `_applyScenario(scenario)`
 Called at the end of the constructor when a scenario is provided. All game systems are fully wired before this runs. Steps (in order):
 
-1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
+1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes` (by building id, see `settlement/knowledge.md`); also sets `building.unlocked = true` if size > 0
 2. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
 3. **Starting resources** — sets the amount of each resource in `scenario.startingResources` (not on top of the default). After the upgrades, as those can destroy the old output resource
 4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `faction.shareResearch()` for its settlements

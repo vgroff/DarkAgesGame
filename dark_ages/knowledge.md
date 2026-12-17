@@ -219,8 +219,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 | `startingPopulation` | number | Player settlement starting population (default 37) |
 | `startingTreasury` | number | Starting gold (default 10) |
 | `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default: one day of food and coal) |
-| `startingBuildingSizes` | `{[buildingName]: number}` | Force building sizes (uses building `.name` static strings) |
-| `startingBuildingUpgrades` | `{[buildingName]: number}` | Force upgrades by index (0 = first upgrade) |
+| `startingBuildingSizes` | `{[buildingId]: number}` | Force building sizes. The id is the building's static `.name`, except for the coal mine of the Mountains (`Mountains.coalMineId`) |
+| `startingBuildingUpgrades` | `{[buildingId]: number}` | Force upgrades by index (0 = first upgrade) |
 | `startingArmy` | `{[unitResourceName]: number}` | Pre-arm soldiers (weapon resources must be in `startingResources`) |
 | `preResearched` | `string[]` | Research item names to pre-activate (bypasses cost) |
 | `skipTraitSelection` | boolean | Auto-fill player traits so game doesn't force-stop on day 1 |
@@ -565,7 +565,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 - Found by the random games in `src/playtest/` (each is in `src/playtest/knownProblems.js`):
-  - On the Mountains a settlement has two coal mines: every settlement gets one, and the terrain adds another. `getBuildingByName()` only finds the first, so an event that changes the size of the coal mine only changes that one.
   - (**ask**) Effects on happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added, so later multiplications change them: "Legitimacy changed by -8%" of a trait gave -2%, "Trade factor changed by 0.3" gave 0.24.
   - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools). (A disarmed soldier's weapons that don't fit are no longer lost: they are sold like other overflow.) When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
 

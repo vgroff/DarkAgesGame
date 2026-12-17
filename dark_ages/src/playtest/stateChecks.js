@@ -141,8 +141,8 @@ export function checkPopulation(game, found, report) {
             const filled = building.filledJobs.currentValue;
             const total = building.totalJobs.currentValue;
             workers += filled;
-            if (filled < 0 || !Number.isInteger(filled)) problem({ about: `workers of the ${building.name}`, actual: filled, expected: 'a whole number, at least 0' });
-            if (filled > total) problem({ about: `workers of the ${building.name}`, actual: filled, expected: `at most its ${total} jobs` });
+            if (filled < 0 || !Number.isInteger(filled)) problem({ about: `workers of the ${building.id}`, actual: filled, expected: 'a whole number, at least 0' });
+            if (filled > total) problem({ about: `workers of the ${building.id}`, actual: filled, expected: `at most its ${total} jobs` });
         }
         if (workers > population) problem({ about: 'number of workers', actual: workers, expected: `at most the population, ${population}` });
         if (settlement.unemployed.currentValue !== population - workers) {
@@ -233,13 +233,13 @@ function checkShares(about, available, demands, report) {
 /** Production follows from the workers and inputs, and goes to the right storage exactly once. */
 export function checkBuildings(game, found, report) {
     for (const settlement of game.settlements) {
-        const names = settlement.getBuildings().map(building => building.name);
-        names.filter((name, i) => names.indexOf(name) !== i).forEach(name => report({
-            check: 'building', severity: 'warning', about: `${nameOf(game, settlement)}${name}`, actual: 'listed twice', expected: 'listed once',
-            explanation: 'Looking it up by name only finds the first one.',
+        const ids = settlement.getBuildings().map(building => building.id);
+        ids.filter((id, i) => ids.indexOf(id) !== i).forEach(id => report({
+            check: 'building', severity: 'warning', about: `${nameOf(game, settlement)}${id}`, actual: 'listed twice', expected: 'listed once',
+            explanation: 'Looking it up by id only finds the first one.',
         }));
         for (const building of settlement.getBuildings()) {
-            const about = `${nameOf(game, settlement)}${building.name}`;
+            const about = `${nameOf(game, settlement)}${building.id}`;
             const size = building.size.currentValue;
             if (size < 0 || !Number.isInteger(size)) report({ check: 'building', severity: 'error', about: `size of ${about}`, actual: size, expected: 'a whole number, at least 0' });
             if (!building.outputResource) continue; // Only the storage
@@ -274,7 +274,7 @@ export function checkRecipes(game, found, report, progress) {
                 if (!isSettling(demand, used, needed, 1e-2, 0.02, progress)) {
                     report({
                         check: used < needed ? 'output without input' : 'input without output', severity: 'error',
-                        about: `${resource.name} for the ${nameOf(game, settlement)}${building.name}`, actual: used, expected: needed,
+                        about: `${resource.name} for the ${nameOf(game, settlement)}${building.id}`, actual: used, expected: needed,
                         explanation: `For an output of ${output.toFixed(2)} ${building.outputResource.name}.`,
                     });
                 }

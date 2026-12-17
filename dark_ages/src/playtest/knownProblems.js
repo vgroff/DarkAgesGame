@@ -45,11 +45,6 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about }) => check === 'effect size' && /^effect of .* on (\S+ \d\/)?(leader\/)?(happiness|health|local legitimacy|legitimacy|strategy|diplomacy|administration|trade factor|rations\/[\w ]+\/ideal)( in %)?$/.test(about),
     },
     {
-        id: 'two coal mines', where: 'here',
-        description: 'Every settlement has a coal mine, and the Mountains add another one. Looking it up by name only finds the first one, so an event that changes the size of the coal mine only changes that one.',
-        matches: ({ check, about }) => check === 'building' && about.endsWith('coal mine'),
-    },
-    {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
         description: 'What does not fit in the storage is lost, e.g. after a downgrade. No text says so. (The weapons of a soldier who is disarmed are sold instead, as far as the trade limit allows, but this check only sees that the stock did not grow.)',
         matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
