@@ -1,0 +1,52 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`allocateJobs cost allocator: allocations on the training scenarios 1`] = `
+Object {
+  "ai_training_Farmlands_advanced_pop80": "farm 31, hunting cabin 9, charcoal kiln 24, lumberjack's hut 8, construction site 1, library 1, toolmaker 5, iron mine 1",
+  "ai_training_Farmlands_basic_pop60": "farm 24, hunting cabin 9, charcoal kiln 18, lumberjack's hut 7, construction site 1, library 1",
+  "ai_training_Farmlands_none_pop40": "farm 14, hunting cabin 9, charcoal kiln 12, lumberjack's hut 4, library 1",
+  "ai_training_Marshlands_advanced_pop80": "farm 31, hunting cabin 9, charcoal kiln 24, lumberjack's hut 6, construction site 1, library 1, toolmaker 1, iron mine 1, peat bog 6",
+  "ai_training_Marshlands_basic_pop60": "farm 23, hunting cabin 9, charcoal kiln 18, lumberjack's hut 3, library 1, peat bog 6",
+  "ai_training_Marshlands_none_pop40": "farm 11, hunting cabin 9, charcoal kiln 12, lumberjack's hut 1, library 1, peat bog 6",
+  "ai_training_Mountains_advanced_pop80": "farm 33, hunting cabin 9, charcoal kiln 24, lumberjack's hut 6, construction site 1, library 1, toolmaker 2, iron mine 1, coal mine 3",
+  "ai_training_Mountains_basic_pop60": "farm 25, hunting cabin 9, charcoal kiln 18, lumberjack's hut 4, library 1, coal mine 3",
+  "ai_training_Mountains_none_pop40": "farm 13, hunting cabin 9, charcoal kiln 12, lumberjack's hut 2, library 1, coal mine 3",
+  "ai_training_Woodlands_advanced_pop80": "farm 16, hunting cabin 18, charcoal kiln 24, lumberjack's hut 7, construction site 1, library 1, toolmaker 12, iron mine 1",
+  "ai_training_Woodlands_basic_pop60": "farm 7, hunting cabin 18, charcoal kiln 18, lumberjack's hut 8, construction site 2, library 1, toolmaker 1, brewery 1, apothecary 1, quarry 1, iron mine 2",
+  "ai_training_Woodlands_none_pop40": "farm 8, hunting cabin 12, charcoal kiln 12, lumberjack's hut 5, construction site 1, library 1, iron mine 1",
+}
+`;
+
+exports[`allocateJobs delta allocator: allocations on the training scenarios 1`] = `
+Object {
+  "ai_training_Farmlands_advanced_pop80": "farm 37, hunting cabin 9, charcoal kiln 4, lumberjack's hut 1, construction site 4, library 2, toolmaker 12, brewery 3, apothecary 1, quarry 3, iron mine 4",
+  "ai_training_Farmlands_basic_pop60": "farm 30, hunting cabin 9, charcoal kiln 3, lumberjack's hut 1, construction site 2, library 2, toolmaker 8, brewery 1, apothecary 1, quarry 1, iron mine 2",
+  "ai_training_Farmlands_none_pop40": "farm 18, hunting cabin 9, charcoal kiln 4, lumberjack's hut 1, construction site 2, library 1, brewery 1, apothecary 1, quarry 1, iron mine 2",
+  "ai_training_Marshlands_advanced_pop80": "hunting cabin 9, charcoal kiln 24, lumberjack's hut 6, construction site 7, library 5, toolmaker 12, brewery 3, apothecary 1, quarry 1, iron mine 6, peat bog 6",
+  "ai_training_Marshlands_basic_pop60": "hunting cabin 9, charcoal kiln 18, lumberjack's hut 5, construction site 5, library 4, toolmaker 5, brewery 2, apothecary 1, quarry 1, iron mine 4, peat bog 6",
+  "ai_training_Marshlands_none_pop40": "hunting cabin 9, charcoal kiln 12, lumberjack's hut 3, construction site 3, library 3, brewery 1, iron mine 3, peat bog 6",
+  "ai_training_Mountains_advanced_pop80": "hunting cabin 9, charcoal kiln 24, lumberjack's hut 6, construction site 8, library 5, toolmaker 12, brewery 4, apothecary 1, quarry 3, iron mine 5, coal mine 3",
+  "ai_training_Mountains_basic_pop60": "hunting cabin 9, charcoal kiln 18, lumberjack's hut 5, construction site 5, library 4, toolmaker 9, brewery 2, apothecary 1, quarry 1, iron mine 3, coal mine 3",
+  "ai_training_Mountains_none_pop40": "hunting cabin 9, charcoal kiln 12, lumberjack's hut 3, construction site 4, library 3, brewery 2, apothecary 1, iron mine 3, coal mine 3",
+  "ai_training_Woodlands_advanced_pop80": "hunting cabin 18, charcoal kiln 24, lumberjack's hut 7, construction site 6, library 4, toolmaker 12, brewery 3, apothecary 1, iron mine 5",
+  "ai_training_Woodlands_basic_pop60": "hunting cabin 18, charcoal kiln 18, lumberjack's hut 5, construction site 5, library 3, toolmaker 3, brewery 2, apothecary 1, quarry 1, iron mine 4",
+  "ai_training_Woodlands_none_pop40": "hunting cabin 12, charcoal kiln 12, lumberjack's hut 4, construction site 4, library 3, brewery 2, iron mine 3",
+}
+`;
+
+exports[`allocateJobs standard allocator: allocations on the training scenarios 1`] = `
+Object {
+  "ai_training_Farmlands_advanced_pop80": "farm 31, hunting cabin 9, charcoal kiln 24, lumberjack's hut 8, construction site 1, library 1, toolmaker 5, iron mine 1",
+  "ai_training_Farmlands_basic_pop60": "farm 24, hunting cabin 9, charcoal kiln 18, lumberjack's hut 7, construction site 1, library 1",
+  "ai_training_Farmlands_none_pop40": "farm 14, hunting cabin 9, charcoal kiln 12, lumberjack's hut 4, library 1",
+  "ai_training_Marshlands_advanced_pop80": "farm 31, hunting cabin 9, charcoal kiln 24, lumberjack's hut 6, construction site 1, library 1, toolmaker 1, iron mine 1, peat bog 6",
+  "ai_training_Marshlands_basic_pop60": "farm 23, hunting cabin 9, charcoal kiln 18, lumberjack's hut 3, library 1, peat bog 6",
+  "ai_training_Marshlands_none_pop40": "farm 11, hunting cabin 9, charcoal kiln 12, lumberjack's hut 1, library 1, peat bog 6",
+  "ai_training_Mountains_advanced_pop80": "farm 33, hunting cabin 9, charcoal kiln 24, lumberjack's hut 6, construction site 1, library 1, toolmaker 2, iron mine 1, coal mine 3",
+  "ai_training_Mountains_basic_pop60": "farm 25, hunting cabin 9, charcoal kiln 18, lumberjack's hut 4, library 1, coal mine 3",
+  "ai_training_Mountains_none_pop40": "farm 13, hunting cabin 9, charcoal kiln 12, lumberjack's hut 2, library 1, coal mine 3",
+  "ai_training_Woodlands_advanced_pop80": "farm 16, hunting cabin 18, charcoal kiln 24, lumberjack's hut 7, construction site 1, library 1, toolmaker 12, iron mine 1",
+  "ai_training_Woodlands_basic_pop60": "farm 7, hunting cabin 18, charcoal kiln 18, lumberjack's hut 8, construction site 2, library 1, toolmaker 1, brewery 1, apothecary 1, quarry 1, iron mine 2",
+  "ai_training_Woodlands_none_pop40": "farm 8, hunting cabin 12, charcoal kiln 12, lumberjack's hut 5, construction site 1, library 1, iron mine 1",
+}
+`;
