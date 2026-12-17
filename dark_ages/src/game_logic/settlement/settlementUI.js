@@ -5,7 +5,7 @@ import { FormControlLabel, Tab, Tabs } from '@mui/material';
 import UIBase from '../UIBase';
 import { Variable, TrendingVariableComponent, VariableComponent, CumulatorComponent } from '../UIUtils';
 import { ThemeContext } from '../theme';
-import { EventComponent } from '../events';
+import { EventComponent } from '../events/EventComponent';
 import { DiplomacyComponent } from '../diplomacyUI';
 import { canMake, playerActions } from '../playerActions';
 import { BuildingComponent, ResourceBuilding, Roads } from './building';
@@ -63,7 +63,7 @@ export class SettlementComponent extends UIBase {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                     {activeEvents.map((ev, i) =>
                         <span key={`${ev.name}_${i}`} style={{ fontSize: '1.05em', fontWeight: 'bold' }}>
-                            <EventComponent event={ev}/>
+                            <EventComponent game={this.props.game} event={ev}/>
                         </span>
                     )}
                 </div>

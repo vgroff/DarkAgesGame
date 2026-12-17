@@ -412,17 +412,11 @@ describe('character and faction', () => {
 
 describe('events', () => {
     const getEvent = EventClass => player.settlementEvents.find(event => event instanceof EventClass);
-    /** What Event.triggerChecks() does once the dice decide that the event should happen */
-    const fire = event => {
-        event.lastTriggered = game.gameClock.currentValue;
-        event.fire();
-        if (event.forcePause) game.gameClock.forceStopTimer(`Event: ${event.name}`);
-    };
 
     test('every event can say what the choices are', () => {
         for (const event of player.settlementEvents) {
             expect(getEventChoices(event)).toEqual([]);
-            fire(event);
+            event.fire();
             expect(Array.isArray(getEventChoices(event))).toBe(true);
         }
     });
@@ -430,8 +424,8 @@ describe('events', () => {
     test('choose', () => {
         const event = getEvent(NomadsArrive);
         expectRefused('chooseForEvent', { event, choice: 'Send them away' }, /nothing to choose/);
-        fire(event);
-        expectRefused('chooseForEvent', { event, choice: 'Eat them' }, /^Choose one of: Take them in .*, Send them away/, () => event.choiceApplied);
+        event.fire();
+        expectRefused('chooseForEvent', { event, choice: 'Eat them' }, /^Choose one of: Take them in .*, Send them away/, () => event.appliedChoice);
         expectAllowed('chooseForEvent', { event, choice: 'Send them away' });
         expect(event.appliedChoice.name).toBe('Send them away');
         expectRefused('chooseForEvent', { event, choice: 'Send them away' }, /nothing to choose/);
@@ -443,7 +437,7 @@ describe('events', () => {
         expectRefused('closeBattleReport', { event }, /no battle report/);
         setAmount(Resources.ironWeaponry, 3);
         expectAllowed('arm', { settlement: player, unit: Resources.ironSpears, amount: 3 });
-        fire(event);
+        event.fire();
         const fight = getEventChoices(event).find(({ name }) => /fight|defend|battle/i.test(name));
         expectAllowed('chooseForEvent', { event, choice: fight.name });
         expect(getBattleMoves(event)).toContain('flee');

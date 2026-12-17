@@ -30,7 +30,8 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `playerActions.js` | Everything the player can do and when it is allowed, see "Player Actions" |
 | `playerActions.test.js` | Every action, allowed and refused |
 | `diplomacyUI.js` | `DiplomacyComponent` — trade agreements and proposals |
-| `events.js` | `Event` hierarchy + all concrete event types |
+| `events/` | `Event`, all concrete events, battles, and their pop-ups |
+| `DraggableModal.js` | Pop-up that can be dragged and resized, for events and battles |
 | `logger.js` | Singleton `Logger` + `LoggerComponent` debug inspector |
 | `save_load.js` | JSON serialization/deserialization with circular-ref tracking |
 | `UIBase.js` | Base React class component with Variable subscription wiring |
@@ -46,6 +47,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game_logic.test.js` | Broader game logic tests: variables, rebellion, save/load round-trip |
 | `scenario_debug.test.js` | Smoke test: constructs all scenarios, checks no ERROR logs |
 | `character_culture.test.js` | Culture/religion trait activation, name lists, compatibility |
+| `events/events.test.js`, `events/battle.test.js`, `events/eventsUI.test.js` | Every event and choice; whole battles with their logs; the pop-ups |
 
 ---
 
@@ -80,7 +82,7 @@ Arguments are the game's own objects, not their names. All actions:
 
 - After the game is over, and during a battle until its report is closed, only reading messages and the battle actions are allowed
 - Unread messages don't block anything here, though in the UI they cover the screen
-- Event and battle buttons (in `events.js`) don't use these actions yet. Everything here that depends on `events.js` is in one section
+- Everything here that depends on the `events/` folder is in one section. The choices of an event are found by name, because `getEventChoices()` can make new ones every time
 
 ---
 
@@ -94,7 +96,6 @@ Arguments are the game's own objects, not their names. All actions:
 - `this.tradeAgreements` — array of active `TradeAgreement` instances (max 2)
 
 ### Module-level constants
-- `EVENT_CLASS_MAP` — maps event class name strings to constructors (for `forceEventsOnDayOne` lookup)
 - `ALL_TRAIT_CLASSES` — flat array of all trait constructors from all 5 trait group arrays (for `playerTraits` name lookup)
 
 ### Construction
@@ -155,7 +156,7 @@ Called after `loadGame()`. Order matters:
 7. Restarts game clock
 
 ### `triggerChecks()`
-Called every tick. Iterates `globalEvents` and calls `event.fire()` if `eventShouldFire()` returns true.
+Called every tick. Calls `triggerChecks()` of the `globalEvents`.
 
 ### `addGameMessage(message)`
 Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
@@ -491,194 +492,153 @@ Tested in `faction.test.js`.
 
 ---
 
-## `events.js` — Event System
+## `events/` — Event System
 
-### Debug Flags
+| File | Purpose |
+|------|---------|
+| `event.js` | `Event`, the `EventChoice`s, and the `EventEffect`s (effects on the event itself) |
+| `settlementEvents.js` | All events, besides the bandit raid |
+| `banditRaid.js` | `BanditRaid`: the choices, and what a battle or raid does to the settlement |
+| `battle.js` | `Battle`: the rules of one battle. Knows nothing about events |
+| `EventComponent.js`, `BattleUI.js`, `RaidReport.js` | The pop-ups |
+| `index.js` | What the rest of the game imports, and `createSettlementEvents()`: the list of all events of a settlement |
+
+### How to write a new event
+
+Extend `Event`, pass the numbers to the constructor, and say in `occur()` what happens. Then add the class to the list in `createSettlementEvents()`, and to the tests in `events.test.js` (two of them list all events).
+
 ```js
-const forceLastCheckedDebug = false;  // If true: forces all events to fire on day 2
-const forceFireEvents = false;         // If true: forces all events to fire regardless of eventShouldFire_()
+export class GoodOmen extends Event {
+    constructor(props) {
+        super({ name: "good omen", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
+    }
+    occur(settlement) {
+        return { effects: [new HappinessBonus({ name: "good omen", amount: 0.05, type: addition })] };
+    }
+}
 ```
-Both flags are now correctly set to `false`. Set them to `true` temporarily when debugging event logic.
 
-### `Event` (base class)
-- `checkEvery`: ticks between checks
-- `lastChecked`: initialized to `-checkEvery` (or `-1` if forceLastCheckedDebug)
-- `bannedUntil`: timestamp before which event cannot fire
-- `eventDuration`: Variable for how long the event lasts
-- `forcePause`: if true, pauses game clock on fire (player must make a choice)
-- `pause`: if true, stops (but doesn't force-stop) timer on fire
-- `excludeFromEventBan`: boolean, **default `false`** (set in base class constructor). Set to `true` on events that should always fire regardless of any active event ban (e.g. `HarvestEvent`). Every event has this field defined — never leave it undefined on a subclass.
+That is all: the event ends by itself, its effects are undone, and the player can read about them. `checkEvery` is in days, on average; `variance` is how much it varies; `chance` is the chance that it happens at such a check.
 
-`triggerChecks()` logic:
-1. Call `endIfShouldEnd()` — ends event if `daysLeft() <= 0`
-2. If not active AND enough ticks have passed AND not banned → fire
+If the player has to decide something, add `forcePause: true` to the constructor and return `choices` too:
 
-`isActive()`: `lastTriggered !== null && (lastEnded === null || lastTriggered >= lastEnded)`
+```js
+    occur(settlement) {
+        const gold = Math.round(5 + 10*Math.random()); // Rolled once, as occur() is called once each time
+        return {
+            text: "A monk asks for a donation",
+            choices: [
+                new EventChoice({ name: "Send him away" }),
+                new EventChoice({
+                    name: `Give him ${gold} gold`,
+                    effects: [new TemporaryHappinessBonus({ name: "generous to monks", amount: 0.05, duration: daysInYear })],
+                    onChosen: () => settlement.addToTreasury(-gold, 'donation to a monk'),
+                }),
+            ],
+        };
+    }
+```
 
-### `SettlementEvent`
-- `fire()`: calls `getBonuses()`, deactivates old bonuses, activates new ones on all settlements
-- `end()`: deactivates all bonuses and event effects
-- `applyChoice(eventChoice)`: activates choice effects, unpauses if `forcePause`
-- `activateEventEffect()`: dispatches to `EventEffect.activate(event)` or `settlement.activateBonus(bonus)`
+- **How long effects last**: a normal bonus ends with the event, or with the event it was chosen in. A `Temporary*Bonus` fades over its own `duration`, also after the event. Population and building size changes are permanent.
+- **Something that isn't a bonus**: for a choice use `onChosen`. For the event itself just do it in `occur()` (see `RatsInStorage`), but prefer a bonus, as that also gives the text for the player.
+- **Only sometimes possible**: override `canFire(settlement)` (see `Blizzard`).
+- **A choice with a chance of success**: `ProbabilisticEventChoice` with `getSkillChance(baseChance, skill)` (see `WolfAttack`).
+- **A choice that depends on what the player does while deciding**: use a function that returns the choice, or nothing if it isn't possible (see "Rob them" in `NomadsArrive`). It is called on every render, so don't create Variables in it that depend on other ones. The other choices are made once.
+- **A different duration each time**: `this.eventDuration.setNewBaseValue()` in `occur()` (see `Pestilence`).
+- **Remembering something about this time**: return it from `occur()`, and it is on `this.occurrence` (see `harvestSuccess`). Don't make it a field of the event.
 
-### `RegularSettlementEvent`
-Adds variance to `checkEvery` on each check: `checkEvery = checkEveryAvg * randomRange(1-variance, 1+variance)`
+### How an event works
 
-### Concrete Events (all active as of MVP)
-- `CropBlight`, `LocalMiracle`, `MineShaftCollapse`, `Fire`, `Pestilence` (Variable-based severity system — see below), `WolfAttack`, `CourtIntrigue` — original events, now all uncommented
-- `WarmSpell` — happiness boost + coal demand reduction (fire_/end_ override). Coal reduction is ×0.7 multiplication (not flat addition). `getText()` override adds `'Coal demand reduced by 30% (×0.7) for the duration.'` since the coal modifier is applied directly (not via a `SettlementBonus`).
-- `MerchantBoom` — tradeFactor boost via `SimpleSettlementModifier`
-- `HuntingGameSurplus` / `DryHuntingLands` — HuntingCabin productivity modifier
-- `Blizzard` — farm + general productivity penalty, coal demand increase, trade penalty (fire_/end_ override); only fires in winter
-- `RatsInStorage` — immediate food loss via `oneOffDemand` (fire_ override)
-- `NomadsArrive` — forcePause; choices: take in / send away / rob (if armyStrength sufficient)
-- `BanditRaid` — forcePause; choices: pay tribute / fight (multi-stage battle) / do nothing; banned for first 2 years
+`occur()` returns an *occurrence*: what happened this time (`{text, effects, choices}`). `fire()` stores it in `this.occurrence`, along with the choice that was made (`chosen`). It replaces the last one, so nothing is left over from that.
 
-### Battle System (§4.4+4.5)
+- `triggerChecks()` runs every day: ends the event if its time is up, and fires it if it is checked today, `eventShouldFire()` (`canFire()` and the `chance`), and it isn't banned
+- `fire()`: undoes what is left of the last time, calls `occur()`, applies the effects, and stops the clock for `forcePause` or `pause` (the player can start the clock again after `pause`)
+- `applyChoice(choice)`: calls `onChosen()`, applies the effects, and lets the clock run again, unless the choice has `keepsPaused`
+- `end()`: undoes the effects. The occurrence can still be read
+- `applyEffect(effect)`: every effect that should end with the event goes through this, which remembers how to undo it
+- `setEventBan(days)`: the event can't happen for a while. The harvest isn't affected by the bans in scenarios, as those are only for `settlement.settlementEvents`
 
-#### `BattleArmy`
-Holds `bowStrength`, `meleeStrength`, `totalStrength`, `strategySkill` Variables + `bowCount`/`meleeCount` plain numbers.
+To see events quickly, set `forceLastCheckedDebug` and `forceFireEvents` at the top of `event.js` to true: then every event happens on day 2.
 
-**Casualty fraction design** (important — do not revert):
-- `bowStrength` and `meleeStrength` are built with one `addition` VariableModifier per unit type (added during `buildPlayerArmy`/`buildBanditArmy`).
-- Each also has a `bowCasualtyFraction` / `meleeCasualtyFraction` Variable (starts at 1.0) applied as a `multiplication` modifier.
-- Because `addition` has priority 1 and `multiplication` has priority 3, the unit additions are summed first, then the fraction scales the total.
-- This means the tooltip shows the full unit breakdown AND the surviving fraction — exactly like every other Variable in the game.
-- **Do NOT call `setModifiers([])` or `setNewBaseValue` on `bowStrength`/`meleeStrength` directly** — that would wipe the unit breakdown from the tooltip.
+`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, not undone at the end).
 
-**`finalise()`**: records `startingBowCount` and `startingMeleeCount` only. No modifier changes needed.
+### The events
 
-**`applyBowCasualties(dead)`**: updates `bowCasualtyFraction` to `newCount / startingBowCount` with explanation showing survivors/total.
+Only settlements of the player have events, so that a `forcePause` of an NPC settlement can't stop the game.
 
-**`applyMeleeCasualties(dead)`**: updates `meleeCasualtyFraction` to `newCount / startingMeleeCount` with explanation showing survivors/total.
+| Event | Checked every | Variance | Chance | Duration | Pauses | Notes |
+|-------|---------------|----------|--------|----------|--------|-------|
+| `CropBlight` | 1 year | 45% | 20% | 6 days | forced | |
+| `LocalMiracle` | 4 years | 25% | 25% | 18 days | no | |
+| `MineShaftCollapse` | 2 years | 50% | 20% | 1 day | forced | Only with an iron mine. Nobody dies if nobody works there |
+| `Fire` | 3 years | 45% | 25% | 1 day | yes | |
+| `Pestilence` | 4 years | 35% | 25% | 5-7 days | forced | See below |
+| `WolfAttack` | 3 years | 35% | 25% | 1 day | forced | |
+| `CourtIntrigue` | 3.5 years | 35% | 35% | 1 day | forced | |
+| `WarmSpell` | 2 years | 40% | 30% | 6 days | no | Less coal demand |
+| `MerchantBoom` | 3 years | 35% | 25% | 4 days | no | |
+| `HuntingGameSurplus` | 2 years | 40% | 30% | 6 days | no | |
+| `DryHuntingLands` | 2.5 years | 40% | 25% | 8 days | no | |
+| `Blizzard` | 1 year | 30% | 20% | 3 days | no | Only in winter. More coal demand |
+| `RatsInStorage` | 2 years | 50% | 20% | 1 day | forced | |
+| `NomadsArrive` | 3 years | 40% | 25% | 1 day | forced | At most 10% of the population (but at least 3). Can only be robbed with enough army strength |
+| `BanditRaid` | 4 years | 40% | 30% | 1 day | forced | Not in the first 2 years. See below |
+| `HarvestEvent` | 1 year | 0 | 100% | 1 year | no | Belongs to the game, see below |
 
-**`strategySkill`**: for player army, set to `settlement.leader.strategy` directly (the same Variable shown on the character page, so the tooltip shows the full trait/culture breakdown). For enemy army, a plain Variable.
+### `Pestilence`
 
-#### Build functions
-- `buildPlayerArmy(settlement)` — unit resource storages + mobilised civilians (only if `army.meleeCount > 0` after weapons — unarmed civilians are excluded); sets `army.strategySkill = settlement.leader.strategy`
-- `buildBanditArmy(settlement)` — scaled to player unit count / population; creates plain `strategySkill` Variable
-
-#### Round resolution
-- `resolveSkirmishRound(state)` — strategy check → ground advantage → bow casualties using **cost-per-casualty model** (`bowCostPerCasualty = 3.0`): `dead = effectiveBowStrength / costPerCasualty`. Stronger side always kills more in absolute terms. Pushes `{text, vars}` log entry with per-round Variables for effective bow strengths and casualty counts. Accumulates `state.totalPlayerBowDead`.
-- `resolveMeleeRound(state, firstRoundPenalty)` — bow support + melee → casualties using **cost-per-casualty model** (`meleeCostPerCasualty = 4.0`): `dead = totalAttack / costPerCasualty`. Pushes `{text, vars}` log entry with per-round Variables for attack values and casualty counts. Accumulates `state.totalPlayerMeleeDead`.
-
-#### Casualty tracking
-`_battleState` tracks `totalPlayerBowDead` and `totalPlayerMeleeDead` (integer counts accumulated across all rounds). On battle end (win, loss, or flee), `_endBattle` computes:
-- `totalCasualties = totalPlayerBowDead + totalPlayerMeleeDead`
-- `totalDead = Math.round(totalCasualties * battleCasualtyDeathRate)` — permanent deaths
-- `totalInjured = totalCasualties - totalDead` — recover after battle
-
-These are stored on `state` and displayed in `BattleUI.renderChoices()` when `state.ended`. `Settlement.killSoldiers()` removes the dead from both the army and the population, the injured just stay in the army. The dead are divided over archers and melee soldiers like the casualties were, and within those the type of unit is random. Their weapons are lost.
-
-`battleCasualtyDeathRate` is a `BanditRaid` instance property (default 0.4). Set via `props.battleCasualtyDeathRate` passed from `Settlement` constructor (which gets it from `Game` constructor, which reads it from `scenario.battleCasualtyDeathRate`). Controlled by the "Battle casualty death rate" difficulty slider in `ScenarioSelectUI`.
-
-#### Log format
-`state.log` entries are `{ text: string, vars: { [key]: Variable } }`. The `text` contains `{key}` tokens that `BattleUI.renderLogEntry(entry)` replaces with inline `VariableComponent`s. This lets the player hover any number in the log for a full breakdown.
-
-#### `BattleUI`
-- Draggable via title bar (`data-drag-handle`), resizable via CSS `resize: both` on the `Box`.
-- `renderLogEntry(entry)` splits `{key}` tokens and renders inline `VariableComponent`s.
-- All numeric values use `VariableComponent` with `description` prop — **no `CustomTooltip` wrappers**.
-- End-of-battle: when `state.ended`, shows casualty summary panel (killed / injured / total) and "Close battle report" button. Clicking it calls `event.closeBattleReport()`, which unforces the timer stop and sets `event._battleState = null`.
-- `EventComponent` shows `BattleUI` whenever `event._battleState` is non-null (including after `ended`). Once `_battleState` is null, falls through to normal event modal.
-
-#### `BanditRaid.advanceBattle(choice)`
-Drives battle phase transitions. Enemy flees when `enemyTotal <= startingEnemyStrength * 0.25` (25% threshold). On battle end (also when fleeing), `_endBattle(playerWon, playerFled)` deals with the casualties and the raid and sets `state.ended = true` — timer is NOT unforced until player clicks "Close battle report".
-
-#### `BanditRaid._applyRaid(settlement, playerFled)`
-Used when the player does nothing, loses or flees. Takes all physical goods (resources with a `storageMultiplier`), including weapons, but not research, labour time or armed soldiers. Damages 1-3 flammable buildings and kills some civilians.
-
-#### `applyBattleAftermath`
-Happiness/legitimacy/health bonuses/penalties applied on battle end. Does not remove anyone from the population, that has already happened. The penalties for losing scale with `civilianDeaths / population` (the soldiers who died are not counted).
-
-#### `EventComponent` (updated)
-- Modal is now **draggable** (mouse events on `data-drag-handle` title bar) and **resizable** (`resize: both` CSS).
-- Position stored in `this._modalPos = { x, y }` (pixel offset from center). Reset to `null` on re-open.
-- Shows `BattleUI` whenever `event._battleState` is non-null (active battle OR end-of-battle report).
-
-### Concrete Events
-
-| Event | checkEveryAvg | Variance | Duration | forcePause | Fire chance |
-|-------|--------------|----------|----------|------------|-------------|
-| `CropBlight` | 1 year | 45% | 6 days | yes | 20% |
-| `LocalMiracle` | 4 years | 25% | 18 days | no | 25% |
-| `MineShaftCollapse` | 2 years | 50% | 1 day | yes | 20% (if mine exists) |
-| `Fire` | 3 years | 45% | 1 day | no (pause) | 25% |
-| `Pestilence` | 4 years | 35% | 5–7 days (severity 1–3) | yes | 25% |
-| `WolfAttack` | 3 years | 35% | 1 day | yes | 25% |
-| `CourtIntrigue` | 3.5 years | 35% | 1 day | yes | 35% |
-| `HarvestEvent` | 1 year | 0 | permanent | no | always |
-
-**Note**: All settlement events are active. `NomadsArrive` freezes `nomadGroupSize` at fire time (in `fire_()` override) to prevent re-rolling on every render. Group size is capped at 10% of current population (minimum 3).
-
-### `Pestilence` — Variable-based severity system
-
-`getBonuses()` rolls severity (1–3) and a success roll, then builds a chain of named Variables so the full damage calculation is transparent in the UI:
+Rolls a severity of 1-3 and a success roll, and calculates the damage with Variables, so that the player can see it in the tooltip of health.
 
 | Variable | Formula | Values |
 |---|---|---|
-| `severityScale` | `[0.6, 1.0, 1.6][severity-1]` | 0.6 / 1.0 / 1.6 |
-| `severityFloor` | `0.18 × severity` | 0.18 / 0.36 / 0.54 |
-| `rawHealthDamage` | `3 × 0.07 × (2 − 0.7 × successNumber) × severityScale` | varies |
-| `healthDamage` | `clamp(rawHealthDamage, severityFloor, 1.0)` | [floor, 1.0] |
-| `healthModifier` | `1 − healthDamage` | [0.0, 1−floor] |
+| severity scale | | 0.6 / 1.0 / 1.6 |
+| severity floor | `0.18 × severity` | 0.18 / 0.36 / 0.54 |
+| raw health damage | `3 × 0.07 × (2 − 0.7 × successNumber) × scale` | varies |
+| health damage | `floor + raw damage`, at most 1 | |
+| health modifier | `1 − health damage` | multiplies health |
 
-`healthModifier` is passed as a `Variable` to `HealthBonus({amount: this.healthModifier})`. `SimpleSettlementModifier.apply()` already handles `amount instanceof Variable` — it creates a `VariableModifier({variable: this.amount, ...})` so the tooltip shows the full breakdown.
-
-Duration: `[0.417, 0.5, 0.583][severity-1] × 12` → **[5, 6, 7] ticks** (was [6, 8, 10]).
-
-`bonusFlavourText` includes severity name, health modifier percentage, and duration.
-
-`successNumber` comes from `successToNumber(rollSuccess(0.5), majorModifier=2)` → {−3, −1, 1, 3}.
+`successNumber` is `successToNumber(rollSuccess(0.5), 2)`: −3, −1, 1 or 3. The health damage was probably meant to be the larger of the two instead of the sum, see Known Bugs in `dark_ages/knowledge.md`.
 
 ### `HarvestEvent`
-- Fires every year (not a `RegularSettlementEvent`)
 - Covers all settlements with the same bonus objects, so every settlement has the same weather
-- `harvestSuccess = rollSuccess(0.7)` — 70% base success chance
-- `harvestModifier = 0.95 + 0.05 * successToNumber(result, 3)` — 1.15 / 1.0 / 0.9 / 0.75 for major success / success / failure / major failure
-- Applies `SpecificBuildingProductivityBonus` to Farm and `ChangePriceBonus` to food (inverse of harvest modifier)
-- `forceGoodNextHarvest` flag: if true, the next `getBonuses()` call forces `harvestSuccess = successText` and `harvestModifier = 1.0` (decent, not amazing). Flag is cleared after one use. Set via `props.forceGoodNextHarvest` at construction time (used by `goodFirstYearHarvest` scenario field).
-- **Harvest pop-up**: accepts `addGameMessage` callback prop (passed from `game.js` as `this.addGameMessage.bind(this)`). After rolling in `getBonuses()`, calls it with a formatted message: `🌾 Harvest: <Quality> (farm productivity <±N%>)`. Quality labels: Excellent / Good / Poor / Very Poor.
-- `excludeFromEventBan = true` flag: overrides the base-class default of `false`. Documents that `HarvestEvent` is a **global event** (stored in `game.globalEvents`, not `settlement.settlementEvents`). The `eventBanUntilDay` scenario field only iterates `settlement.settlementEvents`, so the harvest is already excluded from the event ban by architecture. The flag is a safety marker in case the ban logic is ever refactored. All other events inherit `excludeFromEventBan = false` from the `Event` base class constructor.
+- `occurrence.harvestSuccess = rollSuccess(0.7)`, shown in the HUD
+- Farm productivity is `0.95 + 0.05 * successToNumber(result, 3)`: 1.15 / 1.0 / 0.9 / 0.75 for major success / success / failure / major failure. The food price changes by the inverse
+- `forceGoodNextHarvest`: the next harvest is a success, but not a major one. For the `goodFirstYearHarvest` scenario field
+- Tells the player about it with `addGameMessage`
 
-### `EventEffect` subclasses
-- `ChangeEventDuration`: multiplies `eventDuration` by `amount`
-- `TemporaryEventDisabled`: calls `setEventBan(amount)` — prevents re-firing for `amount` days
+### Bandit raid and battles (§4.4+4.5)
 
-### `EventChoice` / `ProbabilisticEventChoice`
-- `ProbabilisticEventChoice.getEffects()`: rolls `rollSuccess(successChance.currentValue)` the first time, remembers the result in `lastRoll`, and returns appropriate effects
-- `successChance` is a Variable (can be modified by character skills)
-- `getText()` shows probabilities before choice is made, roll result after
+The player can pay tribute, fight, or do nothing (then they raid). `occurrence` also has `tributePaid`, `raidSummary` or `battle` then, depending on the choice, for the pop-up.
 
-### `EventComponent`
-- Subscribes to `event.timer`
-- Shows event name in red until read, black after
-- Opens a Modal with event text, choice buttons, and applied choice display
-- **Auto-opens modal on fire**: tracks `_lastAutoOpenedTrigger` (the `lastTriggered` timestamp). In `childRender()`, if `event.isActive() && !event.read && lastTriggered !== _lastAutoOpenedTrigger && !modalOpen`, calls `setTimeout(() => setModalOpen(true), 0)` to auto-open. The `setTimeout` avoids setState-during-render. Only fires for events rendered in the settlement header (player settlements only, since NPC settlements have no `settlementEvents`).
+**`Battle`** (`battle.js`): `advance(action)` plays a round. `buildPlayerArmy()` and `buildBanditArmy()` make the `Army`s, each with `bows` and `melee` `Troops`.
+- The phase is `skirmish` (the archers shoot at each other, after both leaders have rolled on strategy for a better position), then `clash` (everybody attacks, but only the fighters get hurt; the archers support them). The player decides when to move in, or the enemy charges when it has no archers left.
+- Casualties are the attack divided by the strength needed per casualty (3 for bows, 4 in melee), so the stronger side kills more in absolute terms. Fractions carry over to the next round.
+- The enemy flees when 25% of its strength is left. The player loses without any soldiers left, or after 8 rounds.
+- `strength` of `Troops` has a modifier for each type of unit and one for the fraction that survives, so that the tooltip shows both. Use `takeCasualties()`, don't change `strength` directly.
+- `strategySkill` is the Variable of the leader itself, so the tooltip shows where it comes from.
+- `log` entries are `{ text, vars }`: each `{key}` in the text is a Variable that the player can hover over. Make them with `explained()`.
 
-### Known Issues
-- `TemporaryEventDisabled.deactivate()` is a no-op — the ban is set but never cleared on deactivate
+**`BanditRaid`**:
+- `advanceBattle(action)` is called by the pop-up. When the battle has ended, `endBattle()` deals with the consequences and returns `battle.report`. The clock only runs again after `closeBattleReport()`.
+- **Casualties**: a part dies (`battleCasualtyDeathRate`, default 0.4, from the scenario), the others are injured and simply stay in the army. The dead are divided over archers and fighters like the casualties were; within those the type of unit is random (`Settlement.killSoldiers()`).
+- **After a victory the weapons of the dead are recovered** (`recoverWeapons()`): they go back into storage as weapons, except that a random 20-30% broke. That is rolled once per battle, and the broken ones are rounded to the nearest whole number for each type of weapon. So with one or two weapons nothing breaks, or only sometimes. After a defeat or a flight they are lost.
+- **`raid()`** happens if the player does nothing, loses or flees. The bandits take everything that is kept in storage, including weapons, but not research, labour time or armed soldiers. They damage 1-3 flammable buildings and kill some civilians, more if the player fled.
+- The happiness and health penalties depend on the proportion of the population that was killed: soldiers and civilians, divided by the population before any of them died.
+
+### Pop-ups
+- `EventComponent`: the name of the event in the settlement header (red until read), and the pop-up, which opens by itself when the event happens. Shows `BattleUI` instead as long as there is an `occurrence.battle`.
+- Both use `DraggableModal` (in `game_logic/`), which can be dragged by its title bar and resized.
 
 ### Developer Notes on Events
 
 > These are intentions from `handwritten_notes.md`. Do not implement without confirmation.
 
-- **Gradual event effect fade-out** *(deferred — document only)*: Rather than cutting event bonuses off abruptly when an event ends, effects should decay smoothly. The desired curve is heavily skewed toward the original value — the effect should barely change for most of the duration, then drop off sharply near the end before being cut. Suggested approach: use a `TemporaryModifierBonus` subclass that applies a time-based multiplier to the bonus amount each tick, using a curve like `f(t) = (1 - t^k)` where `t` is proportion of duration elapsed and `k` is a large exponent (e.g. 4–6) so the value stays near 1 for most of the event and only falls meaningfully in the last ~20% of duration. The existing `TemporaryModifierBonus` class in `bonus.js` would need a `fadeOut: true` prop and access to the event's remaining duration. **Do not implement without confirmation.**
-
+- **Gradual event effect fade-out** *(deferred — document only)*: Rather than cutting event bonuses off abruptly when an event ends, effects should decay smoothly. The desired curve is heavily skewed toward the original value — the effect should barely change for most of the duration, then drop off sharply near the end before being cut. Suggested approach: a `TemporaryModifierBonus` with a curve like `f(t) = (1 - t^k)`, where `t` is proportion of duration elapsed and `k` is a large exponent (e.g. 4–6) so the value stays near 1 for most of the event and only falls meaningfully in the last ~20% of duration.
 - **Wolf attack**: should depend on how much weaponry the settlement has available (currently fires regardless of military strength)
 - **Fire event**: add a probabilistic outcome where high administration allows better building organisation. Also add an `EventEffect` that permanently increases `checkEvery` (fire prevention improves after a fire).
-- **Default `_eventShouldFire()` with probability prop**: add a probability prop to the base `RegularSettlementEvent` class so simple events don't need to override `eventShouldFire_()`. Also add an `EventEffect` that changes the firing probability.
-- **Pestilence health penalty**: the developer notes that the health penalty should NOT be temporary. Currently it is implemented as a `TemporaryHealthBonus` — this may be a design change or a bug. **Ask before changing.**
-- **Planned new events** (rough ideas, do not implement without confirmation):
-  - Blizzard: increased coal demand, massively increased trade costs
-  - Rats in storage: lose food
-  - Landslide: spend money or face unhappiness
-  - Warm spell: happiness boost, less coal demand
-  - Merchant boom: trade factor increase
-  - Hunting game surplus: HuntingCabin productivity increase
-  - Dry hunting lands: HuntingCabin significant decrease
-  - Large group of nomads arrives: choices — take in, trade with, send away; risk of robbery follow-up event
-  - Bandit raid: fight, pay off, or get raided
+- An `EventEffect` that changes the `chance` of an event.
+- **Pestilence health penalty**: the developer notes that the health penalty should NOT be temporary. Currently it ends with the event — this may be a design change or a bug. **Ask before changing.**
+- **Landslide** (new event): spend money or face unhappiness.
 
 ---
 
@@ -711,7 +671,7 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
 
 **Log calls in codebase (42 total):**
 - `game.js`: game construction, treasury bankruptcy/recovery, NPC research, scenario application, day-2 cleanup, treasury additions, global event firing, rebellion, game over
-- `events.js`: event fire/end/choice applied, harvest result, crop blight, pestilence severity, nomads choices, bandit tribute, battle win/loss
+- `events/`: event fire/end/choice applied, harvest result, crop blight, pestilence severity, nomads choices, bandit tribute, battle win/loss
 - `settlement.js`: rebellion, auto-sell excess goods, arm/disarm soldiers
 - `character.js`: privilege confirmation, research activation, trait add/remove
 - `save_load.js`: save success/failure, load success/failure
@@ -1008,14 +968,14 @@ Uses `ThemeContext` (`TutorialUI.contextType = ThemeContext`). Falls back to har
 - `Faction.confirmPrivilegeChanges` applies legitimacy malus
 - `Faction.getNumPrivileges` sums correctly
 
-### `events.js`
+### `events/`
 - `Event.triggerChecks` fires after `checkEvery` ticks
 - `Event.isActive` returns correct value
 - `Event.daysLeft` returns correct remaining days
-- `SettlementEvent.fire` applies bonuses to settlement
-- `SettlementEvent.end` removes bonuses
-- `SettlementEvent.applyChoice` activates choice effects and unpauses
-- `ProbabilisticEventChoice.getEffects` returns correct effects per roll
+- `Event.fire` applies bonuses to settlement
+- `Event.end` removes bonuses
+- `Event.applyChoice` activates choice effects and unpauses
+- `ProbabilisticEventChoice.roll` returns correct effects per roll
 - `HarvestEvent` fires every 12 ticks
 - `setEventBan` prevents firing within ban period
 

@@ -115,19 +115,23 @@ export class Army {
         return true;
     }
     /**
-     * Soldiers who die leave both the army and the population, and their weapons are lost.
+     * Soldiers who die leave both the army and the population, and their weapons are gone.
      * @param {string[]} unitNames - the units that the dead come from; each soldier is equally likely to die
      * @param {number} count
+     * @returns {string[]} the unit name of each soldier who died
      */
     kill(unitNames, count) {
-        if (count <= 0) return;
+        if (count <= 0) return [];
         const soldiers = this.getUnitStorages().filter(rs => unitNames.includes(rs.resource.name))
             .flatMap(unitStorage => Array(Math.floor(unitStorage.amount.baseValue)).fill(unitStorage));
+        const dead = [];
         for (let i = 0; i < count; i++) {
             const [unitStorage] = soldiers.splice(Math.floor(Math.random() * soldiers.length), 1);
             unitStorage.oneOffDemand(1, 'killed in battle');
+            dead.push(unitStorage.resource.name);
         }
         const population = this.settlement.populationSizeInternal;
         population.setNewBaseValue(Math.max(1, population.baseValue - count), `${count} killed in battle`);
+        return dead;
     }
 }

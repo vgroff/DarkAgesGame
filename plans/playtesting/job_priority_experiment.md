@@ -82,6 +82,8 @@ You had a point about the effect, but not about the cause.
 
 ## What I'd do
 
+**Decided (Vincent, 2026-12-17): none of this for now.** Auto-assign was mostly a debugging feature, and the settlement AI will replace it at some point. The points below may still be useful for that AI.
+
 1. Leave the formula as it is until the resource rework is done, then rerun this.
 2. Then write a new one rather than patching this one. It should score what *one more worker* would add, measure stock in days of use, and pass a shortage of coal on to wood, as the settlement AI already does.
 3. Let auto-assign move people who already have a job. It only places new people and removes surplus ones, so early choices stick. When everyone was reassigned each season, the versions were much closer: on average within about 3 people of the current formula.

@@ -1,0 +1,259 @@
+import { Logger } from "../logger";
+import { failureText, getProbabilities, majorFailureText, majorSuccessText, rollSuccess, successText } from "../rolling";
+import { Bonus, addModifier } from "../settlement/bonus";
+import { Variable, VariableModifier, addition, multiplication } from "../UIUtils";
+import { percentagize, randomRange } from "../utils";
+
+// For debugging. With both set to true, every event happens on day 2.
+const forceLastCheckedDebug = false; // Check all events on day 2 (besides the harvest)
+const forceFireEvents = false; // Make events happen whenever they are checked
+
+/**
+ * Something that can happen to a settlement, again and again. Every `checkEvery` days on average (it varies by the
+ * proportion `variance`, so that the player can't predict it) there is a `chance` that it happens.
+ *
+ * A subclass passes these numbers to the constructor, and says in occur() what happens.
+ */
+export class Event {
+    constructor({ name, timer, settlements, checkEvery, variance = 0, chance = 1, eventDuration = checkEvery, forcePause = false, pause = false }) {
+        this.name = name;
+        this.timer = timer;
+        this.settlements = settlements; // The effects apply to all of them, but canFire() and occur() only get the first one
+        this.checkEveryAvg = checkEvery;
+        this.variance = variance;
+        this.chance = chance;
+        this.eventDuration = new Variable({ startingValue: eventDuration });
+        this.forcePause = forcePause; // Stop the clock until the player has chosen something
+        this.pause = pause; // Stop the clock, but the player can start it again
+
+        this.checkEvery = this.pickCheckEvery();
+        this.lastChecked = Math.min(-1, forceLastCheckedDebug ? -this.checkEvery : Math.round((-this.checkEvery + 1)*randomRange(0.5, 1)));
+        this.bannedUntil = -1e9;
+        this.lastTriggered = null;
+        this.lastEnded = null;
+        this.read = false;
+        this.occurrence = { text: null, effects: [], choices: [], chosen: null }; // What happened the last time, see fire()
+        this.undoFunctions = []; // For the effects that are active now
+
+        this.timer.subscribe(() => this.triggerChecks());
+        this.eventDuration.subscribe(() => this.triggerChecks());
+    }
+
+    /** Override this if the event isn't always possible. */
+    canFire(settlement) {
+        return true;
+    }
+    /**
+     * Decides what happens this time. Called once each time, so this is the place to roll dice. Returns any of:
+     * - text: what the player reads about it
+     * - effects: bonuses (or EventEffects) that are active until the event ends. Permanent and Temporary ones stay longer.
+     * - choices: EventChoices for the player. A choice can also be a function that returns the EventChoice, or nothing if it
+     *   isn't possible. That is for what can still change while the player decides, such as the number of soldiers. It is
+     *   called on every render, so it shouldn't make Variables that depend on other ones.
+     * Anything else that is returned is remembered on this.occurrence as well.
+     */
+    occur(settlement) {
+        throw Error("this is an abstract class, extend it");
+    }
+
+    pickCheckEvery() {
+        return this.variance === 0 ? this.checkEveryAvg : Math.round(this.checkEveryAvg * randomRange(1 - this.variance, 1 + this.variance));
+    }
+    setEventBan(banLength) { // Disables event for some amount of days
+        this.bannedUntil = Math.max(this.bannedUntil, this.timer.currentValue + banLength);
+    }
+    triggerChecks() {
+        if (this.isActive() && this.daysLeft() <= 0) {
+            this.end();
+        }
+        const today = this.timer.currentValue;
+        if (!this.isActive() && (today - this.lastChecked) % this.checkEvery === 0) {
+            this.lastChecked = today;
+            if ((forceFireEvents || this.eventShouldFire()) && today > this.bannedUntil) {
+                this.fire();
+            }
+        }
+    }
+    eventShouldFire() {
+        const shouldFire = this.canFire(this.settlements[0]) && (this.chance === 1 || Math.random() < this.chance);
+        this.checkEvery = this.pickCheckEvery();
+        return shouldFire;
+    }
+    isActive() {
+        return this.lastTriggered !== null && (this.lastEnded === null || this.lastTriggered >= this.lastEnded);
+    }
+    daysLeft() {
+        return this.eventDuration.currentValue - (this.timer.currentValue - this.lastTriggered);
+    }
+
+    /** Makes the event happen now. */
+    fire() {
+        this.lastTriggered = this.timer.currentValue;
+        this.read = false;
+        this.undoEffects();
+        this.occurrence = { text: null, effects: [], choices: [], chosen: null, ...this.occur(this.settlements[0]) };
+        Logger.info(`Event fired: ${this.name}`, { day: this.timer.currentValue, duration: this.eventDuration.currentValue });
+        this.occurrence.effects.forEach(effect => {
+            effect.setOrigin("Event:" + this.name);
+            this.applyEffect(effect);
+        });
+        if (this.forcePause) {
+            this.timer.forceStopTimer("Event: " + this.name);
+        } else if (this.pause) {
+            this.timer.stopTimer();
+        }
+    }
+    end() {
+        Logger.debug(`Event ended: ${this.name}`, { day: this.timer.currentValue });
+        this.lastEnded = this.timer.currentValue;
+        this.undoEffects();
+    }
+    /** Lets the clock run again, after forcePause. */
+    resume() {
+        if (this.forcePause) {
+            this.timer.unforceStopTimer("Event: " + this.name);
+        }
+    }
+    applyEffect(effect) {
+        if (effect instanceof EventEffect) {
+            this.undoFunctions.push(effect.apply(this));
+            return;
+        }
+        this.settlements.forEach(settlement => {
+            settlement.activateBonus(effect);
+            this.undoFunctions.push(() => settlement.deactivateBonus(effect));
+        });
+    }
+    undoEffects() {
+        const undoFunctions = this.undoFunctions;
+        this.undoFunctions = []; // First, because undoing ChangeEventDuration makes the event check itself again
+        undoFunctions.forEach(undo => undo && undo());
+        this.occurrence.choices.forEach(choice => choice.successChance?.setModifiers([])); // Stop listening to the leader's skills
+    }
+
+    getEventChoices() {
+        if (this.appliedChoice) {
+            return [];
+        }
+        return this.occurrence.choices.map(choice => typeof choice === 'function' ? choice() : choice).filter(Boolean);
+    }
+    get appliedChoice() {
+        return this.occurrence.chosen;
+    }
+    applyChoice(choice) {
+        if (this.appliedChoice) {
+            throw Error("shouldn't apply choice twice");
+        }
+        this.occurrence.chosen = choice;
+        Logger.info(`Event choice applied: ${this.name} → "${choice.name}"`, { day: this.timer.currentValue });
+        choice.onChosen();
+        choice.roll().forEach(effect => this.applyEffect(effect));
+        if (!choice.keepsPaused) {
+            this.resume();
+        }
+    }
+    getText() {
+        const { text, effects } = this.occurrence;
+        const header = `Event ${this.name} will last for ${this.eventDuration.currentValue} days and has following effects:`;
+        return [...(text ? [text] : []), header, ...effects.map(effect => effect.getEffectText())];
+    }
+}
+
+/** An effect on the event itself, instead of on the settlement. */
+export class EventEffect extends Bonus {}
+
+export class ChangeEventDuration extends EventEffect {
+    constructor({ amount }) {
+        super({ name: "Change event duration" });
+        this.amount = amount;
+    }
+    apply(event) {
+        return addModifier(event.eventDuration, { name: this.name, startingValue: this.amount, type: multiplication });
+    }
+    getEffectText() {
+        return `Change event duration by ${percentagize(this.amount)}%`;
+    }
+}
+
+/** Not undone when the event ends */
+export class TemporaryEventDisabled extends EventEffect {
+    constructor({ amount }) {
+        super({ name: "Disable event temporarily" });
+        this.amount = amount;
+    }
+    apply(event) {
+        event.setEventBan(this.amount);
+    }
+    getEffectText() {
+        return `This event cannot fire for another ${this.amount} days`;
+    }
+}
+
+/**
+ * Something the player can choose to do about an event.
+ * onChosen() is for what isn't an effect. keepsPaused: the event itself calls resume() later, as there is more to come.
+ */
+export class EventChoice {
+    constructor({ name, effects = [], onChosen = () => {}, keepsPaused = false }) {
+        this.name = name;
+        this.effects = effects;
+        this.onChosen = onChosen;
+        this.keepsPaused = keepsPaused;
+    }
+    /** Called once, when this is chosen. Returns the effects. */
+    roll() {
+        return this.effects;
+    }
+    getText() {
+        return [this.name, ...this.effects.map(effect => effect.getEffectText())];
+    }
+}
+
+/** A chance of success that follows a skill of the leader, also while the player is still deciding. */
+export function getSkillChance(baseChance, skill) {
+    return new Variable({ name: "chance of success", startingValue: baseChance, modifiers: [new VariableModifier({ variable: skill, type: addition })] });
+}
+
+/** A choice with a chance of success. Without major effects, a major success or failure is the same as a normal one. */
+export class ProbabilisticEventChoice extends EventChoice {
+    constructor({ successChance, successEffects, failureEffects = [], majorSuccessEffects = null, majorFailureEffects = null, ...props }) {
+        super(props);
+        this.successChance = successChance; // A Variable
+        this.successEffects = successEffects;
+        this.failureEffects = failureEffects;
+        this.majorSuccessEffects = majorSuccessEffects;
+        this.majorFailureEffects = majorFailureEffects;
+        this.lastRoll = null;
+    }
+    roll() {
+        this.lastRoll = rollSuccess(this.successChance.currentValue);
+        this.effects = {
+            [majorSuccessText]: this.majorSuccessEffects || this.successEffects,
+            [successText]: this.successEffects,
+            [failureText]: this.failureEffects,
+            [majorFailureText]: this.majorFailureEffects || this.failureEffects,
+        }[this.lastRoll];
+        return this.effects;
+    }
+    getText() {
+        const getTexts = effects => effects.map(effect => effect.getEffectText());
+        if (this.lastRoll !== null) {
+            return [this.name, `Rolled ${this.lastRoll}`, ...getTexts(this.effects)];
+        }
+        const chances = getProbabilities(this.successChance.currentValue);
+        const toText = chance => `${percentagize(1 + chance)}%`;
+        const getMajorTexts = (result, chance, effects) => effects === null ? [] : [
+            '', `There is also a ${toText(chance)} chance of ${result}, which gives the following effects:`,
+            ...(effects.length > 0 ? getTexts(effects) : ['No effect']),
+        ];
+        const successChance = this.majorSuccessEffects ? chances.successText : chances.successText + chances.majorSuccessText;
+        return [
+            this.name,
+            `There is a ${toText(successChance)} of success${this.successEffects.length > 0 ? ' which gives the following effects:' : ''}`,
+            ...getTexts(this.successEffects),
+            ...getMajorTexts(majorSuccessText, chances.majorSuccessText, this.majorSuccessEffects),
+            ...(this.failureEffects.length > 0 ? ['', 'On failure, the following effects will trigger:', ...getTexts(this.failureEffects)] : []),
+            ...getMajorTexts(majorFailureText, chances.majorFailureText, this.majorFailureEffects),
+        ];
+    }
+}

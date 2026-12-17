@@ -339,10 +339,10 @@ const renameFaction = action({
 });
 
 // ─── Events and battles ───────────────────────────────────────────────────────
-// Everything that depends on how events.js works is in this section. Its own UI doesn't use these actions yet.
+// Everything that depends on how the events folder works is in this section.
 
 function getBattle(event) {
-    return event._battleState;
+    return event.occurrence.battle;
 }
 const BATTLE_MOVES = {
     skirmish: ['skirmish', 'move_in', 'flee'],
@@ -355,7 +355,7 @@ export function getBattleMoves(event) {
 }
 /** What the player can still choose for this event. Makes new choices every time, so compare them by name. */
 export function getEventChoices(event) {
-    return event.isActive() && !event.choiceApplied ? event.getEventChoices() : [];
+    return event.isActive() ? event.getEventChoices() : [];
 }
 
 /** { event, choice }: the name of one of getEventChoices() */
