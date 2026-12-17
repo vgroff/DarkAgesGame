@@ -3,7 +3,6 @@ import { Blizzard, CourtIntrigue, CropBlight, DryHuntingLands, Fire, HuntingGame
 
 export * from "./settlementEvents";
 export { BanditRaid };
-export { EventComponent } from "./EventComponent";
 
 /** All the events that can happen to a settlement of the player. A new event only has to be added here. */
 export function createSettlementEvents(settlement, battleCasualtyDeathRate) {
