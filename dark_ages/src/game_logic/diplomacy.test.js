@@ -1,12 +1,13 @@
 /**
  * diplomacy.test.js
  *
- * Trade agreements between the player's settlement and the NPC one.
+ * Trade agreements between the player's settlement and the NPC one, and which of them the NPC accepts.
  */
 
 import Game from './game';
-import { TradeAgreement } from './diplomacy';
+import { npcWillAcceptTrade, TradeAgreement } from './diplomacy';
 import { Resources } from './settlement/resource';
+import { knownBug, setValue } from './settlement/resourceTestHelpers';
 import { daysInYear } from './seasons';
 
 beforeAll(() => {
@@ -91,5 +92,44 @@ describe('TradeAgreement', () => {
         storages.playerStone.updateDemands = () => { sharedOut = storages.playerStone.amount.baseValue; };
         skipYear();
         expect(sharedOut).toBe(8);
+    });
+});
+
+describe('Which trades the NPC accepts', () => {
+    /** An NPC that makes `food` and `iron` per person */
+    function makeNpc({ food, iron, population = 40 }) {
+        const { game } = setUp();
+        const npc = game.settlements[1];
+        const getBuilding = resource => npc.resourceBuildings.find(building => building.outputResource === resource);
+        [npc.populationSizeInternal, npc.populationSizeExternal].forEach(variable => setValue(variable, population));
+        const people = npc.populationSizeExternal.currentValue;
+        [[Resources.food, food], [Resources.iron, iron]].forEach(([resource, amount]) => {
+            const building = getBuilding(resource);
+            building.totalProduction = { currentValue: amount * people }; // Only its value matters
+        });
+        return npc;
+    }
+
+    test('it wants at least 1.2 times as much efficiency in one as in the other, per person', () => {
+        const accepts = npc => [npcWillAcceptTrade(npc, Resources.food, Resources.iron), npcWillAcceptTrade(npc, Resources.iron, Resources.food)];
+        expect(accepts(makeNpc({ food: 1, iron: 1 }))).toEqual([false, false]);
+        expect(accepts(makeNpc({ food: 1.19, iron: 1 }))).toEqual([false, false]);
+        [10, 40].forEach(population => {
+            expect(accepts(makeNpc({ food: 1.21, iron: 1, population })).filter(Boolean)).toHaveLength(1);
+            expect(accepts(makeNpc({ food: 1, iron: 1.21, population })).filter(Boolean)).toHaveLength(1);
+        });
+    });
+
+    test('it refuses goods that none of its buildings makes', () => {
+        const npc = makeNpc({ food: 1, iron: 1 });
+        expect(npcWillAcceptTrade(npc, Resources.ironSpears, Resources.iron)).toBe(false);
+        expect(npcWillAcceptTrade(npc, Resources.iron, Resources.ironSpears)).toBe(false);
+    });
+
+    knownBug('it gives what it makes easily for what it cannot make well', () => {
+        // It is the other way around: it takes food, of which it has plenty, for iron, which it hardly makes
+        const npc = makeNpc({ food: 2, iron: 0.1 });
+        expect(npcWillAcceptTrade(npc, Resources.iron, Resources.food)).toBe(true);
+        expect(npcWillAcceptTrade(npc, Resources.food, Resources.iron)).toBe(false);
     });
 });
