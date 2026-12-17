@@ -133,14 +133,14 @@ All scenarios have:
 [`rewardFunctions.js`](rewardFunctions.js) — all functions take `(settlement, game)` and return a scalar.
 
 **Individual metrics** (used by `INDIVIDUAL_METRICS` and `balancedReward`):
-- `popularSupportReward`: `settlement.support.currentValue` (range ~[-1, 1])
+- `popularSupportReward`: `10 * support` when support is negative, `0.5 * support ** 0.25` otherwise. The second branch was mistyped as `* 0.25` until 2026-12-17, so parameters trained before then barely valued positive support: retrain before relying on them
 - `healthReward`: `settlement.health.currentValue - 0.4` (baseline-subtracted)
-- `happinessReward`: `settlement.happiness.currentValue - 0.1` (baseline-subtracted)
-- `economicReward`: `0.05 × totalValue / pop` where `totalValue = Σ (supply × idealPrice)` using `settlement.idealPrices` (market-derived prices)
-- `researchReward`: `5 × researchSupply / pop`
+- `happinessReward`: with `x = happiness - 0.15`: `x` when negative, `0.5 * x ** 0.25` otherwise
+- `economicReward`: `0.1 × totalValue / pop` where `totalValue = Σ (supply × idealPrice)` using `settlement.idealPrices` (market-derived prices)
+- `researchReward`: `0.35 * (researchSupply / pop) ** 0.4`
 - `militaryReward`: `armyStrength / pop`
 
-**`balancedReward`** weights: `0.40 support + 0.10 health + 0.10 happiness + 0.10 economic + 0.20 research + 0.10 military`
+**`balancedReward`** weights: `0.50 support + 0.10 each for health, happiness, economic, research, military`
 
 ### Genetic Algorithm
 

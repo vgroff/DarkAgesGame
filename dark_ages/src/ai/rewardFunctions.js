@@ -24,7 +24,7 @@ function popularSupportReward(settlement) {
     if (settlement.support.currentValue < 0) {
         return settlement.support.currentValue*10
     }
-    return 0.5*settlement.support.currentValue*0.25;
+    return 0.5*settlement.support.currentValue**0.25;
 }
 
 /**
