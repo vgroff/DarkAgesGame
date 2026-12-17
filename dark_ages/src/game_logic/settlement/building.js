@@ -379,17 +379,13 @@ export class ResourceBuilding extends Building {
 export class BuildingComponent extends UIBase {
     constructor(props) {
         super(props);
-        this.building = props.building;
-        this.toolTipVars = [
-            this.building.size,
-        ]
-        if (this.building instanceof ResourceBuilding) {
-            this.toolTipVars = [...this.toolTipVars, this.building.filledJobs,this.building.totalJobs,this.building.totalProduction]
-        }
-        this.addVariables(this.toolTipVars);
+        this.addVariableGetters(['size', 'filledJobs', 'totalJobs', 'totalProduction']
+            .map(key => ({ key, get: ({ building }) => building[key] })));
     }
     childRender() {
         this.building = this.props.building;
+        const { size, filledJobs, totalJobs, totalProduction } = this.building;
+        const toolTipVars = this.building instanceof ResourceBuilding ? [size, filledJobs, totalJobs, totalProduction] : [size];
         const theme = this.context;
         const c = theme ? theme.colors : null;
 
@@ -533,7 +529,7 @@ export class BuildingComponent extends UIBase {
 
         return <Grid container spacing={0.5} style={cardStyle}>
             <Grid item xs={9}>
-                <CustomTooltip items={this.toolTipVars.concat(extraVars)} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
+                <CustomTooltip items={toolTipVars.concat(extraVars)} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
                     <span style={nameStyle} onClick={()=>{Logger.setInspect(this.building)}}>
                         {buildingIcon} {titleCase(this.building.displayName)} {this.building.sizeJobsMultiplier ? <span>{this.building.filledJobs.currentValue}/{this.building.totalJobs.currentValue}</span> : this.building.passiveProduction ? this.building.passiveProduction.currentValue : this.building.size.currentValue}
                     </span>

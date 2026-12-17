@@ -21,14 +21,10 @@ class Terrain {
 }
 
 export class TerrainComponent extends React.Component {
-    constructor(props) {
-        super(props);
-        this.terrain = props.terrain;
-    }
     render() {
-        this.toolTipVars = this.terrain.getEffectList();
-        return <CustomTooltip items={this.toolTipVars} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
-            <span style={{}} onClick={()=>{Logger.setInspect(this.terrain)}}>{this.props.prefix ? "Terrain: " : null}{titleCase(this.terrain.name)}</span>
+        const { terrain } = this.props;
+        return <CustomTooltip items={terrain.getEffectList()} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
+            <span style={{}} onClick={()=>{Logger.setInspect(terrain)}}>{this.props.prefix ? "Terrain: " : null}{titleCase(terrain.name)}</span>
         </CustomTooltip>
     }
 }

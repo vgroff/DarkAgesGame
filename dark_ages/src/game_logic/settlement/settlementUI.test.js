@@ -104,6 +104,41 @@ describe('production tab', () => {
     });
 });
 
+describe('choosing another settlement', () => {
+    const show = settlement => <SettlementComponent settlement={settlement} game={game} setSelected={() => {}} />;
+
+    test.each(['Production', 'Military'])('shows everything of the new one right away, on the %s tab', tab => {
+        player.getBuildingByName(Farm.name).forceNewSize(7);
+        const { container, rerender, unmount } = render(show(player));
+        openTab(tab);
+        rerender(show(npc));
+        const shown = container.textContent;
+        unmount();
+        const fresh = render(show(npc));
+        openTab(tab);
+        expect(shown).toBe(fresh.container.textContent);
+    });
+
+    test('also in the tooltip of a building', async () => {
+        player.getBuildingByName(Farm.name).forceNewSize(7);
+        const { rerender } = render(show(player));
+        rerender(show(npc));
+        fireEvent.mouseOver(screen.getByText(/🌾 Farm/));
+        const { size } = npc.getBuildingByName(Farm.name);
+        expect(size.currentValue).not.toBe(7);
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(`building size: ${size.currentValue}`);
+    });
+
+    test('lets go of the old one', () => {
+        const { happiness } = player;
+        const { size } = player.getBuildingByName(Farm.name);
+        const before = [happiness, size].map(variable => variable.subscriptions);
+        const { rerender } = render(show(player));
+        rerender(show(npc));
+        expect([happiness, size].map(variable => variable.subscriptions)).toEqual(before);
+    });
+});
+
 describe('trading tab', () => {
     test('buying and selling', () => {
         renderSettlement(player);

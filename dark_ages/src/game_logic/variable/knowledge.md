@@ -165,9 +165,10 @@ React component that subscribes to a `Variable` and re-renders when it changes.
 
 ### Lifecycle
 
-- `componentDidMount`: subscribes to variable, sets `subscribed = true`
+- `this.variable` is a getter for `this.props.variable`, so it always shows the Variable it was last given. Subclasses must not store their own copy
+- `componentDidMount`: subscribes to the variable
+- `componentDidUpdate`: if it got another variable, moves the subscription to that one
 - `componentWillUnmount`: unsubscribes
-- `componentDidUpdate`: if `props.variable` changed, calls `ingestProps` to re-subscribe
 
 ### `render(extraChildren, extraStyle, miscProps)`
 
@@ -625,8 +626,6 @@ This is a design idea — the implementation approach is not specified. Ask befo
 8. **`makeTextFile()`** uses a module-level `textFile` variable — only one text file URL can exist at a time. Multiple calls revoke the previous URL.
 
 9. **`Variable.defaultProps`** and **`VariableComponent.defaultProps`** are set after class definition — this is the old React pattern; modern React uses static class properties or function component defaults.
-
-10. **`VariableComponent` with another `variable` prop**: it subscribes to the new one in `componentDidUpdate`, so after it was rendered with the old one. It shows the old one until the next render. See the known bugs in `variable_display.test.js`, which also has those of stale tooltips, `Cumulator.expectedChange` and `trendingSpeed`.
 
 11. **`SumAggModifier` with `useModifiers=false`** (known bug, discovered during unit testing): the `aggregatorCallback` returns `{ value, text }` but `AggregatorModifier.aggregate()` reads `result.explanation` (undefined), causing a "Need explanation" throw. The `useModifiers=false` path is therefore broken. `useModifiers=true` (the default) works correctly. Documented in `variable.test.js` `SumAggModifier — extended` suite.
 

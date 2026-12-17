@@ -1,13 +1,12 @@
 /**
  * variable_display.test.js
  *
- * What the player sees of a Variable: the number itself, and in its tooltip where it comes from. Includes known bugs
- * of Variable, Cumulator and TrendingVariable that make the player see something wrong.
+ * What the player sees of a Variable: the number itself, and in its tooltip where it comes from.
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { knownBug, setValue } from '../settlement/resourceTestHelpers';
+import { setValue } from '../settlement/resourceTestHelpers';
 import { Timer } from '../timer';
 import { Cumulator, CumulatorComponent } from './cumulator';
 import { addition, division, max, min, multiplication, subtraction, VariableModifier } from './modifier';
@@ -68,12 +67,25 @@ describe('The number', () => {
         expect(getText(container)).toContain('0.4 (↑0.7)');
     });
 
-    knownBug('shows the new Variable when it gets another one', () => {
-        // It keeps showing the old one until one of them changes, e.g. after choosing another settlement or leader
-        const [first, second] = [make('first', 1), make('second', 2)];
-        const { container, rerender } = render(<VariableComponent variable={first} />);
-        rerender(<VariableComponent variable={second} />);
-        expect(getText(container)).toBe('Second: 2');
+    test('is that of the new Variable when it gets another one, and no longer follows the old one', () => {
+        // E.g. after choosing another settlement or leader
+        const clock = makeClock();
+        const makers = [
+            [VariableComponent, make],
+            [CumulatorComponent, (name, startingValue) => new Cumulator({ name, startingValue, timer: clock })],
+            [TrendingVariableComponent, (name, startingValue) => new TrendingVariable({ name, startingValue, timer: clock, trendingRoundTo: 3, trendingSpeed: 1, smallestTrend: 0.001 })],
+        ];
+        makers.forEach(([Component, makeOne]) => {
+            const [first, second] = [makeOne('first', 1), makeOne('second', 2)];
+            const { container, rerender, unmount } = render(<Component variable={first} />);
+            rerender(<Component variable={second} />);
+            expect(getText(container)).toMatch(/^Second: 2/);
+            change(second, 3);
+            expect(getText(container)).toMatch(/^Second: 3/);
+            expect(first.subscriptions).toEqual([]);
+            unmount();
+            expect(second.subscriptions).toEqual([]);
+        });
     });
 });
 

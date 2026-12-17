@@ -737,7 +737,9 @@ All class-based UI components extend `UIBase`.
 
 **Static (original)**: call `this.addVariables([variable1, variable2])` in the constructor. Subscriptions are set up once on mount and never change. Use when the variables you care about never change identity across re-renders.
 
-**Dynamic (new)**: call `this.addVariableGetters([getter1, getter2, ...])` in the constructor, where each getter is `{ key: string, get: (props) => Variable }`. On mount AND on every `componentDidUpdate`, the getters are re-evaluated against the current props. If any variable identity has changed, old subscriptions are torn down and new ones are set up. Use when props (e.g. `props.character`) can change after mount.
+**Dynamic (new)**: call `this.addVariableGetters([getter1, getter2, ...])` in the constructor, where each getter is `{ key: string, get: (props) => Variable }`. On mount AND on every `componentDidUpdate`, the getters are re-evaluated against the current props. If any variable identity has changed, old subscriptions are torn down and new ones are set up. A getter may return nothing (e.g. a resource without `overflowLost`). Use when props (e.g. `props.character`) can change after mount.
+
+React reuses a component when the player chooses another settlement or character: the same `SettlementComponent`, `BuildingComponent` etc. get new props. So use getters for anything that comes from the props, and read the props in `childRender()`, never a copy made in the constructor. All components that show a settlement, character or faction do so now (checked in `settlementUI.test.js`).
 
 The two modes can be combined.
 

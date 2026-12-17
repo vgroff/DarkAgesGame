@@ -67,10 +67,6 @@ export class Timer extends Variable {
 }
 
 export class TimerComponent extends VariableComponent {
-    constructor(props) {
-        super(props)
-        this.variable = props.variable;
-    }
     componentDidCatch(err, errInfo) {
         console.log("ERR catch" + errInfo);
     }

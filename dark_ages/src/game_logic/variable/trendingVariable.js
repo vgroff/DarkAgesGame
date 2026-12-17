@@ -77,10 +77,6 @@ export class TrendingVariable extends Variable {
 }
 
 export class TrendingVariableComponent extends VariableComponent {
-    constructor(props) {
-        super(props)
-        this.variable = props.variable;
-    }
     render () {
         let trendingValue = 0;
         let extraStyle = {};

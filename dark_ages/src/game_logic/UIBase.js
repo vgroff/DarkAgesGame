@@ -93,9 +93,7 @@ class UIBase extends React.Component {
             self._dynamicSubs.push({ key, variable, callback });
             state[key] = variable;
         });
-        if (Object.keys(state).length > 0) {
-            this.setState({ ...state, ready: true });
-        }
+        this.setState({ ...state, ready: true });
     }
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
@@ -133,9 +131,9 @@ class UIBase extends React.Component {
         // Check whether any dynamic variable identity has changed
         let needsRewire = false;
         for (const getter of this._variableGetters) {
-            const newVar = getter.get(this.props);
+            const newVar = getter.get(this.props) || undefined; // Not everything has each variable, e.g. some resources have no maximum
             const oldSub = this._dynamicSubs.find(s => s.key === getter.key);
-            if (!oldSub || oldSub.variable !== newVar) {
+            if (oldSub?.variable !== newVar) {
                 needsRewire = true;
                 break;
             }

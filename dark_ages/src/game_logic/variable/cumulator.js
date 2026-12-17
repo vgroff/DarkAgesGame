@@ -46,10 +46,6 @@ export class Cumulator extends Variable {
 }
 
 export class CumulatorComponent extends VariableComponent {
-    constructor(props) {
-        super(props)
-        this.variable = props.variable;
-    }
     render () {
         let expectedChange = 0;
         if (this.variable.expectedChange) {
