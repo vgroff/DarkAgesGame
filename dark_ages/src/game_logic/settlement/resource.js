@@ -1,8 +1,9 @@
 import {VariableModifier, Variable, VariableComponent, Cumulator, subtraction, addition, CumulatorComponent, multiplication } from '../UIUtils.js';
-import { titleCase, CustomTooltip } from '../utils.js';
+import { titleCase, CustomTooltip, roundNumber } from '../utils.js';
 import React from 'react';
 import UIBase from '../UIBase';
 import {Logger} from '../logger.js';
+import { bankingOrder, ResourceAllocator, usePriority } from './allocation.js';
 
 export class Resource {
     constructor(props) {
@@ -21,10 +22,15 @@ export class ResourceStorage {
     constructor(props) {
         this.resource = props.resource;
         this.size = props.size;
+        this.gameClock = props.gameClock;
         this.cumulates = props.resource.cumulates;
         if (!(this.size instanceof Variable)) {
             throw Error("need storage size");
         }
+        this.allocator = props.allocator || new ResourceAllocator(props.gameClock);
+        this.demands = []; // The needs (see ResourceAllocator.addUser) of everyone who uses this, in the order in which they get it
+        this.outsideSupplies = []; // Supplies that are not made by a building, like purchases
+        this.supplySubscriptions = new Map();
         let zero = new Variable({name: 'zero', startingValue: 0});
         this.totalStorage = new Variable({name: `${this.resource.name} storage`, startingValue: 0, type:addition,
             modifiers: [
@@ -36,7 +42,9 @@ export class ResourceStorage {
         this.demand = new VariableModifier({name: `${this.resource.name} daily demand`, startingValue:0,  type:subtraction, modifiers:[]});
         this.change = new Variable({name: "prospective change", startingValue:0,  type:subtraction, modifiers:[this.supply, this.demand]})
         let amountProps = {name: `${this.resource.name} amount`, startingValue: this.resource.startingAmount || 0,
-        min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, modifiers: [this.supply, this.demand]};
+        min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, timerPriority: bankingOrder.storages,
+        minRelativeChange: 0, // Otherwise a small supply never reaches a large stock
+        modifiers: [this.supply, this.demand]};
         if (this.cumulates) {
             this.amount = new Cumulator(amountProps);
         } else {
@@ -46,73 +54,25 @@ export class ResourceStorage {
         // expectedExcess: how much production would overflow storage this tick.
         // = max(0, baseValue + supply - demand - totalStorage)
         // Updated reactively whenever amount, supply, demand, or totalStorage changes.
-        // Used by Market to compute autoSellIncome reactively (so treasury expectedChange
-        // reflects current overflow without waiting for the next tick's aggregate()).
+        // Market sells it, up to the trade limit, so that the treasury's expectedChange shows it right away.
         this.expectedExcess = new Variable({name: `${this.resource.name} expected overflow`, startingValue: 0});
-        const updateExpectedExcess = () => {
-            if (!this.cumulates || !this.resource.storageMultiplier) {
-                // Non-accumulating or unlimited storage resources never overflow
-                return;
-            }
-            const base = this.amount.baseValue;
-            const net = this.supply.variable.currentValue - this.demand.variable.currentValue;
-            const maxStorage = this.totalStorage.currentValue;
-            const excess = Math.max(0, base + net - maxStorage);
-            this.expectedExcess.setNewBaseValue(excess, `overflow: ${base.toFixed(2)} + ${net.toFixed(2)} - ${maxStorage.toFixed(2)}`);
-        };
-        this.amount.subscribe(updateExpectedExcess);
+        this.overflowLost = null; // The part of it that can't be sold. Market makes this, if the resource can be traded
+        const updateExpectedExcess = () => this.updateExpectedExcess();
         this.totalStorage.subscribe(updateExpectedExcess);
-        // Also update when supply or demand changes (they don't always trigger amount recalculate)
         this.supply.subscribe(updateExpectedExcess);
         this.demand.subscribe(updateExpectedExcess);
-
-        props.gameClock.subscribe(() => {
-            this.updateDemands(0);
-        });
-        let self = this;
-        this.supply.subscribe((indent) => {
-            self.updateDemands(indent);
-        })
-        this.demand.subscribe((indent) => {
-            self.updateDemands(indent);
-        })
-        this.demands = [];
-        // Stone has supply -> demand can come through -> amount goes down -> no more supply -> demand is zero
-        // Need to break this cycle -> maybe separate a variable out for total storage
-        // Should subscribe to supply but not to demand -> need to change on others demands tho
-        // -> figure out which demands are already distributed?
+        this.amount.subscribe(indent => this.updateDemands(indent)); // In case someone set the stock directly
+        this.allocator.addStorage(this);
     }
-    addDemand(name, totalDemand, idealDesiredProp, actualDesiredProp, priority) {
-        let idealDesiredPropFulfilled = new Variable({name: "ideal demand prop fulfilled", startingValue: 0});
-        let actualDesiredPropFulfilled = new Variable({name: "demand prop fulfilled", startingValue: 0});
-        this.demands.push({
-            totalDemand,
-            idealDesiredProp, 
-            actualDesiredProp,
-            idealDesiredPropFulfilled, 
-            actualDesiredPropFulfilled,
-            priority,
-            totalDemandCb: totalDemand.subscribe(() => this.updateDemands()),
-            idealDesiredPropCb: idealDesiredProp.subscribe(() => this.updateDemands()),
-            actualDesiredPropCb: actualDesiredProp.subscribe(() => this.updateDemands())
-        });
-        this.demands.sort((a, b) => {
-            return a.priority - b.priority;
-        });
-        this.demand.variable.addModifier(new VariableModifier({name: `${name} demand`, startingValue:0, type:addition, modifiers: [
-            new VariableModifier({variable: totalDemand, type: addition}),
-            new VariableModifier({variable: actualDesiredPropFulfilled, type: multiplication})
-        ]}));
-        this.updateDemands();
-        return {idealDesiredPropFulfilled, actualDesiredPropFulfilled};
+    /**
+     * Someone who wants `amount` every day. Buildings don't use this, as they can need several resources together.
+     * @returns {object} the Variables that say how much of it there is, see ResourceAllocator.addUser()
+     */
+    addDemand(name, amount, priority = usePriority.citizens) {
+        return this.allocator.addUser({ name, priority, needs: [{ storage: this, amount }] }).needs[0];
     }
-    removeDemand(idealDesiredProp) {
-        let demandObj = this.demands.find(demand => demand.idealDesiredProp === idealDesiredProp);
-        this.demands = this.demands.filter(demand => demand.idealDesiredProp !== idealDesiredProp);
-        this.demand.variable.removeModifier(this.demand.variable.modifiers.find(modifier => modifier.variable.modifiers.find(modifier => modifier.variable === demandObj.actualDesiredPropFulfilled)));
-        demandObj.totalDemand.unsubscribe(demandObj.totalDemandCb);
-        demandObj.actualDesiredProp.unsubscribe(demandObj.actualDesiredPropCb);
-        demandObj.idealDesiredProp.unsubscribe(demandObj.idealDesiredPropCb);
+    removeDemand(amount) {
+        this.allocator.removeUser(this.demands.find(demand => demand.amount === amount).user);
         this.updateDemands();
     }
     oneOffDemand(amount, explanation) {
@@ -132,42 +92,75 @@ export class ResourceStorage {
         this.amount.setNewBaseValue(this.amount.baseValue + amount, "Turn start + " + explanation);
         this.updateDemands(0);
     }
-    updateDemands(indent) {
-        let amountAtTurnStart = this.resource.cumulates ? this.amount.baseValue : 0;
-        let totalSupply = amountAtTurnStart + this.supply.variable.currentValue;
-        this.demands.forEach(demandObj => {
-            let idealDemand = demandObj.totalDemand.currentValue * demandObj.idealDesiredProp.currentValue;
-            let actualDemand = demandObj.totalDemand.currentValue * demandObj.actualDesiredProp.currentValue;
-            if (idealDemand === 0) {
-                demandObj.idealDesiredPropFulfilled.setNewBaseValue(0, "new demand calculated", indent);
-            } else if (totalSupply >= idealDemand) {
-                demandObj.idealDesiredPropFulfilled.setNewBaseValue(demandObj.idealDesiredProp.currentValue, "new demand calculated", indent);
-            } else {
-                demandObj.idealDesiredPropFulfilled.setNewBaseValue(demandObj.idealDesiredProp.currentValue * totalSupply / idealDemand, "new demand calculated", indent);
-            }
-            if (actualDemand === 0) {
-                demandObj.actualDesiredPropFulfilled.setNewBaseValue(0, "new demand calculated", indent);
-            } else if (totalSupply >= actualDemand) {
-                totalSupply -= actualDemand;
-                demandObj.actualDesiredPropFulfilled.setNewBaseValue(demandObj.actualDesiredProp.currentValue, "new demand calculated", indent);
-            } else {
-                demandObj.actualDesiredPropFulfilled.setNewBaseValue(demandObj.actualDesiredProp.currentValue * totalSupply / actualDemand, "new demand calculated", indent);
-                totalSupply = 0;
-            }
-            if (isNaN(idealDemand) || isNaN(actualDemand) || isNaN(totalSupply)) {
-                debugger;
-                throw Error('nans');
-            }
-        });
+    /**
+     * Goods that arrive from elsewhere. What fits is stored. The rest is there for one day, like what is made that day:
+     * it can be used, and what is left is overflow, which is sold.
+     */
+    deliver(amount, explanation) {
+        const room = this.resource.storageMultiplier ? Math.max(0, this.totalStorage.currentValue - this.amount.baseValue) : Infinity;
+        this.oneOffSupply(Math.min(amount, room), explanation);
+        if (amount <= room) return;
+        const doesNotFit = new Variable({ name: `${explanation}, what did not fit`, startingValue: amount - room });
+        this.addSupply(doesNotFit);
+        const today = this.gameClock.currentValue;
+        this.gameClock.subscribe(() => {
+            if (this.gameClock.currentValue === today) return true;
+            this.removeSupply(doesNotFit);
+            return false; // Unsubscribes
+        }, bankingOrder.treasury, 'end of a delivery'); // When all storages have banked it
     }
+    updateExpectedExcess() {
+        if (this.allocator.isBanking || this.allocator.isSharing || !this.cumulates || !this.resource.storageMultiplier) {
+            // Non-accumulating or unlimited storage resources never overflow
+            return;
+        }
+        const base = this.amount.baseValue;
+        const net = this.supply.variable.currentValue - this.demand.variable.currentValue;
+        const maxStorage = this.totalStorage.currentValue;
+        const excess = Math.max(0, base + net - maxStorage);
+        this.expectedExcess.setNewBaseValue(excess, excess === 0 ? 'Everything fits' : [
+            { text: `Start of the day: ${roundNumber(base, 2)}` },
+            { text: 'Added', variable: this.supply.variable, type: 'overflow', textPriority: true },
+            { text: 'Used', variable: this.demand.variable, type: 'overflow', textPriority: true },
+            { text: 'Room for', variable: this.totalStorage, type: 'overflow', textPriority: true },
+        ]);
+    }
+    /** Shares out everything again. Happens by itself, except after changing the stock of a full storage */
+    updateDemands(indent) {
+        this.allocator.update(indent);
+    }
+    /** At the start of the day. What doesn't cumulate has no stock. */
+    getStock() {
+        return this.cumulates ? this.amount.baseValue : 0;
+    }
+    stockAndOutsideSupply() {
+        return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, this.getStock());
+    }
+    /** For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser(). */
     addSupply(supplyVariable) {
-        this.supply.variable.addModifier(new VariableModifier({variable: supplyVariable, type:addition}));
+        this.addSupplyModifier(supplyVariable);
+        this.outsideSupplies.push(supplyVariable);
+        this.supplySubscriptions.set(supplyVariable, supplyVariable.subscribe(indent => this.updateDemands(indent)));
+        this.allocator.usersChanged();
     }
     removeSupply(supplyVariable) {
+        supplyVariable.unsubscribe(this.supplySubscriptions.get(supplyVariable));
+        this.outsideSupplies = this.outsideSupplies.filter(supply => supply !== supplyVariable);
+        this.removeSupplyModifier(supplyVariable);
+        this.allocator.usersChanged();
+    }
+    addSupplyModifier(supplyVariable) {
+        this.supply.variable.addModifier(new VariableModifier({variable: supplyVariable, type:addition}));
+    }
+    removeSupplyModifier(supplyVariable) {
         this.supply.variable.removeModifier(this.supply.variable.modifiers.find(modifier => modifier.variable === supplyVariable));
     }
 }
 
+
+export const lossColor = '#c62828';
+/** Whether a loss is worth showing: it would not be rounded to 0 */
+export const isNoticeable = variable => Boolean(variable) && variable.currentValue >= 0.005;
 
 export class ResourceStorageComponent extends UIBase {
     constructor(props) {
@@ -176,7 +169,8 @@ export class ResourceStorageComponent extends UIBase {
         this.toolTipVars = [
             titleCase(this.resourceStorage.resource.description)
         ]
-        this.addVariables([this.resourceStorage.amount]);
+        const { amount, overflowLost } = this.resourceStorage;
+        this.addVariables(overflowLost ? [amount, overflowLost] : [amount]);
     }
     childRender() {
         this.resourceStorage = this.props.resourceStorage;
@@ -186,6 +180,9 @@ export class ResourceStorageComponent extends UIBase {
             return <span style={{alignItems: "center", justifyContent: "center"}}>
                 <CustomTooltip items={this.toolTipVars}><span onClick={() => {Logger.setInspect(this.resourceStorage)}}>{icon} {titleCase(this.resourceStorage.resource.name)}: </span></CustomTooltip>
                 <CumulatorComponent variable={this.resourceStorage.amount} showName={false}/><br />
+                {isNoticeable(this.resourceStorage.overflowLost) && <span>
+                    <VariableComponent variable={this.resourceStorage.overflowLost} style={{ color: lossColor }}/><br />
+                </span>}
             </span>
         } else {
             // Flow resource: color excess green if > 0 (surplus), red if = 0 (none produced/no excess)

@@ -45,6 +45,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `modifiers` | AbstractModifier[] | Initial modifiers |
 | `min` | Variable | Minimum bound (itself a Variable) |
 | `max` | Variable | Maximum bound (itself a Variable) |
+| `minRelativeChange` | number | Smaller relative changes of `currentValue` are ignored (default: 2e-5). 0 for a stock, where they add up |
 | `displayRound` | number | Decimal places for display (default: 2) |
 | `printSubs` | boolean | Debug: log subscription events |
 | `visualAlerts` | function | `(variable) => string[] | null` — returns alert strings when conditions met |
@@ -64,7 +65,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 
 ### `setNewBaseValue(baseValue, explanations, indent=0)`
 
-Sets `baseValue` and triggers `recalculate` if the value changed. Throws if `explanations` is undefined. Clamps to `min`/`max` if set. The `explanations` parameter can be a string or array of strings.
+Sets `baseValue` and triggers `recalculate` if the value changed. Throws if `explanations` is undefined. Clamps to `min`/`max` if set. With the same value but another explanation, only the tooltip is updated. An explanation can also be `{text, variable, type, textPriority: true}`, to link to another Variable (see `allocation.js`). The `explanations` parameter can be a string or array of strings.
 
 **Important**: `explanations` is required — passing `undefined` throws `Error("Need explanation")`.
 
@@ -129,7 +130,7 @@ if (this.currentValue === undefined || (Math.abs(absChange) > eps && (Math.abs(t
 
 The condition fires if the absolute change exceeds `1e-8` AND either:
 - `currentValue` is itself near zero (skip the relative check entirely — any absolute change matters), or
-- the relative change exceeds `2e-5` (suppress noise on large values)
+- the relative change exceeds `minRelativeChange`, `2e-5` by default (suppress noise on large values)
 
 This guards against the original bug where `currentValue = 0` caused `absChange / 0 = Infinity`, always triggering subscribers regardless of the absolute epsilon.
 

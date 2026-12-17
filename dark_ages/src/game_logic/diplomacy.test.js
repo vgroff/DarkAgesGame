@@ -78,12 +78,18 @@ describe('TradeAgreement', () => {
         expect(onCancel).toHaveBeenCalledTimes(1);
     });
 
-    test('goods that do not fit in the store are lost', () => {
-        const { storages, amounts, skipYear } = setUp();
+    test('goods that do not fit in the store are sold', () => {
+        const { game, storages, amounts, skipYear } = setUp();
         const max = storages.playerStone.totalStorage.currentValue;
         storages.playerStone.amount.setNewBaseValue(max - 3, 'test');
         skipYear();
         expect(amounts()).toMatchObject({ playerIron: 15, playerStone: max, npcStone: 12 });
+        const { overflowSold, autoSellIncome, marketSellPrice } = game.settlements[0].market.marketResources.find(m => m.resource === Resources.stone);
+        expect(overflowSold.currentValue).toBe(5);
+        expect(autoSellIncome.currentValue).toBeCloseTo(5 * marketSellPrice.currentValue);
+        game.gameClock.forceTick();
+        expect(overflowSold.currentValue).toBe(0);
+        expect(amounts().playerStone).toBe(max);
     });
 
     test('received goods are shared out on the same day', () => {

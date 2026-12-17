@@ -21,7 +21,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game.js` | `Game` class — top-level orchestrator; accepts optional scenario config |
 | `scenarios.js` | Scenario definitions (plain data objects, no game class imports) |
 | `ScenarioSelectUI.js` | Scenario selection screen shown before game starts |
-| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are lost. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
+| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
 | `seasons.js` | Season constants; `daysInYear = 12` |
 | `rolling.js` | Probabilistic roll helpers |
@@ -143,7 +143,7 @@ Called at the end of the constructor when a scenario is provided. All game syste
 12. **Event ban until day N** — sets `event.bannedUntil = scenario.eventBanUntilDay` on all player settlement events where the new ban is longer than the existing one
 13. **Starting labour time** — if `scenario.startingLabourTime != null`, sets the labour time `ResourceStorage` base value to the specified amount (500 = intended, 1000 = easy)
 
-After `_applyScenario` returns, the constructor immediately calls `this.settlements[0].adjustJobs()` to auto-staff any pre-built buildings before the player hits Play. This only runs when a scenario is provided (i.e. never for the bare default new game).
+After `_applyScenario` returns, the constructor immediately calls `this.settlements[0].adjustJobs()` to auto-staff any pre-built buildings before the player hits Play, and once more after the day 1 population freeze, which can add a few people. One pass each is enough: repeating it never changed anything in 53 combinations of scenario, terrain and population. This only runs when a scenario is provided (i.e. never for the bare default new game).
 
 ### `init()` — Post-Load Re-wiring
 Called after `loadGame()`. Order matters:
@@ -457,7 +457,7 @@ Maps culture key → `{ allowed: Religion[], default: Religion }`:
 ### `Faction` — Treasury
 Each faction has its own gold, the player's just happens to be shown in the HUD.
 - `settlements`: getter, all settlements of all members. `settlementsChanged()` has to be called when that list changes; `Character.addSettlement()`/`removeSettlement()` do
-- `treasury`: `Cumulator` with two `SumAggModifier`s, `totalMarketIncome` and `totalAutoSellIncome`, which sum the `market` of each settlement. It has `timerPriority: -1`, so that it banks the income after the settlements have updated
+- `treasury`: `Cumulator` with two `SumAggModifier`s, `totalMarketIncome` and `totalAutoSellIncome`, which sum the `market` of each settlement. It banks right after the storages, see `bankingOrder` in `settlement/allocation.js`
 - `bankrupt`: Variable, 1 while the treasury is negative, back to 0 once it is above 0. Each settlement has its own `bankrupt` Variable that follows the one of its leader's faction, and stops market purchases
 - NPC factions start with 0 gold. After a rebellion the settlement belongs to a new faction, which takes half of the gold of the old one (but none of its debt)
 - `addToTreasury(amount, reason)` (also on `Settlement`, for the faction it belongs to): adds `amount` directly to `treasury.baseValue`. For **one-off income or costs** only, e.g. nomad robbery gold, or bandit tribute (negative `amount`, which can leave the treasury negative, i.e. bankrupt). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.

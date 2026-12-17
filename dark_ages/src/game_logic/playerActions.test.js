@@ -282,10 +282,18 @@ describe('trade agreements', () => {
         refused({ offerResource: null }, /Choose what/);
         refused({ offerResource: Resources.steelTools }, /You don't make steel tools/);
         refused({ requestResource: Resources.steelTools }, /doesn't make steel tools/);
+        refused({ offerResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
+        refused({ requestResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
         refused({ offerAmount: -5 }, /above 0/);
         refused({ requestAmount: 1.5 }, /whole number/);
         refused({ requestAmount: MAX_TRADE_AMOUNT + 1 }, /more than 100/);
         refused({ offerResource: Resources.labourTime, requestResource: Resources.food }, /NPC will not accept/);
+    });
+
+    test('only goods that can be stored are offered', () => {
+        const houses = player.resourceBuildings.find(building => building.outputResource === Resources.mudHuts);
+        expect(houses.unlocked && houses.size.currentValue > 0).toBe(true);
+        [player, npc].forEach(settlement => expect(getTradeGoods(settlement).every(({ cumulates }) => cumulates)).toBe(true));
     });
 
     test('goods that two buildings make are offered once', () => {

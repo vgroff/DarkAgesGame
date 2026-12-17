@@ -95,6 +95,7 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `settlement/settlementUI.test.js` — every settlement tab renders, and its main buttons work
 - `settlement/job_priority_experiment.test.js` — not a test but an experiment, skipped by default; see `settlement/knowledge.md`
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
+- `settlement/allocation.test.js` — who gets how much of a scarce resource: the calculation with fixed and random cases, and its tooltips
 - `settlement/resource.test.js` — `ResourceStorage` by itself: sharing by priority, limits, overflow, one-off changes
 - `settlement/production.test.js` — real buildings on shared storages: chains, scarce inputs, upgrades
 - `settlement/resource_flow.test.js` — real games over many days: all goods are accounted for, and the order of clicks doesn't matter
@@ -290,8 +291,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - 25+ resource types defined in `Resources` object
 - Each has a `storageMultiplier` (storage capacity per storage building size unit)
 - Resources with `cumulates: false` (housing, roads, religion, entertainment, tools) are "flow" resources — their `amount` is recalculated each tick, not accumulated
-- `ResourceStorage` manages supply/demand queuing with priority ordering (buildings=1, citizens=2, market=3)
-- `updateDemands()` distributes available supply across demands in priority order
+- `ResourceAllocator` (`settlement/allocation.js`) shares out all resources of a settlement together: buildings (producers before consumers), then citizens, then the market. Among equals, everyone gets the same proportion of what they want
 
 #### Events
 - An event is checked every `checkEvery` days (with some variance), and then has a `chance` of happening. Its `occur()` returns what happens: the text, the effects and the choices
@@ -417,7 +417,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - **Move to character screen on first day**: ✅ **Implemented**. `Character` constructor calls `gameClock.forceStopTimer(reason)` when `isPlayer=true`. `checkTraitsComplete()` is called after every `addTrait`/`removeTrait`; releases the stop once all 5 trait groups are filled, re-applies if a trait is removed leaving a group empty.
 - **Nomad events for population growth**: Add events where nomads arrive and can be taken in to boost immigration. (See Events section below for detail.)
 - **Permanent game message log**: ✅ **Implemented**. `game.messageLog` is a permanent array of `{text, day}` entries. All messages go through `game.addGameMessage()`. A collapsible `MessageLogPanel` is shown below the 3-column layout in `GameUI`, toggled by a button.
-- **Auto-sell excess goods to market**: ✅ **Implemented, bug-fixed, and fully reactive**. When storage is full and production overflows, excess is automatically sold at market sell price for **all** tradeable resources (no opt-in). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. Visible in treasury tooltip and per-resource in the Trading tab **immediately** (no tick lag). **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used the already-clamped `expectedChange`. Fix: `aggregate()` now applies modifiers to `baseValue` directly without clamping. **Bug 2 fixed**: `autoSellIncome` was set imperatively once per tick (after treasury banked), causing a one-tick display lag. Fix: `autoSellIncome` is now a reactive Variable chain (`ResourceStorage.expectedExcess × marketSellPrice`). `expectedExcess` subscribes to `amount`/`supply`/`demand`/`totalStorage` and updates immediately. `Settlement.autoSellExcessGoods()` has been removed.
+- **Auto-sell excess goods to market**: ✅ **Implemented, bug-fixed, and fully reactive**. When storage is full and production overflows, excess is automatically sold at market sell price for **all** tradeable resources (no opt-in), up to the trade limit that normal sales have as well; the rest is lost, which is shown in red. Income flows through the Variable system: per-resource `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. Visible in treasury tooltip and per-resource in the Trading tab **immediately** (no tick lag). **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used the already-clamped `expectedChange`. Fix: `aggregate()` now applies modifiers to `baseValue` directly without clamping. **Bug 2 fixed**: `autoSellIncome` was set imperatively once per tick (after treasury banked), causing a one-tick display lag. Fix: `autoSellIncome` is now a reactive Variable chain (`ResourceStorage.expectedExcess × marketSellPrice`). `expectedExcess` subscribes to `amount`/`supply`/`demand`/`totalStorage` and updates immediately. `Settlement.autoSellExcessGoods()` has been removed.
 - **UIBase subscription bug**: ✅ **Fixed**. `UIBase` now supports a `addVariableGetters([{key, get}])` dynamic subscription mechanism. Getters are re-evaluated on every `componentDidUpdate`; if any variable identity changes, subscriptions are re-wired. `CharacterComponent` updated to use this pattern.
 
 ### Optimisation Notes
@@ -551,11 +551,11 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Moderate
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
+- ~~**Selling off a stock loses a day of income.**~~ Fixed 2026-12-17: at a tick, everything that was shown during the day is banked before anything is shared out again (`settlement/allocation.js`).
 - ~~**Event choices leak subscriptions**~~ Fixed 2026-12-17: choices are made once each time an event happens, and stop listening to the leader's skills when it ends.
 - ~~**Pestilence was too harsh.**~~ Fixed 2026-12-17: the damage is now the larger of the roll and the minimum of its severity, instead of their sum.
 - ~~**Archers couldn't be hurt in melee.**~~ Fixed 2026-12-17: the fighters fall first, and the casualties that are left over are archers, on both sides.
-- **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
-- **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
+- **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
 - **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
 - **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
@@ -566,13 +566,12 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - The "(+5)" of a `Cumulator` is wrong if its base value changes while it stays at its maximum, and is 0 at first if it is created with modifiers.
 - A `TrendingVariable` with only `trendingSpeed` goes down slowly but up at once. Happiness and health have two speeds, so only the tutorial uses this.
 - A `VariableComponent` that gets another Variable keeps showing the old one until it is rendered again, e.g. after choosing another settlement.
-- On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day. In `game.test.js`.
+- ~~On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day.~~ Fixed 2026-12-17 by sharing out all resources in one pass.
 - In a Custom Scenario, buildings that the preset doesn't mention (library, hunting cabin) are shown as "None" but have size 1, and the slider of the hunting cabin goes to 6 where the maximum is 3. In `ScenarioSelectUI.test.js`.
 - `Timer.unforceStopTimer()` with a reason that isn't there makes a running clock tick twice as fast. Nothing does this now. In `timer.test.js`.
 - If two things force the clock to stop at the same time, it doesn't start again by itself after both are done: the player has to press play.
 - A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members. Changing to another faction later throws too, as the traits of the old one are removed twice (in `character_traits.test.js`).
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
-- After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 
@@ -593,8 +592,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - Circular subscription chains do not cause infinite recursion (depth guard)
 
 ### Settlement
-- `ResourceStorage.updateDemands()` distributes supply correctly across priorities
-- `ResourceStorage.addDemand()` / `removeDemand()` correctly wire/unwire modifiers
 - `ResourceStorage.oneOffDemand()` reduces `baseValue` correctly
 - Building `canBuild()` returns false when resources insufficient
 - Building `build()` deducts correct resources

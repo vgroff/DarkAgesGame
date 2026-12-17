@@ -1,6 +1,7 @@
 import { Timer } from "../timer";
 import { Variable } from "../UIUtils";
 import { Farm, LumberjacksHut, WeaponMaker, CharcoalKiln, Brewery, Apothecary, Quarry, Stonecutters, IronMine, Toolmaker, Bowyer } from "./building";
+import { ResourceAllocator } from "./allocation";
 import { Resources, ResourceStorage } from "./resource";
 
 /**
@@ -19,11 +20,13 @@ function createDefaultBuildings() {
     // every: 100000 means it will almost never tick; it is never started externally.
     const dummyTimer = new Timer({ name: "dummy (price calc)", every: 100000 });
 
+    const allocator = new ResourceAllocator(dummyTimer);
     const dummyResourceStorages = Object.entries(Resources).map(([, resource]) => {
         return new ResourceStorage({
             resource,
             size: new Variable({ startingValue: 1 }),
             gameClock: dummyTimer,
+            allocator,
         });
     });
 

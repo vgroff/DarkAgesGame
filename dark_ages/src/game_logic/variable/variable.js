@@ -46,6 +46,7 @@ export class Variable {
         this.subscribeToMinMax();
         this.printSubs = props.printSubs || false;
         this.displayRound = props.displayRound || 2;
+        this.minRelativeChange = props.minRelativeChange ?? 2e-5; // Smaller changes are ignored. 0 for exact bookkeeping
 
         this.modifiers = [];
         let startingValue = props.startingValue || 0
@@ -77,6 +78,7 @@ export class Variable {
             recalculate = false;
         }
         this.baseValue = baseValue;
+        const oldExplanations = this.baseValueExplanations;
         this.baseValueExplanations = explanations;
         if (explanations === undefined) {
             throw Error("Need explanation")
@@ -88,6 +90,11 @@ export class Variable {
         }
         if (recalculate) {
             this.recalculate(`set new base value - ${explanations}`, indent);
+        } else {
+            // The same value for another reason. These come first in the explanations
+            const replace = old => [...this.baseValueExplanations, ...old.slice(oldExplanations.length)];
+            this.explanations = replace(this.explanations);
+            this.abridgedExplanations = replace(this.abridgedExplanations);
         }
     }
     removeModifier(removedModifier) {
@@ -232,17 +239,19 @@ export class Variable {
             }
         }
         if (this.max && value > this.max.currentValue) {
+            const isRounding = value - this.max.currentValue < 1e-8;
             value = this.max.currentValue;
-            explanations.push({text: `max value is ${this.max.currentValue}`})
-            abridgedExplanations.push({text: `max value is ${this.max.currentValue}`})
+            if (!isRounding) explanations.push({text: `max value is ${this.max.currentValue}`})
+            if (!isRounding) abridgedExplanations.push({text: `max value is ${this.max.currentValue}`})
         } else if (this.min && value < this.min.currentValue) {
+            const isRounding = this.min.currentValue - value < 1e-8;
             value = this.min.currentValue;
-            explanations.push({text: `min value is ${this.min.currentValue}`})
-            abridgedExplanations.push({text: `min value is ${this.min.currentValue}`})
+            if (!isRounding) explanations.push({text: `min value is ${this.min.currentValue}`})
+            if (!isRounding) abridgedExplanations.push({text: `min value is ${this.min.currentValue}`})
         }
         let eps = 1e-8;
         let absChange = Math.abs(this.currentValue - value);
-        if (this.currentValue === undefined || (Math.abs(absChange) > eps && (Math.abs(this.currentValue) < eps || absChange / Math.abs(this.currentValue) > 2e-5))) {
+        if (this.currentValue === undefined || (Math.abs(absChange) > eps && (Math.abs(this.currentValue) < eps || absChange / Math.abs(this.currentValue) > this.minRelativeChange))) {
             if (Variable.logging) {
                 Variable.logText += '  '.repeat(indent);
                 Variable.logText += `recalculated ${this.name} to ${roundNumber(value, 7)} ${ Math.abs(this.currentValue - value)} - ${reason}`;
@@ -265,7 +274,7 @@ export class Variable {
                 debugger;
                 throw Error("nan number");
             }
-        } else if (explanations.length !== this.explanations.length) {
+        } else {
             this.explanations = explanations;
             this.abridgedExplanations = abridgedExplanations;
         }

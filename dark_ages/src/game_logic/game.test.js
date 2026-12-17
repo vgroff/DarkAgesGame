@@ -116,8 +116,7 @@ describe('The first day', () => {
         });
     });
 
-    knownBug('trying another ration and putting it back changes nothing: health is right at once', () => {
-        // It only jumps once per change: 1.315 instead of 1.375 until the first day has passed
+    test('trying another ration and putting it back changes nothing: health is right at once', () => {
         const game = makeGame(SCENARIOS.testScenario);
         const before = getMood(game);
         const [food] = game.settlements[0].rationsDemanded;
