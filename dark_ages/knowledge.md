@@ -558,14 +558,14 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
 
 - **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
-- **The NPC accepts the wrong trades** (**ask**): the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
+- **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
 - **The player is shown wrong chances if a skill pushes them above 100% or below 0%**: `getProbabilities()` limits the chance to 0-1 and `rollSuccess()` doesn't. At 150%, a major success is shown as 33% but is 49.5%. In `rolling.test.js`.
 
 ### Minor
 - A tooltip can be out of date: if the base value of a Variable changes but the result doesn't, it still shows the old base value (e.g. changing how much to buy while bankrupt). In `variable/variable_display.test.js`, like the next four.
 - The "(+5)" of a `Cumulator` is wrong if its base value changes while it stays at its maximum, and is 0 at first if it is created with modifiers.
 - A `TrendingVariable` with only `trendingSpeed` goes down slowly but up at once. Happiness and health have two speeds, so only the tutorial uses this.
-- A `VariableComponent` that gets another Variable keeps showing the old one until it is rendered again, e.g. for up to half a second after choosing another settlement.
+- A `VariableComponent` that gets another Variable keeps showing the old one until it is rendered again, e.g. after choosing another settlement.
 - On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day. In `game.test.js`.
 - In a Custom Scenario, buildings that the preset doesn't mention (library, hunting cabin) are shown as "None" but have size 1, and the slider of the hunting cabin goes to 6 where the maximum is 3. In `ScenarioSelectUI.test.js`.
 - The description of the Marshlands says "good for lumber", but that bonus was removed. In `settlement/terrain.test.js`.
