@@ -25,7 +25,11 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
 | `seasons.js` | Season constants; `daysInYear = 12` |
 | `rolling.js` | Probabilistic roll helpers |
-| `character.js` | `Character`, `Culture`, `Trait`, `Faction` + React components |
+| `character.js` | `Character`, `Culture`, `Trait`, `Faction` |
+| `characterUI.js` | `CharacterComponent`, `FactionComponent`, `FactionResearchComponent`, `ChoiceComponent` |
+| `playerActions.js` | Everything the player can do and when it is allowed, see "Player Actions" |
+| `playerActions.test.js` | Every action, allowed and refused |
+| `diplomacyUI.js` | `DiplomacyComponent` — trade agreements and proposals |
 | `events.js` | `Event` hierarchy + all concrete event types |
 | `logger.js` | Singleton `Logger` + `LoggerComponent` debug inspector |
 | `save_load.js` | JSON serialization/deserialization with circular-ref tracking |
@@ -42,6 +46,41 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game_logic.test.js` | Broader game logic tests: variables, rebellion, save/load round-trip |
 | `scenario_debug.test.js` | Smoke test: constructs all scenarios, checks no ERROR logs |
 | `character_culture.test.js` | Culture/religion trait activation, name lists, compatibility |
+
+---
+
+## `playerActions.js` — Player Actions
+
+Everything the player can do, with the rule for when it is allowed. No React in it, so that the UI and other ways to play (like a command line) share it. **New things that the player can do belong here**, not in a button.
+
+```js
+playerActions.build.can(game, { settlement, building })  // { allowed: false, reason: 'You need 12 more wood' }
+playerActions.build.do(game, { settlement, building })   // Same answer. Only does it if it is allowed.
+```
+
+Arguments are the game's own objects, not their names. All actions:
+
+| Actions | Arguments besides `game` |
+|---|---|
+| `play`, `pause`, `nextDay`, `readMessage` | |
+| `build`, `demolish`, `upgrade`, `downgrade` | `settlement, building` |
+| `addWorkers`, `removeWorkers` | `settlement, building, amount = 1` (does as many as possible) |
+| `setAutoAssign` | `settlement, on` |
+| `changeRation` | `settlement, resource, change` (1 is a full ration) |
+| `buy`, `sell` | `settlement, resource, amount` (per inhabitant per day, added to the current amount) |
+| `proposeTrade` | `settlement` (the NPC's), `offerResource, offerAmount, requestResource, requestAmount` (per year) |
+| `cancelTrade` | `agreement` |
+| `arm`, `disarm` | `settlement, unit, amount = 1` |
+| `research` | `research` |
+| `chooseTrait`, `choosePreset`, `chooseCulture`, `chooseReligion` | `character` and `trait`, `preset`, `culture` or `religion` |
+| `changePrivilege`, `confirmPrivileges` | `faction`, and `privilege, change` (1 or -1) for the first |
+| `renameSettlement`, `renameCharacter`, `renameFaction` | `settlement`, `character` or `faction`, and `name` |
+| `chooseForEvent` | `event, choice` (the name of one of `getEventChoices(event)`) |
+| `battleMove`, `closeBattleReport` | `event`, and `move` (one of `getBattleMoves(event)`) for the first |
+
+- After the game is over, and during a battle until its report is closed, only reading messages and the battle actions are allowed
+- Unread messages don't block anything here, though in the UI they cover the screen
+- Event and battle buttons (in `events.js`) don't use these actions yet. Everything here that depends on `events.js` is in one section
 
 ---
 
@@ -434,7 +473,7 @@ Tested in `faction.test.js`.
 - `UIBase` component subscribing to `props.internalTimer` (re-renders each tick)
 - Renders pooled research total (`Math.floor(getTotalResearch())`) and all research categories
 - Sequential unlock: item visible if `researched || j === 0 || researchList[j-1].researched`
-- Calls `faction.canResearch()` and `faction.activateResearch()` (not settlement methods)
+- Uses `playerActions.research`
 - Rendered in `GameUI` when "Research" button is active
 
 ### `CharacterComponent` / `FactionComponent`
@@ -443,9 +482,8 @@ Tested in `faction.test.js`.
 - `ChoiceComponent` renders a tooltip-wrapped display or a MUI `Select` dropdown for editing
 - **Styled sections**: `childRender()` uses horizontal dividers and uppercase section labels (matching village stats style). Sections: Identity, Cultural Traits, Religious Traits, Personal Traits, Skills, Attributes, Faction. Cultural and religious traits shown as pill badges in a flex row. Name shown with "Name:" label prefix.
 - Religion dropdown uses `key={`religion_${character.culture?.name}`}` to force remount when culture changes, ensuring the allowed religion list updates correctly.
-- `handleReligionChange(newReligion, oldReligion)`: calls `character.changeReligion(newReligion)`
-- `handleCultureChange(newCulture, oldCulture)`: calls `character.changeCulture(newCulture)` then `setState({})` to force re-render of religion dropdown
-- **Name edit clears `_nameIsDefault`**: the name `TextField` `onChange` handler sets `character._nameIsDefault = false` when the player edits the name, preventing further auto-renames on culture change.
+- Changes go through `playerActions.js`. Only your own character and faction can be changed
+- Names change while you type. An empty name is refused, so then the last letter stays. Names that you chose no longer follow the culture (`_nameIsDefault = false`)
 
 ### Known Issues
 - `addTrait()` throws if a trait group already has a trait — but `updateFactionTraits()` calls `removeTrait` then `addTrait` which should be safe; however if `factionTraits` is undefined on first call, `forEach` on undefined throws
@@ -880,7 +918,7 @@ Used in `hud.js` for Play/Pause/Next Day buttons.
 - `setSelected(selected)`: pushes to `_navHistory`, truncates forward history, updates `this.state.selected`; also clears `showResearch` state
 - Shows `GameMessage` modal when `game.gameMessages.length > 0`
 - **Back/Forward navigation**: `_navHistory` array + `_navIndex` pointer. `navBack()` / `navForward()` move the index and call `setState`. Two MUI `Button` components (← →) rendered inside the sticky header block; disabled when at history boundaries or when Research or Tutorial panel is open. Initial history entry is `game.playerCharacter`.
-- **Research panel**: "Research" button toggles `showResearch` state. When true, renders `FactionResearchComponent` (from `character.js`) instead of `MainUI`. Imports `FactionResearchComponent` from `./character`. Passes `faction = game.playerCharacter.faction` and `internalTimer` as props.
+- **Research panel**: "Research" button toggles `showResearch` state. When true, renders `FactionResearchComponent` (from `characterUI.js`) instead of `MainUI`.
 - **Tutorial panel**: `showTutorial` state boolean. When true, renders `TutorialUI` (from `./TutorialUI`) instead of `MainUI` or Research. Opening tutorial closes Research; opening Research closes tutorial. Back/forward nav disabled while tutorial is open. `TutorialUI` is a pure React component (no Variable subscriptions) with interactive demos.
 
 ### `GameMessage`
@@ -901,9 +939,7 @@ Used in `hud.js` for Play/Pause/Next Day buttons.
 - Uses `ThemeContext` (`HUD.contextType = ThemeContext`)
 - Shows: `TimerComponent` (translated time text, 18px bold serif), harvest quality with tooltip (**18px bold**, opacity 0.9 — increased from 14px for visibility)
 - Treasury: 🪙 prefix, 22px bold serif, `CumulatorComponent` showing current value and expected change
-- **Play** button (▶ Play): disabled if running or force-stopped; filled with `accent` colour when active
-- **Pause** button (⏸ Pause): disabled if not running; filled with `accent` colour when active
-- **Next Day** button (🌅 Next Day): disabled if running; calls `forceTick()`; filled with `accent` colour when active
+- **Play**, **Pause** and **Next Day** buttons: filled with the `accent` colour when they are allowed (see `playerActions.js`), else disabled. While the clock is force-stopped, the tooltip says why
 
 ### `mainUI.js` — `MainUI`
 - Subscribes to `internalTimer` (re-renders on every internal tick)
@@ -937,7 +973,7 @@ Uses `ThemeContext` (`TutorialUI.contextType = ThemeContext`). Falls back to har
 - **Research** nav item (📜 Research) sits between Characters and Settlements; toggles `showResearch` state in `GameUI` via `onToggleResearch` prop; clicking a settlement/character also closes the Research panel
 - **Tutorial** nav item (📖 How to Play) pinned at the bottom of the side panel via `marginTop: auto` on a flex container; toggles `showTutorial` state in `GameUI` via `onToggleTutorial` prop; opening tutorial closes Research and vice versa; clicking a settlement/character also closes the Tutorial panel
 - Clicking calls `setSelected` to update `GameUI` state
-- **Settlement name inline editing**: player-owned settlements show a ✏️ pencil icon next to the name. Clicking the icon opens an MUI `TextField` (inline, replacing the name text). Saving (on `onBlur` or Enter key) writes the new name to `settlement.name` and sets `settlement._nameIsDefault = false` to prevent further auto-renames. Pressing Escape cancels without saving. NPC settlements show only the name (no edit icon).
+- **Settlement name inline editing**: player-owned settlements show a ✏️ pencil icon next to the name. Clicking the icon opens an MUI `TextField` (inline, replacing the name text). Saving (on `onBlur` or Enter key) does `playerActions.renameSettlement`. Pressing Escape cancels without saving. NPC settlements show only the name (no edit icon).
 
 ---
 
