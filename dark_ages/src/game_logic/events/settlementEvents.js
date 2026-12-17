@@ -4,7 +4,7 @@ import { daysInYear, winter } from "../seasons";
 import { ChangePopulationBonus, ChangePriceBonus, CoalDemandBonus, GeneralProductivityBonus, HealthBonus, SimpleSettlementModifier, SpecificBuildingChangeSizeBonus, SpecificBuildingProductivityBonus, TemporaryGeneralProductivityBonus, TemporaryHappinessBonus, TemporaryLocalLegitimacyBonus } from "../settlement/bonus";
 import { Farm, HuntingCabin, IronMine } from "../settlement/building";
 import { Resources } from "../settlement/resource";
-import { Variable, VariableModifier, addition, multiplication, subtraction } from "../UIUtils";
+import { Variable, VariableModifier, addition, max, multiplication, subtraction } from "../UIUtils";
 import { ChangeEventDuration, Event, EventChoice, ProbabilisticEventChoice, TemporaryEventDisabled, getSkillChance } from "./event";
 
 /** Destroys a part of the building, rounded up: at least 1, but never more than there is. */
@@ -114,11 +114,13 @@ export class Pestilence extends Event {
             startingValue: 3 * 0.07 * (2 - 0.7*successToNumber(rollSuccess(0.5), 2)),
             modifiers: [new VariableModifier({ variable: severityScale, type: multiplication })],
         });
-        // The base value is raised to the minimum before the raw damage is added. So this is floor + raw damage, not the larger one.
         const healthDamage = new Variable({
             name: "pestilence health damage", displayRound: 3, startingValue: 0,
-            min: severityFloor, max: new Variable({ name: "max health damage", startingValue: 1 }),
-            modifiers: [new VariableModifier({ variable: rawHealthDamage, type: addition })],
+            max: new Variable({ name: "max health damage", startingValue: 1 }),
+            modifiers: [
+                new VariableModifier({ variable: rawHealthDamage, type: addition }),
+                new VariableModifier({ variable: severityFloor, type: max, customPriority: 6 }), // Whichever is larger
+            ],
         });
         const healthModifier = new Variable({
             name: "pestilence health modifier", displayRound: 3, startingValue: 1,

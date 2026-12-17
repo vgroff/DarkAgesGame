@@ -538,8 +538,8 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
 - ~~**Event choices leak subscriptions**~~ Fixed 2026-12-17: choices are made once each time an event happens, and stop listening to the leader's skills when it ends.
-- **Pestilence is harsher than intended?** (**ask**): the minimum damage of its severity is added to the rolled damage, where it looks like the larger of the two was meant. So a moderate one often brings health down to 0%.
-- **Archers can't be hurt in melee** (**ask**), on either side. An army of only archers can move in at once and win without losses. And if the enemy still has enough archers, a much stronger player loses because the 8 rounds are over.
+- ~~**Pestilence was too harsh.**~~ Fixed 2026-12-17: the damage is now the larger of the roll and the minimum of its severity, instead of their sum.
+- ~~**Archers couldn't be hurt in melee.**~~ Fixed 2026-12-17: the fighters fall first, and the casualties that are left over are archers, on both sides.
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves.
 - **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
 

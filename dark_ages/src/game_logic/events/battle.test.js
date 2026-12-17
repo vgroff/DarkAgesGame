@@ -85,10 +85,10 @@ test('a victory', () => {
         'With no archers left, the enemy charges!',
         'Skirmish round 2: The enemy took the better position. GA +30% (your bow 10.9 vs enemy 0). 0 of your archers fell, 0 enemy archers fell.',
         'Your archers hold their fire as your infantry advances into the fray.',
-        'Melee round 3: Your forces have the upper hand. Your archers hold their fire as your infantry advances. GA +30%. Attack: yours 14.2 vs enemy 12. 3 of your soldiers fell, 3 enemy soldiers fell.',
+        'Melee round 3: Your forces have the upper hand. Your archers hold their fire as your infantry advances. GA +30%. Attack: yours 14.2 vs enemy 12. 3 of your fighters fell, 3 enemy fighters fell.',
         'Your forces found a better position.',
-        'Melee round 4: Your forces have the upper hand. GA +45%. Attack: yours 13.3 vs enemy 8.4. 2 of your soldiers fell, 3 enemy soldiers fell.',
-        'Melee round 5: Your forces have the upper hand. GA +45%. Attack: yours 10.9 vs enemy 4.8. 1 of your soldiers fell, 3 enemy soldiers fell.',
+        'Melee round 4: Your forces have the upper hand. GA +45%. Attack: yours 13.3 vs enemy 8.4. 2 of your fighters fell, 3 enemy fighters fell.',
+        'Melee round 5: Your forces have the upper hand. GA +45%. Attack: yours 10.9 vs enemy 4.8. 1 of your fighters fell, 3 enemy fighters fell.',
         '⚔ The bandits flee! Victory!',
     ]);
     expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, round: 6, report: { casualties: 7, dead: 3, injured: 4, weapons: [{ name: 'iron weaponry', recovered: 2, broken: 1 }], raidSummary: null } });
@@ -105,13 +105,13 @@ test('a defeat with only melee soldiers', () => {
     expect(readLog(event)).toEqual([
         'Skirmish round 1: The enemy took the better position. GA -45% (your bow 0 vs enemy 5.2). 0 of your archers fell, 0 enemy archers fell.',
         'Your archers hold their fire as your infantry advances into the fray.',
-        'Melee round 2: The enemy is pressing hard. Your archers hold their fire as your infantry advances. GA -45%. Attack: yours 8.4 vs enemy 12.6. 3 of your soldiers fell, 2 enemy soldiers fell.',
-        'Melee round 3: The enemy is pressing hard. GA -45%. Attack: yours 6.6 vs enemy 9.6. 2 of your soldiers fell, 1 enemy soldiers fell.',
-        'Melee round 4: The enemy is pressing hard. GA -45%. Attack: yours 5.4 vs enemy 8.3. 2 of your soldiers fell, 2 enemy soldiers fell.',
-        'Melee round 5: The enemy is pressing hard. GA -45%. Attack: yours 4.2 vs enemy 5.8. 2 of your soldiers fell, 1 enemy soldiers fell.',
-        'Melee round 6: The enemy is pressing hard. GA -45%. Attack: yours 3 vs enemy 4.6. 1 of your soldiers fell, 0 enemy soldiers fell.',
-        'Melee round 7: The enemy is pressing hard. GA -45%. Attack: yours 2.4 vs enemy 4.6. 1 of your soldiers fell, 1 enemy soldiers fell.',
-        'Melee round 8: The enemy is pressing hard. GA -45%. Attack: yours 1.8 vs enemy 3.3. 1 of your soldiers fell, 0 enemy soldiers fell.',
+        'Melee round 2: The enemy is pressing hard. Your archers hold their fire as your infantry advances. GA -45%. Attack: yours 8.4 vs enemy 12.6. 3 of your fighters fell, 2 enemy fighters fell.',
+        'Melee round 3: The enemy is pressing hard. GA -45%. Attack: yours 6.6 vs enemy 9.6. 2 of your fighters fell, 1 enemy fighters fell.',
+        'Melee round 4: The enemy is pressing hard. GA -45%. Attack: yours 5.4 vs enemy 8.3. 2 of your fighters fell, 2 enemy fighters fell.',
+        'Melee round 5: The enemy is pressing hard. GA -45%. Attack: yours 4.2 vs enemy 5.8. 2 of your fighters fell, 1 enemy fighters fell.',
+        'Melee round 6: The enemy is pressing hard. GA -45%. Attack: yours 3 vs enemy 4.6. 1 of your fighters fell, 0 enemy fighters fell.',
+        'Melee round 7: The enemy is pressing hard. GA -45%. Attack: yours 2.4 vs enemy 4.6. 1 of your fighters fell, 1 enemy fighters fell.',
+        'Melee round 8: The enemy is pressing hard. GA -45%. Attack: yours 1.8 vs enemy 3.3. 1 of your fighters fell, 0 enemy fighters fell.',
         '💀 The battle drags on — your forces are exhausted and retreat.',
     ]);
     expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: false,
@@ -120,20 +120,52 @@ test('a defeat with only melee soldiers', () => {
     expect(settlement.populationSizeInternal.baseValue).toBeCloseTo(population - 5 - 3);
 });
 
-test('only archers: they can win the melee without any losses', () => {
+test('only archers: nobody protects them in the melee', () => {
     const { event } = startBattle({ 'short bows': 12 }, 7);
     fight(event, ['move_in', ...repeat('clash', 5)]);
     expect(readLog(event)).toEqual([
         'Your archers hold their fire as your infantry advances into the fray.',
-        'Melee round 1: The enemy is pressing hard. Your archers hold their fire as your infantry advances. Attack: yours 2.9 vs enemy 10.2. 0 of your soldiers fell, 0 enemy soldiers fell.',
-        'Melee round 2: The enemy is pressing hard. Attack: yours 5.8 vs enemy 10. 0 of your soldiers fell, 2 enemy soldiers fell.',
-        'Melee round 3: The enemy is pressing hard. Attack: yours 5.8 vs enemy 7.4. 0 of your soldiers fell, 1 enemy soldiers fell.',
-        'Melee round 4: The enemy is pressing hard. Attack: yours 5.8 vs enemy 6.1. 0 of your soldiers fell, 2 enemy soldiers fell.',
-        'Melee round 5: Your forces have the upper hand. Attack: yours 5.8 vs enemy 3.5. 0 of your soldiers fell, 1 enemy soldiers fell.',
-        'Melee round 6: Your forces have the upper hand. Attack: yours 5.8 vs enemy 2.2. 0 of your soldiers fell, 1 enemy soldiers fell.',
-        '⚔ The bandits flee! Victory!',
+        'Melee round 1: The enemy is pressing hard. Your archers hold their fire as your infantry advances. Attack: yours 2.9 vs enemy 10.2. 0 of your fighters fell, 0 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',
+        'Melee round 2: The enemy is pressing hard. Attack: yours 4.8 vs enemy 10. 0 of your fighters fell, 1 enemy fighters fell. Without fighters to protect them, 3 of your archers fell.',
+        'Melee round 3: The enemy is pressing hard. Attack: yours 3.4 vs enemy 8.7. 0 of your fighters fell, 1 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',
+        'Melee round 4: The enemy is pressing hard. Attack: yours 2.4 vs enemy 7.4. 0 of your fighters fell, 1 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',
+        'Melee round 5: The enemy is pressing hard. Attack: yours 1.4 vs enemy 6.1. 0 of your fighters fell, 0 enemy fighters fell. Without fighters to protect them, 1 of your archers fell.',
+        'Melee round 6: The enemy is pressing hard. Attack: yours 1 vs enemy 6.1. 0 of your fighters fell, 0 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',
+        '💀 Your forces are overwhelmed!',
     ]);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, report: { casualties: 0, dead: 0, injured: 0, weapons: [] } });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, report: { casualties: 12 } });
+});
+
+test('fighters fall first, and what is left over hits the archers, in the same round and on both sides', () => {
+    const troops = { 'iron spears': 3, 'short bows': 5 };
+    const { event } = startBattle(troops, 1);
+    const { playerArmy, enemyArmy } = getBattle(event);
+    const fall = ({ bows, melee }) => [melee.fallen, bows.fallen];
+    const hit = (army, attack) => {
+        const battle = getBattle(event);
+        battle.hit(army.melee, { currentValue: attack }, 4);
+        return battle.hitUnprotectedArchers(army).currentValue;
+    };
+    expect(hit(playerArmy, 9)).toBe(0); // 2.25 casualties
+    expect(fall(playerArmy)).toEqual([2, 0]);
+    expect(hit(playerArmy, 9)).toBe(1); // 2.5 left: the last fighter, 1 archer, and half a casualty for the next round
+    expect(fall(playerArmy)).toEqual([3, 1]);
+    expect(hit(playerArmy, 2)).toBe(1);
+    expect(hit(playerArmy, 1000)).toBe(3); // Never more than there are
+    expect(fall(playerArmy)).toEqual([3, 5]);
+
+    const numFighters = enemyArmy.melee.count;
+    expect(enemyArmy.bows.count).toBeGreaterThan(1);
+    expect(hit(enemyArmy, 4*(numFighters + 1))).toBe(1);
+    expect(fall(enemyArmy)).toEqual([numFighters, 1]);
+});
+
+test('a strong army also defeats the enemy archers', () => {
+    const { event } = startBattle({ 'steel long swords': 8 }, 3);
+    fight(event, ['move_in', ...repeat('clash', 8)]);
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true });
+    expect(getBattle(event).enemyArmy.bows.fallen).toBeGreaterThan(0);
+    expect(readLog(event).some(line => /\d unprotected enemy archers fell/.test(line))).toBe(true);
 });
 
 test('manoeuvres', () => {

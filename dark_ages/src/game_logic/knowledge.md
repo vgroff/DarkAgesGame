@@ -556,10 +556,10 @@ Rolls a severity of 1-3 and a success roll, and calculates the damage with Varia
 | severity scale | | 0.6 / 1.0 / 1.6 |
 | severity floor | `0.18 × severity` | 0.18 / 0.36 / 0.54 |
 | raw health damage | `3 × 0.07 × (2 − 0.7 × successNumber) × scale` | varies |
-| health damage | `floor + raw damage`, at most 1 | |
+| health damage | the larger of floor and raw damage, at most 1 | |
 | health modifier | `1 − health damage` | multiplies health |
 
-`successNumber` is `successToNumber(rollSuccess(0.5), 2)`: −3, −1, 1 or 3. The health damage was probably meant to be the larger of the two instead of the sum, see Known Bugs in `dark_ages/knowledge.md`.
+`successNumber` is `successToNumber(rollSuccess(0.5), 2)`: −3, −1, 1 or 3.
 
 ### `HarvestEvent`
 - Covers all settlements with the same bonus objects, so every settlement has the same weather
@@ -573,7 +573,7 @@ Rolls a severity of 1-3 and a success roll, and calculates the damage with Varia
 The player can pay tribute, fight, or do nothing (then they raid). `occurrence` also has `tributePaid`, `raidSummary` or `battle` then, depending on the choice, for the pop-up.
 
 **`Battle`** (`battle.js`): `advance(action)` plays a round. `buildPlayerArmy()` and `buildBanditArmy()` make the `Army`s, each with `bows` and `melee` `Troops`.
-- The phase is `skirmish` (the archers shoot at each other, after both leaders have rolled on strategy for a better position), then `clash` (everybody attacks, but only the fighters get hurt; the archers support them). The player decides when to move in, or the enemy charges when it has no archers left.
+- The phase is `skirmish` (the archers shoot at each other, after both leaders have rolled on strategy for a better position), then `clash` (everybody attacks; the fighters fall first, and once there are none left, the rest of the casualties are archers, already in the same round). The player decides when to move in, or the enemy charges when it has no archers left.
 - Casualties are the attack divided by the strength needed per casualty (3 for bows, 4 in melee), so the stronger side kills more in absolute terms. Fractions carry over to the next round.
 - The enemy flees when 25% of its strength is left. The player loses without any soldiers left, or after 8 rounds.
 - `strength` of `Troops` has a modifier for each type of unit and one for the fraction that survives, so that the tooltip shows both. Use `takeCasualties()`, don't change `strength` directly.
