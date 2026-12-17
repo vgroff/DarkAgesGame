@@ -9,6 +9,7 @@ import { addition } from '../variable/modifier';
 import { Variable } from '../variable/variable';
 import { Farm } from './building';
 import { makeVillage, nextDay, setUpEnvironment, setValue } from './resourceTestHelpers';
+import { usePriority } from './allocation';
 import { applyRationingModifiers, getBasePopDemands } from './rationing';
 import { Resources } from './resource';
 
@@ -113,7 +114,7 @@ describe('In a settlement', () => {
             wanted: resource => find(settlement.rationsDemanded, resource),
             received: resource => find(settlement.rationsAchieved, resource),
             /** What people take from the storage each day */
-            eaten: resource => village.storage(resource).demands.find(d => d.priority === 2).totalDemand.currentValue,
+            eaten: resource => village.storage(resource).demands.find(({ user }) => user.priority === usePriority.citizens).taken.currentValue,
         };
     };
 
