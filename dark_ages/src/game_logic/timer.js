@@ -37,10 +37,12 @@ export class Timer extends Variable {
     }
     unforceStopTimer(reason) {
         const index = this.forceStops.indexOf(reason);
-        if (index > -1) {
-            this.forceStops.splice(index, 1); // 2nd parameter means remove one item only
+        if (index === -1) {
+            return; // Nothing changes, and restarting a running clock would make it tick twice
         }
-        if (this.started) {
+        this.forceStops.splice(index, 1); // 2nd parameter means remove one item only
+        // A clock that was running before goes on, once nothing stops it any more
+        if (this.started && !this.isForceStopped()) {
             this.started = false;
             this.startTimer();
         }

@@ -312,7 +312,7 @@ With `daysInYear = 12`, each season is exactly 3 days.
 
 ### Known Issues
 - `Timer.timerNumber` is a static counter that increments every time a `Timer` is constructed, including dummy timers in `default_buildings.js` — the counter is not meaningful
-- `stopTimer()` checks `!this.isForceStopped()` before clearing the interval, so if force-stopped, `stopTimer()` is a no-op — this means `unforceStopTimer` must restart the timer manually (which it does via `this.started = false; this.startTimer()`)
+- `stopTimer()` checks `!this.isForceStopped()` before clearing the interval, so if force-stopped, `stopTimer()` is a no-op: pausing during a forced stop does nothing. `unforceStopTimer` restarts a clock that was running once the last forced stop is lifted (`this.started = false; this.startTimer()`), and ignores a reason that isn't there
 
 ### Developer Notes
 - **Force-stop on first day**: ✅ **Implemented**. `Character` constructor calls `gameClock.forceStopTimer(reason)` when `isPlayer=true`. `checkTraitsComplete()` is called after every `addTrait`/`removeTrait`; it releases the stop once all 5 trait groups are filled, and re-applies it if a trait is removed leaving a group empty.
