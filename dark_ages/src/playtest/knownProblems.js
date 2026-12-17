@@ -1,8 +1,40 @@
 /**
- * Problems that the checks find, but that have been looked at already. Each matches only that problem. Remove an entry
- * when it is fixed, so that the checks warn if it comes back.
+ * Problems that the checks find, but that have been looked at already, so that only new ones stand out. Each should
+ * match as little else as possible. Remove an entry when it is fixed, so that the checks warn if it comes back.
+ *
+ * `where` says where it is described: "quirk 1.3" is in the catalogue of quirks in game_logic/settlement/knowledge.md,
+ * "Known Bugs" is in the knowledge.md of dark_ages, and "here" means that these checks found it.
  */
-export const KNOWN_PROBLEMS = [];
+import { NEW_NUMBERS } from './changeChecks';
+
+export const KNOWN_PROBLEMS = [
+    {
+        id: 'undefined in tooltip', where: 'quirk 3.7',
+        description: 'After building or researching something, the tooltip of the stock says "Turn start + undefined".',
+        matches: ({ check, actual }) => check === 'broken text' && actual.includes('Turn start + undefined'),
+    },
+    {
+        id: 'income of the next day', where: 'quirk 1.3',
+        description: 'The treasury goes to the next day after the storages, so it gets the market income of the next day.',
+        matches: ({ check }) => check === 'money conservation',
+    },
+    {
+        id: 'numbers of the next day', where: 'quirks 1.4 and 4.1',
+        description: 'New inhabitants, happiness, health, seasons and events of the new day already count when the goods of the old day are added up.',
+        matches: ({ check, explanation }) => check === 'day change' && explanation.includes(NEW_NUMBERS),
+    },
+    {
+        id: 'lost output', where: 'quirks 1.1 and 1.2',
+        description: 'If an input runs out, the buildings have used it up but their output of that day is lost.',
+        matches: ({ check, about }) => check === 'input without output' && about.includes('at the end of the day'),
+    },
+    {
+        id: 'growth counted twice', where: 'Known Bugs, ChangePopulationBonus',
+        description: 'When an event adds or kills people, the growth of that day is added as well.',
+        matches: ({ check, about, actual, expected }) => ['effect size', 'promised cost'].includes(check) && /^(population change|change of population)/.test(about)
+            && typeof expected === 'number' && expected !== 0 && Math.abs(actual - expected) < Math.max(1, 0.05 * Math.abs(expected)),
+    },
+];
 
 /** The id of the known problem that this is, or null. */
 export function findKnownProblem(problem, game) {

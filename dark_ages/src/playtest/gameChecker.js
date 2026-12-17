@@ -19,6 +19,7 @@ import { checkEventText, checkScreens, checkText, checkVariableTexts } from './t
 import { describeVariable } from './variablePaths';
 
 const MAX_LOOSE_SUBSCRIPTIONS = 40; // More than at the start. Effects that fade need a few, for as long as they last.
+const MAX_WORKER_CHANGES = 3000; // In one action or day
 
 export class GameChecker {
     /** @param {boolean} [options.checkScreens] read the whole UI once a day, the slowest check */
@@ -33,6 +34,8 @@ export class GameChecker {
         this.recorder = new BankingRecorder(game);
         this.effects = new EffectTracker(game, this.report);
         this.found = findVariablesAndModifiers(game);
+        this.workerChanges = 0; // In the action or day that is going on now
+        game.settlements.forEach(settlement => this._stopEndlessLoops(settlement));
         this.looseSubscriptions = countLooseSubscriptions(this.found);
         this.subscriptionLimits = new Map(); // Variable -> number at which to report it again
     }
@@ -40,6 +43,15 @@ export class GameChecker {
     detach() {
         this.recorder.detach();
         this.effects.detach();
+        this.game.settlements.forEach(settlement => { delete settlement.addWorkersToBuilding; });
+    }
+    /** Settlement.adjustJobs() can go on forever, and then no check could report anything. */
+    _stopEndlessLoops(settlement) {
+        settlement.addWorkersToBuilding = (...args) => {
+            this.workerChanges += 1;
+            if (this.workerChanges > MAX_WORKER_CHANGES) throw Error('endless loop of changing workers');
+            return Object.getPrototypeOf(settlement).addWorkersToBuilding.apply(settlement, args);
+        };
     }
 
     /** Check the game as it is. act() and nextDay() already do this, so it is only needed at the start. */
@@ -63,7 +75,7 @@ export class GameChecker {
     nextDay() {
         return this._collect(() => {
             const before = takeSnapshot(this.game, this.found);
-            this.recorder.clear();
+            this.recorder.start();
             this._run('next day', () => this.game.gameClock.forceTick());
             this.found = findVariablesAndModifiers(this.game);
             checkDayChange(this.game, before, this.recorder, this.report);
@@ -104,6 +116,7 @@ export class GameChecker {
         console.warn = console.error = (...args) => messages.push(args.map(arg => arg instanceof Error ? arg.message : String(arg)).join(' '));
         const { fileLog } = Logger.getLogger();
         const logStart = fileLog.length;
+        this.workerChanges = 0;
         try {
             fn();
         } catch (thrown) {

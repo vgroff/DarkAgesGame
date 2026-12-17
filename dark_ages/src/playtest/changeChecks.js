@@ -5,7 +5,10 @@ import { Cumulator } from '../game_logic/UIUtils';
 import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
 
+export const NEW_NUMBERS = 'It already used numbers of the new day';
+
 const getTreasuries = game => [...new Set(game.settlements.map(settlement => settlement.leader.faction.treasury))];
+const readModifiers = ({ modifiers }) => ({ supplies: modifiers.filter(({ variable }) => variable).map(({ variable }) => ({ variable, amount: variable.currentValue })) });
 const sum = flows => flows.reduce((total, { amount }) => total + amount, 0);
 
 /** The goods that go in and out of a storage today. */
@@ -29,7 +32,7 @@ function readFlows(settlement, storage) {
 export class BankingRecorder {
     constructor(game) {
         this.game = game;
-        this.watched = new Set();
+        this.watched = new Map(); // Cumulator -> function that reads what goes in and out
         this.bankings = new Map(); // Cumulator -> { from, to, and the flows if it is a storage }
         this.attach();
     }
@@ -43,9 +46,9 @@ export class BankingRecorder {
         }
         getTreasuries(this.game).forEach(treasury => this._watch(treasury));
     }
-    _watch(variable, readExtra = () => ({})) {
+    _watch(variable, readExtra = () => readModifiers(variable)) {
         if (this.watched.has(variable)) return;
-        this.watched.add(variable);
+        this.watched.set(variable, readExtra);
         variable.aggregate = (...args) => {
             const entry = { from: variable.baseValue, ...readExtra() };
             Cumulator.prototype.aggregate.apply(variable, args);
@@ -53,11 +56,13 @@ export class BankingRecorder {
             this.bankings.set(variable, { ...entry, to: variable.valueAtTurnStart });
         };
     }
-    clear() {
+    /** Call this just before the next day. */
+    start() {
+        this.evening = new Map([...this.watched].map(([variable, readExtra]) => [variable, readExtra()]));
         this.bankings = new Map();
     }
     detach() {
-        this.watched.forEach(variable => { delete variable.aggregate; });
+        this.watched.forEach((_, variable) => { delete variable.aggregate; });
         this.watched.clear();
     }
 }
@@ -97,7 +102,7 @@ export function checkDayChange(game, before, recorder, report) {
     const expectedDay = before.day + (before.isStopped ? 0 : 1);
     if (day !== expectedDay) report({ check: 'clock', severity: 'error', about: 'day', actual: day, expected: expectedDay });
     if (before.isStopped) return;
-    for (const variable of recorder.watched) {
+    for (const variable of recorder.watched.keys()) {
         const banking = recorder.bankings.get(variable);
         const shown = before.values.get(variable);
         if (!shown) continue; // Made today
@@ -105,13 +110,24 @@ export function checkDayChange(game, before, recorder, report) {
             report({ check: 'day change', severity: 'error', about: describeVariable(game, variable), actual: 'not updated', expected: 'updated once a day' });
         } else if (!isClose(banking.to, shown.current, 2e-3, 0.01)) {
             report({
-                check: 'day change', severity: 'error', about: describeVariable(game, variable), actual: banking.to, expected: shown.current,
-                explanation: `The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}.`,
+                check: 'day change', severity: 'warning', about: describeVariable(game, variable), actual: banking.to, expected: shown.current,
+                explanation: `The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}. ${describeCause(game, banking, recorder.evening.get(variable), shown.base)}`,
             });
         }
     }
     game.settlements.forEach(settlement => checkGoodsOfTheDay(game, settlement, recorder.bankings, report));
     checkMoneyOfTheDay(game, recorder.bankings, report);
+}
+
+/** Which goods that go in and out were already different from the evening before when it was added up. */
+function describeCause(game, { from, supplies = [], demands = [] }, evening, eveningStock) {
+    const getAmount = (flows = [], variable) => (flows.find(flow => flow.variable === variable) || { amount: 0 }).amount;
+    const describe = (flows, eveningFlows, verb) => flows
+        .filter(({ variable, amount }) => !isClose(getAmount(eveningFlows, variable), amount, 2e-3, 0.005))
+        .map(({ variable, amount }) => `${describeVariable(game, variable)} ${verb} ${amount.toFixed(2)} instead of ${getAmount(eveningFlows, variable).toFixed(2)}`);
+    const oneOff = isClose(from, eveningStock) ? [] : [`a one-off change of ${(from - eveningStock).toFixed(2)} came first`];
+    const changes = [...oneOff, ...describe(supplies, evening.supplies, 'gave'), ...describe(demands, evening.demands, 'took')];
+    return changes.length > 0 ? `${NEW_NUMBERS}: ${changes.join(', ')}.` : 'Nothing that goes in or out explains it.';
 }
 
 /** Stock changes by exactly what goes in and out, and each building really used the inputs for the output that arrived. */

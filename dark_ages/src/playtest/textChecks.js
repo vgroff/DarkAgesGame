@@ -33,12 +33,13 @@ export function checkScreens(game, report) {
             report({ check: 'broken screen', severity: 'error', about: name, actual: `an error: ${error.message}`, expected: 'a screen' });
         }
     };
-    for (const settlement of game.settlements) {
+    game.settlements.forEach((settlement, i) => {
+        const owner = `settlement ${i + 1}`; // Names can change
         ['production', 'trading', 'military'].forEach((name, tab) => (
-            check(`${name} screen of ${settlement.name}`, SettlementComponent, { settlement, game, setSelected: () => {} }, { tab })
+            check(`${name} screen of ${owner}`, SettlementComponent, { settlement, game, setSelected: () => {} }, { tab })
         ));
-        check(`character screen of ${settlement.leader.name}`, CharacterComponent, { character: settlement.leader });
-    }
+        check(`character screen of ${owner}`, CharacterComponent, { character: settlement.leader });
+    });
     check('research screen', FactionResearchComponent, { faction: game.playerCharacter.faction, internalTimer: game.gameClock });
     check('top bar', HUD, { treasury: game.treasury, gameClock: game.gameClock, harvestEvent: game.harvestEvent });
 }

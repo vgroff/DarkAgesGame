@@ -2,6 +2,7 @@
  * Finds everything that belongs to a game, and works out again what its Variables should be.
  * Nothing in here changes the game.
  */
+import { roundNumber } from '../game_logic/utils';
 import { AggregatorModifier } from '../game_logic/variable/aggregator';
 import { AbstractModifier, VariableModifier } from '../game_logic/variable/modifier';
 import { TrendingVariable } from '../game_logic/variable/trendingVariable';
@@ -66,13 +67,15 @@ export function applyModifier(modifier, value, displayRound) {
 
 /** The value that a Variable should have now. */
 export function expectedValue(variable) {
-    const target = valueFromModifiers(variable);
-    if (!(variable instanceof TrendingVariable)) return target;
+    if (!(variable instanceof TrendingVariable)) return valueFromModifiers(variable);
+    // Rounded at the same points as in the game, as there is a jump when it gets close to the target
+    const round = value => roundNumber(value, variable.trendingRoundTo);
+    const target = round(valueFromModifiers(variable));
     const start = variable.trendingValueAtTurnStart;
     const speed = target < start ? variable.trendingDownSpeed || variable.trendingSpeed
         : target > start ? variable.trendingUpSpeed || variable.trendingSpeed
         : 1;
-    const value = start + speed * (target - start);
+    const value = round(speed * target + (1 - speed) * start);
     return Math.abs(value - target) < variable.smallestTrend ? target : value;
 }
 
