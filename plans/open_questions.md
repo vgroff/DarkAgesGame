@@ -108,3 +108,18 @@ The AI is now about twice as good as before, and loses no settlement in the trai
 28. **Don't reshuffle for nothing.** In the game, the AI should only move workers if it gains at least 5%. Measured: 2.9% of workers move per day instead of 3.7%, for almost the same score.
     *Suggestion: yes, once it is used in the game.* - probe this at least, I'm a bit concerned about the discontinuity there
     **→ Will do: I'll have it measured how often a settlement sits near the threshold and flips, and compare a smooth version (moving only some of the workers, in proportion to the gain).**
+
+## New, from the command line and the bug fixes (18 December, night)
+
+29. **Total rebellion support never goes down.** In one game it reached 0.7 by day 9, while support was negative, and then stayed there for 90 days with the "rebellion risk 70%" warning, although support was positive the whole time.
+    *Suggestion: let it go down slowly while support is positive, e.g. by the same rule that makes it go up.*
+30. **Health can go above 1** (1.06-1.26 by day 100 in one game).
+    *Suggestion: fine, if good food and an apothecary are meant to make people healthier than "normal". Otherwise cap it at 1.*
+31. **The population barely grows**: 40-41 people for 100 days, with 9-10 free homes, at 1.0006 per day.
+    *Suggestion: look at it with the LLM playtests first, as balance.*
+32. **Immigration in the population change.** The comment says immigration × (1 + growth) − decline, but the code does (1 + growth − decline) × immigration. The same while immigration is 1, which it always is now.
+    *Suggestion: decide when immigration is used; until then, make the comment say what the code does.*
+33. **The two coal mines in the Mountains look the same on screen.**
+    *Suggestion: call the terrain's one "Mountain coal mine".*
+34. **If your own village rebels**, its new NPC leader doesn't research; only Village 2 does.
+    *Suggestion: every NPC-led settlement researches.*
