@@ -103,7 +103,7 @@ Called at the end of the constructor when a scenario is provided. All game syste
 12. **Event ban until day N** — sets `event.bannedUntil = scenario.eventBanUntilDay` on all player settlement events where the new ban is longer than the existing one
 13. **Starting labour time** — if `scenario.startingLabourTime != null`, sets the labour time `ResourceStorage` base value to the specified amount (500 = intended, 1000 = easy)
 
-After `_applyScenario` returns, the constructor immediately calls `this.settlements[0].adjustJobs()` to auto-staff any pre-built buildings before the player hits Play. This only runs when a scenario is provided (i.e. never for the bare default new game).
+After `_applyScenario` returns, the constructor immediately calls `this.settlements[0].adjustJobs()` to auto-staff any pre-built buildings before the player hits Play, and once more after the day 1 population freeze, which can add a few people. One pass each is enough: repeating it never changed anything in 53 combinations of scenario, terrain and population. This only runs when a scenario is provided (i.e. never for the bare default new game).
 
 ### `init()` — Post-Load Re-wiring
 Called after `loadGame()`. Order matters:

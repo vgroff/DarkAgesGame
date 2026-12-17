@@ -367,7 +367,7 @@ describe('Settlement — adjustJobs', () => {
     test('adjustJobs assigns workers to buildings (unemployed becomes 0 or negative)', () => {
         const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);
-        // SETTLEMENT_TEST_SCENARIO calls adjustJobs at the end of _applyScenario
+        // SETTLEMENT_TEST_SCENARIO calls adjustJobs after _applyScenario
         expect(s.unemployed.currentValue).toBe(0);
     });
 

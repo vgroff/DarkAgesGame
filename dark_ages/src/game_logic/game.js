@@ -151,8 +151,8 @@ class Game {
         if (scenario) {
             Logger.info('Applying scenario', { id: scenario.id || 'custom' });
             this._applyScenario(scenario);
-            // Auto-assign workers once so pre-built buildings are staffed before the player
-            // hits Play. Only runs for non-default scenarios (i.e. whenever _applyScenario
+            // Auto-assign workers so pre-built buildings are staffed before the player
+            // hits Play. Once is enough, as everything above is settled by now. Only runs for non-default scenarios (i.e. whenever _applyScenario
             // is called), since the default new game has no pre-built structures to staff.
             this.settlements[0].adjustJobs();
         }
@@ -187,19 +187,11 @@ class Game {
         // The pop freeze modifiers clamp populationSizeChange to 1, which causes
         // populationSizeInternal to recalculate to its startingValue (e.g. 80.65 for
         // banditRaid). This may increase populationSizeExternal above what it was when
-        // adjustJobs() ran in _applyScenario, leaving some workers unemployed.
+        // adjustJobs() ran above, leaving some workers unemployed.
         // Re-run adjustJobs() for all player settlements to fill any new vacancies.
         if (scenario) {
             this.settlements.forEach(s => {
-                if (s.unemployed?.currentValue > 0) {
-                    let prevU = null;
-                    for (let i = 0; i < 5; i++) {
-                        s.adjustJobs();
-                        const u = s.unemployed?.currentValue ?? 0;
-                        if (u === prevU) break;
-                        prevU = u;
-                    }
-                }
+                if (s.unemployed?.currentValue > 0) s.adjustJobs();
             });
         }
 
@@ -602,21 +594,6 @@ class Game {
                 Logger.debug('Scenario: set starting labour time', { amount: scenario.startingLabourTime });
             }
         }
-
-        // ── 14. Auto-assign workers ────────────────────────────────────────────
-        // Run adjustJobs() in a loop until stable (unemployed unchanged between passes).
-        // Multiple passes are needed because the Variable cascade may not have fully
-        // settled after the first pass (e.g. building size modifiers propagating).
-        let prevUnemployed = null;
-        for (let i = 0; i < 5; i++) {
-            playerSettlement.adjustJobs();
-            const u = playerSettlement.unemployed?.currentValue ?? 0;
-            if (u === prevUnemployed) break;
-            prevUnemployed = u;
-        }
-        Logger.debug('Scenario: auto-assigned workers after scenario apply', {
-            unemployed: playerSettlement.unemployed?.currentValue,
-        });
     }
 
     initEvents() {
