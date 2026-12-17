@@ -21,7 +21,7 @@ import { CliError } from './session';
 // ─── Finding things by name ───────────────────────────────────────────────────
 
 const settlementOf = game => getPlayerSettlement(game);
-const buildingOptions = game => settlementOf(game).getBuildings().map(building => ({ names: [titleCase(building.displayName), building.name], value: building.name }));
+const buildingOptions = game => settlementOf(game).getBuildings().map(building => ({ names: [titleCase(building.id !== building.name ? building.id : building.displayName), building.displayName, building.name], value: building.id }));
 const findBuilding = (game, typed) => findOption(typed, buildingOptions(game), 'building');
 const resourceOptions = list => list.map(resource => ({ names: [resource.name], value: resource.name }));
 const findAnyResource = (typed) => findOption(typed, resourceOptions(Object.values(Resources)), 'good');
@@ -61,7 +61,7 @@ export const ACTIONS = {
             const { name, number } = splitNumber(words);
             const building = findBuilding(game, name);
             const { value, isChange } = readNumber(number, 'The number of workers');
-            const filled = settlementOf(game).getBuildingByName(building).filledJobs;
+            const filled = settlementOf(game).getBuildingById(building).filledJobs;
             const change = isChange ? value : value - (filled ? filled.currentValue : 0);
             if (change === 0) throw new CliError('That is already the number of workers');
             return [{ type: change > 0 ? 'addWorkers' : 'removeWorkers', building, amount: Math.abs(change) }];
@@ -295,7 +295,9 @@ function showHistory({ game, file }) {
 function listCandidates(game) {
     const settlement = settlementOf(game);
     const buildings = settlement.getBuildings().filter(building => building.unlocked);
-    const name = building => simplify(building.displayName) === simplify(building.name) ? building.name : building.displayName.toLowerCase();
+    // The id, where it differs from the name: the Mountains have a second coal mine, the "mountain coal mine"
+    const name = building => building.id !== building.name ? building.id
+        : simplify(building.displayName) === simplify(building.name) ? building.name : building.displayName.toLowerCase();
     const candidates = [];
     const add = (command, move) => candidates.push({ command, move });
     const readMoves = ACTIONS.read.toMoves;
@@ -309,10 +311,10 @@ function listCandidates(game) {
     if (traitsMissing > 0) LEADER_PRESETS.forEach(({ name }) => add(`preset ${name}`, { type: 'choosePreset', preset: name }));
     for (const building of buildings) {
         const types = ['build', 'demolish', ...(building.upgrades[building.currentUpgradeIndex] ? ['upgrade'] : []), ...(building.currentUpgradeIndex > 0 ? ['downgrade'] : [])];
-        types.forEach(type => add(`${type} ${name(building)}`, { type, building: building.name }));
+        types.forEach(type => add(`${type} ${name(building)}`, { type, building: building.id }));
         if (building.totalJobs && building.totalJobs.currentValue > 0) {
-            add(`assign ${name(building)} +1`, { type: 'addWorkers', building: building.name, amount: 1 });
-            add(`assign ${name(building)} -1`, { type: 'removeWorkers', building: building.name, amount: 1 });
+            add(`assign ${name(building)} +1`, { type: 'addWorkers', building: building.id, amount: 1 });
+            add(`assign ${name(building)} -1`, { type: 'removeWorkers', building: building.id, amount: 1 });
         }
     }
     settlement.rationResources.filter(resource => canMake(settlement, resource)).forEach(({ name }) => {

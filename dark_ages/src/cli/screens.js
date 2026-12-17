@@ -102,7 +102,7 @@ export function showBuildings(game, settlement, { details = false } = {}) {
     return settlement.getBuildings().filter(building => building.unlocked).map(building => {
         if (!details) return showBuildingLine(game, settlement, building);
         const { tooltips } = readScreen(BuildingComponent, getBuildingProps(game, settlement, building));
-        const lines = [`${titleCase(building.displayName)} (${building.name})`, indent(tidy(tooltips[0] || ''))];
+        const lines = [`${titleCase(building.displayName)} (${building.id})`, indent(tidy(tooltips[0] || ''))];
         lines.push(`  Build: ${inLine(building.getBuildText(settlement.resourceStorages).join('\n'), ', ')}`);
         const upgradeText = building.getUpgradeText(settlement.resourceStorages);
         lines.push(`  Upgrade: ${upgradeText.length > 0 ? inLine(upgradeText.join('\n'), ', ') : 'no further upgrade'}`);
