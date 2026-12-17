@@ -468,16 +468,6 @@ describe('4. unclear', () => {
         });
     });
 
-    test('buying into a full storage buys high and sells low', () => {
-        const { marketFor, storage, game } = makeQuietVillage({ stock: { iron: 400 } });
-        const market = marketFor(iron);
-        setValue(market.buyProp, 0.2);
-        expect(storage(iron).amount.currentValue).toBe(400);
-        expect(game.treasury.currentValue).toBeCloseTo(
-            1000 - 8 * (market.marketBuyPrice.currentValue - market.marketSellPrice.currentValue)
-        );
-    });
-
     test('you can buy more than you can pay for, once', () => {
         // Why: buying isn't limited by the treasury. Being in debt stops it, from the next day
         const village = makeQuietVillage({ stock: { iron: 100 } });

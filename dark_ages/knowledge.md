@@ -308,6 +308,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `tradeFactor` (boosted by roads, never below 0) determines max trade volume and price spread, with diminishing returns
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)
+- Only what fits in the storage is bought: the room takes the stock at the start of the day, what is made and what is used today into account (`roomToBuy`, see `src/game_logic/settlement/knowledge.md`)
 - Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier. While bankrupt, the player can't buy more (the Buy button says why), but can sell and buy less. What was chosen is still shown, and is bought again once the debts are paid
 - `netMarketIncome` feeds into the `treasury` of the settlement leader's faction via `SumAggModifier`
 

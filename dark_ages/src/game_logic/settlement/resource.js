@@ -41,6 +41,10 @@ export class ResourceStorage {
         this.supply = new VariableModifier({name: `${this.resource.name} daily production`, startingValue:0, type:addition, modifiers:[]});
         this.demand = new VariableModifier({name: `${this.resource.name} daily demand`, startingValue:0,  type:subtraction, modifiers:[]});
         this.change = new Variable({name: "prospective change", startingValue:0,  type:subtraction, modifiers:[this.supply, this.demand]})
+        // What the market looks at to buy only what fits, see Market. Not the purchases themselves, or they would depend on themselves.
+        this.startOfDay = new Variable({name: `${this.resource.name} at the start of the day`, startingValue: 0});
+        this.supplyBesidesPurchases = new Variable({name: `${this.resource.name} added today, besides purchases`, startingValue: 0});
+        this.wantedToday = new Variable({name: `${this.resource.name} that everyone wants today`, startingValue: 0}); // The allocator sets it
         let amountProps = {name: `${this.resource.name} amount`, startingValue: this.resource.startingAmount || 0,
         min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, timerPriority: bankingOrder.storages,
         minRelativeChange: 0, // Otherwise a small supply never reaches a large stock
@@ -115,6 +119,7 @@ export class ResourceStorage {
             return;
         }
         const base = this.amount.baseValue;
+        this.startOfDay.setNewBaseValue(base, 'in storage at the start of the day, with what was added or used since');
         const net = this.supply.variable.currentValue - this.demand.variable.currentValue;
         const maxStorage = this.totalStorage.currentValue;
         const excess = Math.max(0, base + net - maxStorage);
@@ -136,9 +141,12 @@ export class ResourceStorage {
     stockAndOutsideSupply() {
         return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, this.getStock());
     }
-    /** For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser(). */
-    addSupply(supplyVariable) {
-        this.addSupplyModifier(supplyVariable);
+    /**
+     * For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser().
+     * @param isPurchase purchases don't count for the room that there is to buy, see Market
+     */
+    addSupply(supplyVariable, isPurchase = false) {
+        this.addSupplyModifier(supplyVariable, isPurchase);
         this.outsideSupplies.push(supplyVariable);
         this.supplySubscriptions.set(supplyVariable, supplyVariable.subscribe(indent => this.updateDemands(indent)));
         this.allocator.usersChanged();
@@ -149,11 +157,15 @@ export class ResourceStorage {
         this.removeSupplyModifier(supplyVariable);
         this.allocator.usersChanged();
     }
-    addSupplyModifier(supplyVariable) {
-        this.supply.variable.addModifier(new VariableModifier({variable: supplyVariable, type:addition}));
+    addSupplyModifier(supplyVariable, isPurchase = false) {
+        const totals = isPurchase ? [this.supply.variable] : [this.supply.variable, this.supplyBesidesPurchases];
+        totals.forEach(total => total.addModifier(new VariableModifier({variable: supplyVariable, type:addition})));
     }
     removeSupplyModifier(supplyVariable) {
-        this.supply.variable.removeModifier(this.supply.variable.modifiers.find(modifier => modifier.variable === supplyVariable));
+        [this.supply.variable, this.supplyBesidesPurchases].forEach(total => {
+            const modifier = total.modifiers.find(modifier => modifier.variable === supplyVariable);
+            if (modifier) total.removeModifier(modifier);
+        });
     }
 }
 

@@ -493,7 +493,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 1. The population is banked before the food, so someone who arrives overnight already ate the day before.
 2. ~~A trade delivery that doesn't fit is lost.~~ Decided: it is sold like other overflow, see `deliver()`. Weapons of disarmed soldiers that don't fit are still lost.
 3. ~~Overflow is sold without the trade limit.~~ Decided: it shares the limit of normal sales, and the rest is lost. Still sold when bankrupt.
-4. Buying into a full storage buys high and sells low, every day.
+4. ~~Buying into a full storage buys high and sells low, every day.~~ Fixed: only what fits is bought, see `market.js`.
 5. Buying isn't limited by the treasury, only stopped the day after it is below 0.
 6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
 7. ~~"Sell" while bankrupt can leave you buying and selling the same resource afterwards.~~ Fixed: Buy and Sell look at the amounts that you chose, not at the 0 of being bankrupt. Buying more is refused while bankrupt (`playerActions.js`), buying less and selling are not.
@@ -826,7 +826,9 @@ Per resource (only resources with `storageMultiplier` are tradeable):
 - `desiredSellProp`: Variable (0..marketAmountFactor) — player-set sell proportion
 - `buyProp`: Variable (0..marketAmountFactor) — player-set buy proportion; zeroed when bankrupt
 - `desiredSellAmount` = population × desiredSellProp
-- `buyAmount` = population × buyProp
+- `desiredBuyAmount` = population × buyProp
+- `buyAmount` = the smallest of `desiredBuyAmount` and `roomToBuy`: only what fits is bought
+- `roomToBuy` = storage − `startOfDay` − `supplyBesidesPurchases` + `wantedToday` (at least 0). These three Variables of the `ResourceStorage` leave the purchase out, so it doesn't depend on itself. `wantedToday` is the sum of what everyone wants at a full share (set in `ResourceAllocator.makeRounds()`), also the market's own sales; a building that lacks another input uses less, and then a little can still overflow. A full storage that is used every day buys exactly that use, every day
 - `actualSellPropProp`: from `resourceStorage.addDemand('market', desiredSellAmount, usePriority.market)`
 - `actualSellProp` = desiredSellProp × actualSellPropProp
 - `actualSellAmount` = population × actualSellProp

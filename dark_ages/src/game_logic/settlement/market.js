@@ -57,12 +57,25 @@ export class Market {
                 new VariableModifier({variable: this.population, type: addition}),
                 new VariableModifier({variable: desiredSellProp, type: multiplication}),
             ]});
-            let buyAmount = new Variable({name: `buying amount of ${resource.name}`, startingValue: 0, modifiers: [
+            let desiredBuyAmount = new Variable({name: `${resource.name} that you want to buy`, startingValue: 0, modifiers: [
                 new VariableModifier({variable: this.population, type: addition}),
                 new VariableModifier({variable: buyProp, type: multiplication}),
             ]});
+            // Only what fits is bought: the room at the start of the day, plus what is used today, minus what is added besides
+            // the purchase. The purchase itself is left out, so it doesn't depend on itself. When the storage is full, this
+            // buys what is used each day, so it doesn't go on and off.
+            const roomToBuy = new Variable({name: `room for buying ${resource.name}`, startingValue: 0, min: zero, modifiers: [
+                new VariableModifier({variable: resourceStorage.totalStorage, type: addition}),
+                new VariableModifier({variable: resourceStorage.startOfDay, type: subtraction}),
+                new VariableModifier({variable: resourceStorage.supplyBesidesPurchases, type: subtraction}),
+                new VariableModifier({variable: resourceStorage.wantedToday, type: addition}),
+            ]});
+            let buyAmount = new Variable({name: `buying amount of ${resource.name}`, startingValue: 0, modifiers: [
+                new VariableModifier({variable: desiredBuyAmount, type: addition}),
+                new VariableModifier({variable: roomToBuy, type: min, customPriority: 5}),
+            ]});
             let actualSellPropProp = resourceStorage.addDemand(`market`, desiredSellAmount, usePriority.market).proportion;
-            resourceStorage.addSupply(buyAmount);
+            resourceStorage.addSupply(buyAmount, true);
             let actualSellProp = new Variable({name: `actual selling % amount of ${resource.name}`, startingValue: 0, modifiers: [
                 new VariableModifier({variable: desiredSellProp, type: addition}),
                 new VariableModifier({variable: actualSellPropProp, type: multiplication}),
@@ -110,6 +123,8 @@ export class Market {
                 marketSellPrice,
                 marketBuyPrice,
                 buyProp,
+                desiredBuyAmount,
+                roomToBuy,
                 buyAmount,
                 desiredSellProp,
                 actualSellProp,
@@ -214,7 +229,7 @@ export class MarketResourceComponent extends UIBase {
             </span>}
             {buying && <span>
                 <VariableComponent variable={mr.buyProp} showMax={true} description="Proportion of population output you want to buy each day. Nothing is bought while you are bankrupt." /><br/>
-                <VariableComponent variable={mr.buyAmount} description="Units bought per day." /><br/>
+                <VariableComponent variable={mr.buyAmount} description="Units bought per day: only what fits in the storage." /><br/>
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}
             {mr.autoSellIncome.currentValue > 0 && <span><br/><VariableComponent variable={mr.autoSellIncome} description="Gold per day from selling what doesn't fit in the storage. Counts for the same trade limit as normal sales." /></span>}
