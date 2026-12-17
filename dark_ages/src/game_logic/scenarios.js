@@ -35,7 +35,7 @@ import {
  *   // --- Settlement setup ---
  *   startingPopulation: number,  // player settlement starting population (default 37)
  *   startingTreasury: number,    // starting treasury gold (default 10)
- *   startingResources: {         // extra resources to add on top of defaults
+ *   startingResources: {         // the amount of these resources, instead of the default
  *     [resourceName]: number     // e.g. { wood: 200, iron: 50 }
  *   },
  *   startingBuildingSizes: {     // force specific building sizes at start
