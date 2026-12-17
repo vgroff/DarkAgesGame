@@ -2,7 +2,7 @@ import {VariableModifier, multiplication, subtraction, division, makeTextFile, p
 import { Logger } from '../logger.js';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
 import { Resources, ResourceStorage } from './resource.js';
-import { MilitaryUnits } from './military.js';
+import { Army } from './army.js';
 import { SumAggModifier } from '../variable/sumAgg.js';
 import { getBasePopDemands, applyRationingModifiers } from './rationing.js';
 import { createResearchTree } from './research.js';
@@ -13,6 +13,7 @@ import { CourtIntrigue, CropBlight, Fire, LocalMiracle, MineShaftCollapse, Pesti
 import { getDefaultBuildings } from './default_buildings.js';
 import { Character, copyCulture, copyReligion, getRandomCharacterName } from '../character.js';
 
+const constant = value => new Variable({name: `${value}`, startingValue: value});
 
 export class Settlement {
     constructor(props) {
@@ -29,6 +30,60 @@ export class Settlement {
             throw Error("Settlement needs gameClock and handleRebellion");
         }
         this.activeBonuses = new ActiveBonuses(this);
+        // Keep the order of everything below: it decides in which order Variables notify each other, which changes the results
+        this.setupPopulation(props.startingPopulation);
+        this.setupBuildings();
+        this.setupHappinessAndHealth();
+        this.tradeFactor = new Variable({name:"trade factor", startingValue: 0, min: constant(0)});
+        this.research = createResearchTree();
+        this.popDemands = getBasePopDemands();
+        this.terrain = props.terrain;
+        this.adjustJobs();
+        this.setupRations();
+        this.setupPenalties();
+        this.setupJobAssignment();
+        this.setupLogFile();
+        this.activateTerrain(props.terrain);
+        this.health.forceResetTrend();
+        this.happiness.forceResetTrend(); // Snap trending variables to their initial calculated values
+        this.setupMarket();
+
+        // Only player settlements get events — NPC settlements have no events for now
+        // to avoid invisible forcePause events softlocking the game.
+        this.settlementEvents = props.leader?.isPlayer ? [
+            new CropBlight({settlements: [this], timer: this.gameClock}),
+            new LocalMiracle({settlements: [this], timer: this.gameClock}),
+            new MineShaftCollapse({settlements: [this], timer: this.gameClock}),
+            new Fire({settlements: [this], timer: this.gameClock}),
+            new Pestilence({settlements: [this], timer: this.gameClock}),
+            new WolfAttack({settlements:[this], timer: this.gameClock}),
+            new CourtIntrigue({settlements: [this], timer: this.gameClock}),
+            new WarmSpell({settlements: [this], timer: this.gameClock}),
+            new MerchantBoom({settlements: [this], timer: this.gameClock}),
+            new HuntingGameSurplus({settlements: [this], timer: this.gameClock}),
+            new DryHuntingLands({settlements: [this], timer: this.gameClock}),
+            new Blizzard({settlements: [this], timer: this.gameClock}),
+            new RatsInStorage({settlements: [this], timer: this.gameClock}),
+            new NomadsArrive({settlements: [this], timer: this.gameClock}),
+            new BanditRaid({settlements: [this], timer: this.gameClock, addGameMessage: this.addGameMessage, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
+        ] : [];
+        this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
+
+        this.army = new Army(this);
+        this.armyStrength = this.army.strength;
+        this.soldiers = this.army.soldiers;
+
+        if (!props.leader) {
+            throw Error("no leader");
+        }
+        this.setLeader(props.leader);
+
+        this.adjustCoalDemand();
+        this.gameClock.subscribe(() => {
+            this.adjustCoalDemand();
+        });
+    }
+    setupPopulation(startingPopulation) {
         this.populationSizeDecline = new Variable({owner:this, name:"population decline", startingValue: 0.00005,
             displayRound: 5,
             modifiers: []
@@ -51,7 +106,7 @@ export class Settlement {
                 new VariableModifier({variable: this.populationSizeDecline, type: subtraction}),
             ]
         });
-        this.populationSizeInternal = new Cumulator({owner: this, name:`population_size_internal`, startingValue: props.startingPopulation + 0.65,
+        this.populationSizeInternal = new Cumulator({owner: this, name:`population_size_internal`, startingValue: startingPopulation + 0.65,
             modifiers: [
                 new VariableModifier({variable: this.populationSizeChange, type: multiplication}),
                 new VariableModifier({startingValue: 4, type: roundTo, customPriority: 99}),
@@ -63,7 +118,9 @@ export class Settlement {
                 new VariableModifier({variable: this.populationSizeInternal, type:addition}),
                 new UnaryModifier({type: castInt, customPriority: 10})
             ]
-        }); 
+        });
+    }
+    setupBuildings() {
         this.otherBuildings = [];
         let storageBuilding = new Storage({startingSize: 1});
         this.addBuilding(storageBuilding);
@@ -96,35 +153,23 @@ export class Settlement {
         ); 
         this.generalProductivity = new Variable({name: "general productivity", owner: this, startingValue: 1});
         this.generalProductivityModifier = new VariableModifier({variable: this.generalProductivity, type: multiplication});
-        this.addBuilding(new Farm({startingSize: 4, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Housing({startingSize: 4, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new HuntingCabin({startingSize: 1, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new CharcoalKiln({startingSize: 2, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new LumberjacksHut({startingSize: 2, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new ConstructionSite({startingSize: 1, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Library({startingSize: 1, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Tavern({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Church({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Toolmaker({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Roads({startingSize: 1, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Brewery({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Apothecary({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Quarry({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Stonecutters({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new IronMine({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new CoalMine({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new Bowyer({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        this.addBuilding(new WeaponMaker({startingSize: 0, productivityModifiers: [], resourceStorages: this.resourceStorages}));
+        [
+            [Farm, 4], [Housing, 4], [HuntingCabin, 1], [CharcoalKiln, 2], [LumberjacksHut, 2], [ConstructionSite, 1], [Library, 1],
+            [Tavern, 0], [Church, 0], [Toolmaker, 0], [Roads, 1], [Brewery, 0], [Apothecary, 0], [Quarry, 0],
+            [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
+        ].forEach(([BuildingType, startingSize]) => {
+            this.addBuilding(new BuildingType({startingSize, productivityModifiers: [], resourceStorages: this.resourceStorages}));
+        });
         this.unemployed = new Variable({name: "Unemployed", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.populationSizeExternal, type:addition}),
             new VariableModifier({variable: this.jobsTaken.variable, type:subtraction})
         ], visualAlerts:(variable) => variable.currentValue > 0 ? ['Try to give everyone a job'] : null});
+    }
+    setupHappinessAndHealth() {
         let baseHappiness = 0.05; // Neutral happiness boost (could change with difficulty)
-        let zero = new Variable({name: "zero", startingValue: 0});
-        let one = new Variable({name: "one", startingValue: 1});
-        this.happiness = new TrendingVariable({name: "happiness", startingValue: baseHappiness, trendingRoundTo: 3, timer: this.gameClock, min: zero, trendingUpSpeed: 0.1, trendingDownSpeed: 0.2, smallestTrend: 0.009});
+        this.happiness = new TrendingVariable({name: "happiness", startingValue: baseHappiness, trendingRoundTo: 3, timer: this.gameClock, min: constant(0), trendingUpSpeed: 0.1, trendingDownSpeed: 0.2, smallestTrend: 0.009});
         this.health = new TrendingVariable({name: "health", timer: this.gameClock, trendingRoundTo: 3, startingValue: 1, trendingUpSpeed: 0.05, trendingDownSpeed: 0.2, smallestTrend: 0.009});
-        this.unhealth = new Variable({name: "unhealth", startingValue: 1, min: zero, max: one, modifiers: [
+        this.unhealth = new Variable({name: "unhealth", startingValue: 1, min: constant(0), max: constant(1), modifiers: [
             new VariableModifier({variable: this.health, type: subtraction}),
             new VariableModifier({startingValue: 3, type: roundTo, customPriority: 99}),
         ]})
@@ -145,19 +190,17 @@ export class Settlement {
             new VariableModifier({type: invLogit, customPriority: priority.exponentiation + 1, invLogitSpeed: 4, bias: 1 - maxHappinessProductivityPenalty, scale: maxHappinessProductivityPenalty, startingValue: 0.15})
         ]}))
         this.generalProductivity.addModifier(new VariableModifier({type: roundTo, startingValue: 3, customPriority: 200}));
-        this.tradeFactor = new Variable({name:"trade factor", startingValue: 0, min: zero});
-        this.research = createResearchTree();
-        this.popDemands = getBasePopDemands();
-        this.terrain = props.terrain;
-        this.populateBuildings();
+    }
+    /** What the people use each day, and what that does to them */
+    setupRations() {
         this.rationResources = [];
         this.rationsDemanded = [];
         this.rationsAchieved = [];
         this.idealRations = [];
         this.totalHousedInternal = new Variable({name: "Total housed", modifiers: []});
         for (const [, demand] of Object.entries(this.popDemands)) {
-            let desiredRationProp = new Variable({name: `${demand.resource.name} ration (% of ideal)`, startingValue: 1, max: one, min: zero});
-            let desiredRation = new Variable({name: `${demand.resource.name} ration`, startingValue: 0, min: zero, modifiers: [
+            let desiredRationProp = new Variable({name: `${demand.resource.name} ration (% of ideal)`, startingValue: 1, max: constant(1), min: constant(0)});
+            let desiredRation = new Variable({name: `${demand.resource.name} ration`, startingValue: 0, min: constant(0), modifiers: [
                     new VariableModifier({variable: desiredRationProp, type: addition}),
                     new VariableModifier({variable: demand.idealAmount, type: multiplication}),
                     new VariableModifier({variable: this.populationSizeExternal, type: multiplication})
@@ -187,6 +230,9 @@ export class Settlement {
             }
             applyRationingModifiers(rationAchieved, demand, this.health, this.happiness, this.generalProductivity, this.tradeFactor);
         }
+    }
+    /** The effects of bad health on happiness, and of homelessness */
+    setupPenalties() {
         this.happiness.addModifier(new VariableModifier({type: multiplication, variable: new Variable({name: "Penalty from health", startingValue: 0,
             modifiers: [
                 new VariableModifier({startingValue: 0.1, type: addition}), // offset
@@ -195,19 +241,19 @@ export class Settlement {
                 new VariableModifier({startingValue: 0.4, exponent: 0.75, type: invLogit, invLogitSpeed: 2.5, customPriority: priority.addition+2})
             ]
         })}));
-        this.homelessInternal = new Variable({name: "Homeless internal", min: zero, modifiers: [
+        this.homelessInternal = new Variable({name: "Homeless internal", min: constant(0), modifiers: [
             new VariableModifier({type: addition, variable: this.populationSizeInternal}),
             new VariableModifier({type: subtraction, variable: this.totalHousedInternal}),
         ]});
-        this.homelessnessInternal = new Variable({name: "Homelessness internal", min: zero, modifiers: [
+        this.homelessnessInternal = new Variable({name: "Homelessness internal", min: constant(0), modifiers: [
             new VariableModifier({type: addition, variable: this.homelessInternal}),
             new VariableModifier({type: division, variable: this.populationSizeInternal}),
         ]});
-        this.homeless = new Variable({name: "Homeless", min: zero, modifiers: [
+        this.homeless = new Variable({name: "Homeless", min: constant(0), modifiers: [
             new VariableModifier({type: addition, variable: this.homelessInternal}),
             new UnaryModifier({type: castInt, customPriority: priority.exponentiation + 1})
         ], visualAlerts:(variable) => variable.currentValue > 0 ? ['Try to give everyone a house (build more housing)'] : null});
-        this.homelessness = new Variable({name: "Homelessness", min: zero, modifiers: [
+        this.homelessness = new Variable({name: "Homelessness", min: constant(0), modifiers: [
             new VariableModifier({type: addition, variable: this.homeless}),
             new VariableModifier({type: division, variable: this.populationSizeInternal})
         ]});
@@ -215,19 +261,18 @@ export class Settlement {
         this.health.addModifier(new VariableModifier({variable: this.homelessness, type: scaledMultiplication, priority: addition, offset:0, bias: 1.0, scale: -0.35, exponent:1.5 }));
 
         this.populationSizeDecline.addModifier(new VariableModifier({name: "Homelessness", variable: this.homelessnessInternal, type: scaledAddition, priority: addition, offset:0,  bias: 0.0, scale: 0.05, exponent:1.2}));
-        Variable.logText += "\n\nSetting jobs here";
-        this.populationSizeExternal.subscribe(() => {
+    }
+    /** Without auto-assignment, jobs are only changed if there are more workers than people */
+    setupJobAssignment() {
+        const adjustIfNeeded = () => {
             if (this.autoManageUnemployed || this.unemployed.currentValue < 0) {
-                Variable.logText += `\nSetting jobs here ${this.gameClock.currentValue}`;
                 this.adjustJobs();
             }
-        });
-        this.totalJobs.subscribe(() => {
-            if (this.autoManageUnemployed || this.unemployed.currentValue < 0) {
-                Variable.logText += `\nSetting jobs here ${this.gameClock.currentValue}`;
-                this.adjustJobs();
-            }
-        });
+        };
+        this.populationSizeExternal.subscribe(adjustIfNeeded);
+        this.totalJobs.subscribe(adjustIfNeeded);
+    }
+    setupLogFile() {
         this.logHref = makeTextFile(Variable.logText);
         this.logTextLength = 0;
         if (Variable.logging) {
@@ -238,10 +283,8 @@ export class Settlement {
                 this.logHref = makeTextFile(Variable.logText);
             });
         }
-        this.activateTerrain(props.terrain);
-        this.health.forceResetTrend();
-        this.happiness.forceResetTrend(); // Snap trending variables to their initial calculated values
-
+    }
+    setupMarket() {
         this.idealPrices = {};
         this.localPriceModifiers = {};
         getDefaultBuildings().forEach(building => {
@@ -249,53 +292,6 @@ export class Settlement {
         });
         this.bankrupt = new Variable({name: 'bankruptcy of the faction (binary)', startingValue: 0}); // setLeader() connects it to the faction
         this.market = new Market({population: this.populationSizeExternal, idealPrices: this.idealPrices, resourceStorages: this.resourceStorages, tradeFactor: this.tradeFactor, bankrupt: this.bankrupt});
-
-        // Only player settlements get events — NPC settlements have no events for now
-        // to avoid invisible forcePause events softlocking the game.
-        this.settlementEvents = props.leader?.isPlayer ? [
-            new CropBlight({settlements: [this], timer: this.gameClock}),
-            new LocalMiracle({settlements: [this], timer: this.gameClock}),
-            new MineShaftCollapse({settlements: [this], timer: this.gameClock}),
-            new Fire({settlements: [this], timer: this.gameClock}),
-            new Pestilence({settlements: [this], timer: this.gameClock}),
-            new WolfAttack({settlements:[this], timer: this.gameClock}),
-            new CourtIntrigue({settlements: [this], timer: this.gameClock}),
-            new WarmSpell({settlements: [this], timer: this.gameClock}),
-            new MerchantBoom({settlements: [this], timer: this.gameClock}),
-            new HuntingGameSurplus({settlements: [this], timer: this.gameClock}),
-            new DryHuntingLands({settlements: [this], timer: this.gameClock}),
-            new Blizzard({settlements: [this], timer: this.gameClock}),
-            new RatsInStorage({settlements: [this], timer: this.gameClock}),
-            new NomadsArrive({settlements: [this], timer: this.gameClock}),
-            new BanditRaid({settlements: [this], timer: this.gameClock, addGameMessage: this.addGameMessage, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
-        ] : [];
-        this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
-
-        // §4.2 Army strength: sum of (unit count × attack value), modified by leader strategy (see setLeader)
-        this.armyStrength = new Variable({ name: "Army strength", owner: this, startingValue: 0,
-            modifiers: this.getUnitStorages().map(({ resource, amount }) =>
-                new VariableModifier({ name: `${resource.name} attack`, type: addition, startingValue: 0, modifiers: [
-                    new VariableModifier({ variable: amount, type: addition }),
-                    new VariableModifier({ name: "attack value", startingValue: MilitaryUnits.attackValues[resource.name], type: multiplication })
-                ]})
-            )
-        });
-
-        this.soldiers = new Variable({ name: "soldiers", owner: this, startingValue: 0, modifiers: this.getUnitStorages().map(({ resource, amount }) =>
-            new VariableModifier({ name: resource.name, variable: amount, type: addition })
-        )});
-        this.populationSizeExternal.subscribe(() => this.disarmSurplusSoldiers());
-
-        if (!props.leader) {
-            throw Error("no leader");
-        } else {
-            this.setLeader(props.leader);
-        }
-
-        this.adjustCoalDemand();
-        this.gameClock.subscribe(() => {
-            this.adjustCoalDemand();
-        });
     }
     addBuilding(building) {
         if (building instanceof ResourceBuilding) {
@@ -313,26 +309,7 @@ export class Settlement {
         }
         this.leader = leader;
         this.bankrupt.setModifiers([new VariableModifier({variable: leader.faction.bankrupt, type: addition})]);
-        if (this.armyStrengthStrategyModifier) {
-            this.armyStrength.removeModifier(this.armyStrengthStrategyModifier);
-        }
-        this.armyStrengthStrategyModifier = new VariableModifier({
-            name: "strategy army modifier",
-            type: multiplication,
-            startingValue: 0,
-            modifiers: [
-                new VariableModifier({ variable: leader.strategy, type: addition }),
-                new VariableModifier({
-                    type: invLogit,
-                    invLogitSpeed: 3,
-                    bias: 0.8,
-                    scale: 0.45,
-                    startingValue: 0.5,
-                    customPriority: priority.exponentiation + 1
-                })
-            ]
-        });
-        this.armyStrength.addModifier(this.armyStrengthStrategyModifier);
+        this.army.setLeader(leader);
         this.localLegitimacy = new Variable({name: "Local legitimacy", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.leader.legitimacy, type: addition})
         ]});
@@ -404,9 +381,6 @@ export class Settlement {
         this.leader.removeSettlement(this);
         this.leader = null;
         this.support = new Variable({startingValue: 0, name: "popular support"})
-    }
-    populateBuildings() {
-        this.adjustJobs();
     }
     adjustCoalDemand() {
         let tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
@@ -492,27 +466,6 @@ export class Settlement {
             throw Error("dont know what do");
         }
     }
-    canResearch(research) {
-        if (research.researched) {
-            return false;
-        }
-        let researchStorage = this.resourceStorages.find(resourceStorage => resourceStorage.resource === Resources.research);
-        if (researchStorage.amount.baseValue >= research.researchCost) {
-            return true;
-        }
-        return false;
-    }
-    activateResearch(research) {
-        let researchStorage = this.resourceStorages.find(resourceStorage => resourceStorage.resource === Resources.research);
-        if (!this.canResearch(research)) {
-            return;
-        }
-        researchStorage.oneOffDemand(research.researchCost);
-        for (const researchBonus of research.researchBonuses) {
-            this.activateBonus(researchBonus);
-        }
-        research.researched = true;
-    }
     activateTerrain(terrain) {
         for (const bonus of terrain.bonuses) {
             this.activateBonus(bonus);
@@ -544,7 +497,7 @@ export class Settlement {
         this.localPriceModifiers[resource.name].removeModifier(modifier)
         this.recalculatePrices();
     }
-    recalculatePrices(bankrupt) {
+    recalculatePrices() {
         getDefaultBuildings().forEach(building => {
             this.idealPrices[building.outputResource.name] = building.getIdealisedPrice(this.localPriceModifiers);
         })
@@ -567,109 +520,17 @@ export class Settlement {
         return null;
     }
 
-    getUnitStorages() {
-        return this.resourceStorages.filter(rs => MilitaryUnits.allUnitNames.includes(rs.resource.name));
+    // The army, see army.js
+    get armyStrengthStrategyModifier() {
+        return this.army.strategyModifier;
     }
-
-    /** If there are more soldiers than people, the weakest hand in their weapons */
-    disarmSurplusSoldiers() {
-        let surplus = this.soldiers.currentValue - this.populationSizeExternal.currentValue;
-        const attackValue = unitStorage => MilitaryUnits.attackValues[unitStorage.resource.name];
-        const weakestFirst = this.getUnitStorages().sort((a, b) => attackValue(a) - attackValue(b));
-        for (const { resource, amount } of weakestFirst) {
-            const count = Math.min(surplus, amount.baseValue);
-            if (count > 0) {
-                this.disarmSoldiers(resource, count);
-                surplus -= count;
-            }
-        }
-    }
-
-    /**
-     * §4.2 Arm soldiers: convert weapons → armed unit resource. armyStrength follows the number of units.
-     * There can't be more soldiers than people.
-     * @param {Resource} unitResource - the unit type (e.g. Resources.ironSpears)
-     * @param {number} count - number of soldiers to arm
-     * @returns {boolean} true if successful
-     */
     armSoldiers(unitResource, count) {
-        const weaponCostEntry = MilitaryUnits.weaponCosts[unitResource.name];
-        if (!weaponCostEntry) {
-            Logger.warn(`armSoldiers: no weapon cost entry for "${unitResource.name}"`);
-            return false;
-        }
-        const weaponResource = Resources[weaponCostEntry.resourceName];
-        const weaponStorage = this.resourceStorages.find(rs => rs.resource === weaponResource);
-        if (!weaponStorage) {
-            Logger.warn(`armSoldiers: weapon storage not found for "${weaponCostEntry.resourceName}"`);
-            return false;
-        }
-        const needed = weaponCostEntry.amount * count;
-        const have = weaponStorage.amount.baseValue;
-        const haveCurrentValue = weaponStorage.amount.currentValue;
-        if (have < needed) {
-            Logger.warn(`armSoldiers: insufficient ${weaponCostEntry.resourceName} — need ${needed}, have baseValue=${have} currentValue=${haveCurrentValue}`, { unit: unitResource.name });
-            return false;
-        }
-        if (this.soldiers.currentValue + count > this.populationSizeExternal.currentValue) {
-            Logger.warn(`armSoldiers: not enough people for ${count} more soldiers`, { unit: unitResource.name });
-            return false;
-        }
-        weaponStorage.oneOffDemand(weaponCostEntry.amount * count, `arm ${unitResource.name}`);
-        const unitStorage = this.resourceStorages.find(rs => rs.resource === unitResource);
-        if (!unitStorage) return false;
-        unitStorage.oneOffSupply(count, `arm ${unitResource.name}`);
-        Logger.debug(`Armed soldiers: ${count}× ${unitResource.name}`, {
-            settlement: this.name,
-            unit: unitResource.name,
-            count,
-            newArmyStrength: this.armyStrength?.currentValue,
-            day: this.gameClock?.currentValue,
-        });
-        return true;
+        return this.army.arm(unitResource, count);
     }
-
-    /**
-     * §4.2 Disarm soldiers: remove armed unit resource, return weapons to storage.
-     * @param {Resource} unitResource - the unit type
-     * @param {number} count - number of soldiers to disarm
-     * @returns {boolean} true if successful
-     */
     disarmSoldiers(unitResource, count) {
-        const unitStorage = this.resourceStorages.find(rs => rs.resource === unitResource);
-        if (!unitStorage || unitStorage.amount.baseValue < count) return false;
-        Logger.debug(`Disarmed soldiers: ${count}× ${unitResource.name}`, {
-            settlement: this.name,
-            unit: unitResource.name,
-            count,
-            day: this.gameClock?.currentValue,
-        });
-        unitStorage.oneOffDemand(count, `disarm ${unitResource.name}`);
-        // Return weapons to storage
-        const weaponCostEntry = MilitaryUnits.weaponCosts[unitResource.name];
-        if (weaponCostEntry) {
-            const weaponResource = Resources[weaponCostEntry.resourceName];
-            const weaponStorage = this.resourceStorages.find(rs => rs.resource === weaponResource);
-            if (weaponStorage) {
-                weaponStorage.oneOffSupply(weaponCostEntry.amount * count, `disarm ${unitResource.name}`);
-            }
-        }
-        return true;
+        return this.army.disarm(unitResource, count);
     }
-
-    /**
-     * Soldiers who die leave both the army and the population, and their weapons are lost.
-     * @param {string[]} unitNames - the units that the dead come from; each soldier is equally likely to die
-     * @param {number} count
-     */
     killSoldiers(unitNames, count) {
-        if (count <= 0) return;
-        const soldiers = this.resourceStorages.filter(rs => unitNames.includes(rs.resource.name))
-            .flatMap(unitStorage => Array(Math.floor(unitStorage.amount.baseValue)).fill(unitStorage));
-        for (let i = 0; i < count; i++) {
-            const [unitStorage] = soldiers.splice(Math.floor(Math.random() * soldiers.length), 1);
-            unitStorage.oneOffDemand(1, 'killed in battle');
-        }
-        this.populationSizeInternal.setNewBaseValue(Math.max(1, this.populationSizeInternal.baseValue - count), `${count} killed in battle`);
+        this.army.kill(unitNames, count);
     }
 }

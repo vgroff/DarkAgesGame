@@ -1,0 +1,133 @@
+import { Variable, VariableModifier, addition, invLogit, multiplication, priority } from '../UIUtils.js';
+import { Logger } from '../logger.js';
+import { MilitaryUnits } from './military.js';
+import { Resources } from './resource.js';
+
+/**
+ * §4.2 The soldiers of a settlement. They are kept as resources, one per type of unit, and everything here follows those.
+ */
+export class Army {
+    constructor(settlement) {
+        this.settlement = settlement;
+        // Sum of (unit count × attack value), modified by leader strategy (see setLeader)
+        this.strength = new Variable({ name: "Army strength", owner: settlement, startingValue: 0,
+            modifiers: this.getUnitStorages().map(({ resource, amount }) =>
+                new VariableModifier({ name: `${resource.name} attack`, type: addition, startingValue: 0, modifiers: [
+                    new VariableModifier({ variable: amount, type: addition }),
+                    new VariableModifier({ name: "attack value", startingValue: MilitaryUnits.attackValues[resource.name], type: multiplication })
+                ]})
+            )
+        });
+        this.soldiers = new Variable({ name: "soldiers", owner: settlement, startingValue: 0, modifiers: this.getUnitStorages().map(({ resource, amount }) =>
+            new VariableModifier({ name: resource.name, variable: amount, type: addition })
+        )});
+        settlement.populationSizeExternal.subscribe(() => this.disarmSurplus());
+    }
+    /** The strategy of the leader makes the army stronger or weaker */
+    setLeader(leader) {
+        if (this.strategyModifier) {
+            this.strength.removeModifier(this.strategyModifier);
+        }
+        this.strategyModifier = new VariableModifier({
+            name: "strategy army modifier",
+            type: multiplication,
+            startingValue: 0,
+            modifiers: [
+                new VariableModifier({ variable: leader.strategy, type: addition }),
+                new VariableModifier({
+                    type: invLogit,
+                    invLogitSpeed: 3,
+                    bias: 0.8,
+                    scale: 0.45,
+                    startingValue: 0.5,
+                    customPriority: priority.exponentiation + 1
+                })
+            ]
+        });
+        this.strength.addModifier(this.strategyModifier);
+    }
+    getStorage(resource) {
+        return this.settlement.resourceStorages.find(rs => rs.resource === resource);
+    }
+    getUnitStorages() {
+        return this.settlement.resourceStorages.filter(rs => MilitaryUnits.allUnitNames.includes(rs.resource.name));
+    }
+    log(message, unitResource, count) {
+        Logger.debug(`${message}: ${count}× ${unitResource.name}`, {
+            settlement: this.settlement.name,
+            unit: unitResource.name,
+            count,
+            armyStrength: this.strength.currentValue,
+            day: this.settlement.gameClock.currentValue,
+        });
+    }
+    /** If there are more soldiers than people, the weakest hand in their weapons */
+    disarmSurplus() {
+        let surplus = this.soldiers.currentValue - this.settlement.populationSizeExternal.currentValue;
+        const attackValue = unitStorage => MilitaryUnits.attackValues[unitStorage.resource.name];
+        const weakestFirst = this.getUnitStorages().sort((a, b) => attackValue(a) - attackValue(b));
+        for (const { resource, amount } of weakestFirst) {
+            const count = Math.min(surplus, amount.baseValue);
+            if (count > 0) {
+                this.disarm(resource, count);
+                surplus -= count;
+            }
+        }
+    }
+    /**
+     * Convert weapons → armed unit resource. There can't be more soldiers than people.
+     * @param {Resource} unitResource - the unit type (e.g. Resources.ironSpears)
+     * @param {number} count - number of soldiers to arm
+     * @returns {boolean} true if successful
+     */
+    arm(unitResource, count) {
+        const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
+        if (!weaponCost) {
+            Logger.warn(`armSoldiers: no weapon cost entry for "${unitResource.name}"`);
+            return false;
+        }
+        const weaponStorage = this.getStorage(Resources[weaponCost.resourceName]);
+        const needed = weaponCost.amount * count;
+        const have = weaponStorage.amount.baseValue;
+        if (have < needed) {
+            Logger.warn(`armSoldiers: insufficient ${weaponCost.resourceName} — need ${needed}, have baseValue=${have} currentValue=${weaponStorage.amount.currentValue}`, { unit: unitResource.name });
+            return false;
+        }
+        if (this.soldiers.currentValue + count > this.settlement.populationSizeExternal.currentValue) {
+            Logger.warn(`armSoldiers: not enough people for ${count} more soldiers`, { unit: unitResource.name });
+            return false;
+        }
+        weaponStorage.oneOffDemand(needed, `arm ${unitResource.name}`);
+        this.getStorage(unitResource).oneOffSupply(count, `arm ${unitResource.name}`);
+        this.log('Armed soldiers', unitResource, count);
+        return true;
+    }
+    /** The opposite of arm(): the weapons go back to the storage. Returns whether that was possible. */
+    disarm(unitResource, count) {
+        const unitStorage = this.getStorage(unitResource);
+        if (!unitStorage || unitStorage.amount.baseValue < count) return false;
+        unitStorage.oneOffDemand(count, `disarm ${unitResource.name}`);
+        const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
+        if (weaponCost) {
+            this.getStorage(Resources[weaponCost.resourceName]).oneOffSupply(weaponCost.amount * count, `disarm ${unitResource.name}`);
+        }
+        this.log('Disarmed soldiers', unitResource, count);
+        return true;
+    }
+    /**
+     * Soldiers who die leave both the army and the population, and their weapons are lost.
+     * @param {string[]} unitNames - the units that the dead come from; each soldier is equally likely to die
+     * @param {number} count
+     */
+    kill(unitNames, count) {
+        if (count <= 0) return;
+        const soldiers = this.getUnitStorages().filter(rs => unitNames.includes(rs.resource.name))
+            .flatMap(unitStorage => Array(Math.floor(unitStorage.amount.baseValue)).fill(unitStorage));
+        for (let i = 0; i < count; i++) {
+            const [unitStorage] = soldiers.splice(Math.floor(Math.random() * soldiers.length), 1);
+            unitStorage.oneOffDemand(1, 'killed in battle');
+        }
+        const population = this.settlement.populationSizeInternal;
+        population.setNewBaseValue(Math.max(1, population.baseValue - count), `${count} killed in battle`);
+    }
+}

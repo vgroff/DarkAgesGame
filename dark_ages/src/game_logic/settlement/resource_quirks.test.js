@@ -21,7 +21,7 @@ import {
     Bowyer, Brewery, CharcoalKiln, ConstructionSite, Farm, Housing, LumberjacksHut, Stonecutters, Storage, Tavern, Toolmaker, WeaponMaker,
 } from './building';
 import { Resources } from './resource';
-import { SettlementComponent } from './settlement';
+import { SettlementComponent } from './settlementUI';
 import { TradeAgreement } from '../diplomacy';
 import {
     demandFrom, inputsTaken, knownBug, makeStorage, makeVillage, makeWorkshop, nextDay, readLedger, setUpEnvironment, setValue, supplyTo,
