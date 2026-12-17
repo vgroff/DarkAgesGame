@@ -84,7 +84,7 @@ import {
 
 /**
  * Available terrain options for the player settlement in a New Game.
- * The id is the terrain class name — game.js resolves it via TERRAIN_CLASS_MAP.
+ * The id is the terrain class name — game.js resolves it via Terrains (terrain.js).
  */
 export const TERRAIN_OPTIONS = [
     {

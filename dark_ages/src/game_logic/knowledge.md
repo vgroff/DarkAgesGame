@@ -270,7 +270,7 @@ Collapsible sections (all toggled via `CollapsibleHeader`):
 - **Load Preset**: buttons for `testScenario` and `banditRaid` presets
 - **Population & Treasury** (default open): population, treasury, labour time sliders + checkboxes
 - **Settlement Terrain** (default open): `TerrainSelector`
-- **Buildings** (default collapsed): size slider per building (0–maxSize) + upgrade pill buttons when size > 0; uses `CUSTOM_BUILDINGS`
+- **Buildings** (default collapsed): size slider per building + upgrade pill buttons when size > 0; uses `CUSTOM_BUILDINGS`. A building that the preset doesn't mention shows the size of a new village (`startingBuildings` in `settlement.js`). The slider stops at the limit of the game on the chosen terrain (`Terrain.getMaxSize()`), or else at `maxSize`
 - **Research** (default collapsed): pill-toggle checkboxes grouped by category; uses `CUSTOM_RESEARCH_CATEGORIES`
 - **Army** (default collapsed): soldier count sliders per unit type; uses `CUSTOM_ARMY_UNITS`
 - **Starting Resources** (default collapsed): sliders for all editable resources; uses `EDITABLE_RESOURCES`

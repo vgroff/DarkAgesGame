@@ -9,9 +9,9 @@ import React from 'react';
 import Game from './game';
 import { DIFFICULTY_PRESETS, SCENARIOS, TERRAIN_OPTIONS } from './scenarios';
 import ScenarioSelectUI from './ScenarioSelectUI';
-import { Farm, Housing } from './settlement/building';
+import { Farm, Housing, HuntingCabin } from './settlement/building';
 import { Research } from './settlement/research';
-import { knownBug, setUpEnvironment, withSeededRandom } from './settlement/resourceTestHelpers';
+import { setUpEnvironment, withSeededRandom } from './settlement/resourceTestHelpers';
 
 setUpEnvironment();
 
@@ -139,8 +139,8 @@ describe('Custom Scenario', () => {
         sizes.forEach(([name, shown, real]) => expect([name, shown]).toEqual([name, real]));
     };
 
-    knownBug('buildings that the preset does not mention have the size that is shown', () => {
-        // The library is shown as "None", but is there with size 1
+    test('buildings that the preset does not mention have the size that is shown', () => {
+        // Such as the library, which a new village has
         expectSame(compareSizes(() => {}));
     });
 
@@ -148,8 +148,17 @@ describe('Custom Scenario', () => {
         expectSame(compareSizes(() => ['Library', 'Hunting Cabin'].forEach(label => [1, 0, 2].forEach(size => slide(label, size)))));
     });
 
-    knownBug('the size of a building cannot be more than the game allows', () => {
-        // E.g. the hunting cabin, which goes to 6, but only 3 outside the woodlands
-        expectSame(compareSizes(() => ['Library', 'Hunting Cabin'].forEach(label => slide(label, getRow(label).querySelector('input').max))));
+    test('the size of a building cannot be more than the game allows, which depends on the terrain', () => {
+        const maxCabin = () => Number(getRow('Hunting Cabin').querySelector('input').max);
+        const toMax = () => ['Library', 'Hunting Cabin'].forEach(label => slide(label, getRow(label).querySelector('input').max));
+        expectSame(compareSizes(toMax));
+        expect(maxCabin()).toBe(HuntingCabin.maxSize);
+        cleanup();
+        expectSame(compareSizes(() => { click('Woodlands'); toMax(); }));
+        expect(maxCabin()).toBe(HuntingCabin.maxSize + 3);
+        cleanup();
+        // Chosen in the woodlands, and then another terrain
+        expectSame(compareSizes(() => { click('Woodlands'); toMax(); click('Farmlands'); }));
+        expect(maxCabin()).toBe(HuntingCabin.maxSize);
     });
 });

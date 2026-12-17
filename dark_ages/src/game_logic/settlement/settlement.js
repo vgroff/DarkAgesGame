@@ -16,6 +16,13 @@ import { Character, copyCulture, copyReligion, getRandomCharacterName } from '..
 
 const constant = value => new Variable({name: `${value}`, startingValue: value});
 
+/** The buildings of a new settlement and their sizes, besides those of its terrain. Scenarios can change the sizes */
+export const startingBuildings = [
+    [Storage, 1], [Farm, 4], [Housing, 4], [HuntingCabin, 1], [CharcoalKiln, 2], [LumberjacksHut, 2], [ConstructionSite, 1], [Library, 1],
+    [Tavern, 0], [Church, 0], [Toolmaker, 0], [Roads, 1], [Brewery, 0], [Apothecary, 0], [Quarry, 0],
+    [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
+];
+
 export class Settlement {
     constructor(props) {
         this.name = props.name;
@@ -109,7 +116,8 @@ export class Settlement {
     }
     setupBuildings() {
         this.otherBuildings = [];
-        let storageBuilding = new Storage({startingSize: 1});
+        const [[StorageType, storageSize], ...resourceBuildings] = startingBuildings;
+        let storageBuilding = new StorageType({startingSize: storageSize});
         this.addBuilding(storageBuilding);
         this.storageSize = storageBuilding.size;
         const allocator = new ResourceAllocator(this.gameClock);
@@ -141,11 +149,7 @@ export class Settlement {
         ); 
         this.generalProductivity = new Variable({name: "general productivity", owner: this, startingValue: 1});
         this.generalProductivityModifier = new VariableModifier({variable: this.generalProductivity, type: multiplication});
-        [
-            [Farm, 4], [Housing, 4], [HuntingCabin, 1], [CharcoalKiln, 2], [LumberjacksHut, 2], [ConstructionSite, 1], [Library, 1],
-            [Tavern, 0], [Church, 0], [Toolmaker, 0], [Roads, 1], [Brewery, 0], [Apothecary, 0], [Quarry, 0],
-            [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
-        ].forEach(([BuildingType, startingSize]) => {
+        resourceBuildings.forEach(([BuildingType, startingSize]) => {
             this.addBuilding(new BuildingType({startingSize, productivityModifiers: [], resourceStorages: this.resourceStorages}));
         });
         this.unemployed = new Variable({name: "Unemployed", startingValue: 0, modifiers: [
