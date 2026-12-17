@@ -40,9 +40,10 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about, day }) => check === 'day change' && about.endsWith('population size internal') && day === 2,
     },
     {
-        id: 'effects multiply each other', where: 'here',
-        description: 'Modifiers of happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added. So "changed by 0.2" is multiplied by what comes after it, and "changed by -5%" is only 5% of what came before it.',
-        matches: ({ check, about }) => check === 'effect size' && /^effect of .* on (\S+ \d\/)?(leader\/)?(happiness|health|local legitimacy|legitimacy|strategy|diplomacy|administration|trade factor|rations\/[\w ]+\/ideal)( in %)?$/.test(about),
+        id: 'difficulty bonus after all effects', where: 'plans/open_questions.md, 18',
+        description: 'The legitimacy bonus of the difficulty is added after all other effects (customPriority 50), so a trait that decreases legitimacy by 8% changes the total by less.',
+        matches: ({ check, about }, game) => check === 'effect size' && Boolean(game && game._scenario && game._scenario.legitimacyBonus)
+            && /^effect of .* on (leader\/)?legitimacy in %$/.test(about),
     },
     {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',

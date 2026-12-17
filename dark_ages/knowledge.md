@@ -554,7 +554,6 @@ Decides who works where in a settlement. Not used by the game yet: it runs in sc
 ### Minor
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 - Found by the random games in `src/playtest/` (each is in `src/playtest/knownProblems.js`):
-  - (**ask**) Effects on happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added, so later multiplications change them: "Legitimacy changed by -8%" of a trait gave -2%, "Trade factor changed by 0.3" gave 0.24.
   - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools). (A disarmed soldier's weapons that don't fit are no longer lost: they are sold like other overflow.) When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
 
 ## Unit Testing Ideas

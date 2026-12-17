@@ -548,10 +548,11 @@ class Game {
         }
 
         // ── 11. Legitimacy bonus ───────────────────────────────────────────────
-        // Adds an addition modifier to the player character's legitimacy Variable.
+        // Adds an addition modifier to the player character's legitimacy Variable. After all other effects, so that the
+        // multipliers of traits don't scale it, and those then change the total by a bit less than their percentage.
         if (scenario.legitimacyBonus != null) {
             this.playerCharacter.legitimacy.addModifier(new VariableModifier({
-                name: 'scenario difficulty bonus',
+                name: 'difficulty bonus (after all other effects)',
                 startingValue: scenario.legitimacyBonus,
                 type: addition,
                 customPriority: 50

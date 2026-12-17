@@ -802,6 +802,8 @@ Bonus (abstract)
 - `type`: `multiplication` (default) or `addition`
 - `apply(settlement)`: adds a new `VariableModifier` to `settlement[variableAccessor]`
 
+**Texts of additions say "(before multipliers)"** (`BEFORE_MULTIPLIERS`): within a Variable all additions come before all multiplications, so an added amount is scaled by every multiplier of that Variable. A fire's "-0.08 happiness" became -0.065, a "+0.3 trade factor" 0.24. That is the priority system working as meant (decided 2026-12-18: keep the maths, say it in the text). The same for `SimpleCharacterModifier` and the temporary bonuses. A percentage is of what comes before it, which is the total, except for the legitimacy bonus of the difficulty: it is added after everything (`customPriority` 50), so "Decrease legitimacy by 8%" changed the total by 2% with the bonus of 2 that the random games use.
+
 ### `TemporaryModifierBonus` / `TemporaryCharacterBonus`
 
 Interpolates effect from full to zero over `duration` ticks (`addFadingModifier()`):

@@ -180,7 +180,7 @@ test('ChangePopulationBonus changes the population without counting the growth o
 test('every bonus class is tested above', () => {
     const tested = [REVERSIBLE_SETTLEMENT_BONUSES, CHARACTER_BONUSES, TEMPORARY_SETTLEMENT_BONUSES, TEMPORARY_CHARACTER_BONUSES, PERMANENT_BONUSES]
         .flat().map(([className]) => className).concat('ChangePriceBonus');
-    const notEffects = ['addModifier', 'Bonus', 'SettlementBonus', 'CharacterBonus', 'ActiveBonuses'];
+    const notEffects = ['addModifier', 'Bonus', 'SettlementBonus', 'CharacterBonus', 'ActiveBonuses', 'BEFORE_MULTIPLIERS'];
     expect(tested.concat(notEffects).sort()).toEqual(Object.keys(bonuses).sort());
 });
 
