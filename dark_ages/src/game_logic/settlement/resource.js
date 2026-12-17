@@ -129,22 +129,25 @@ export class ResourceStorage {
     updateDemands(indent) {
         this.allocator.update(indent);
     }
+    /** At the start of the day. What doesn't cumulate has no stock. */
+    getStock() {
+        return this.cumulates ? this.amount.baseValue : 0;
+    }
     stockAndOutsideSupply() {
-        const stock = this.cumulates ? this.amount.baseValue : 0;
-        return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, stock);
+        return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, this.getStock());
     }
     /** For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser(). */
     addSupply(supplyVariable) {
         this.addSupplyModifier(supplyVariable);
         this.outsideSupplies.push(supplyVariable);
         this.supplySubscriptions.set(supplyVariable, supplyVariable.subscribe(indent => this.updateDemands(indent)));
-        this.updateDemands();
+        this.allocator.usersChanged();
     }
     removeSupply(supplyVariable) {
         supplyVariable.unsubscribe(this.supplySubscriptions.get(supplyVariable));
         this.outsideSupplies = this.outsideSupplies.filter(supply => supply !== supplyVariable);
         this.removeSupplyModifier(supplyVariable);
-        this.updateDemands();
+        this.allocator.usersChanged();
     }
     addSupplyModifier(supplyVariable) {
         this.supply.variable.addModifier(new VariableModifier({variable: supplyVariable, type:addition}));

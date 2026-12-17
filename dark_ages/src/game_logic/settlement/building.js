@@ -290,7 +290,7 @@ export class ResourceBuilding extends Building {
         });
         // The scarcest input limits the production, and the building takes no more of the others than it can use
         this.minPropDemandSatisfied = new Variable({owner: this, name: "proportion of demand satisfied", startingValue: 1});
-        this.totalProduction = new Variable({owner: this, name:"total production", modifiers: [
+        this.totalProduction = new Variable({owner: this, name:`${props.name} production`, modifiers: [
             new VariableModifier({variable: this.theoreticalProduction, type: addition}),
             new VariableModifier({variable: this.minPropDemandSatisfied, type: multiplication})
         ]});

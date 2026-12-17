@@ -210,9 +210,9 @@ describe('in a settlement', () => {
         expect(demand.received).toBeCloseTo(4);
     });
 
-    /** The tooltip of a Variable, as a list of lines, with the Variables in it as `name: value` */
+    /** The tooltip of a Variable as VariableComponent shows it: a list of lines, with the Variables in it as `name: value` */
     const readTooltip = variable => variable.abridgedExplanations.map(line => (line.variable
-        ? `${line.text} [${line.variable.name}: ${Math.round(line.variable.currentValue * 100) / 100}]` : line.text || line));
+        ? `${line.textPriority ? line.text : line.type} [${line.variable.name}: ${Math.round(line.variable.currentValue * 100) / 100}]` : line.text || line));
 
     test('tooltips lead from a building to everyone who wants its input', () => {
         const { buildings: [kiln, , cutter] } = makeWorkshop({
@@ -225,9 +225,10 @@ describe('in a settlement', () => {
             'Shared evenly by all who want it now [wood wanted at the same time: 15.5]',
             'Some of them lack something else, which leaves more for the rest',
         ]);
-        expect(readTooltip(kilnWood.available)).toEqual(['Start of the day: 4', "Made by lumberjack's hut [total production: 2]"]);
+        expect(readTooltip(kilnWood.available)).toEqual(['Start of the day: 4', "addition [lumberjack's hut production: 2]"]);
         expect(readTooltip(kilnWood.wanted)).toEqual([
-            'Needed [wood demand from charcoal kiln: 4.5]', "Needed [wood demand from stonecutter's workshop: 10]", 'Needed [wood demand from bowyer: 1]',
+            'init base value: 0',
+            'addition [wood demand from charcoal kiln: 4.5]', "addition [wood demand from stonecutter's workshop: 10]", 'addition [wood demand from bowyer: 1]',
         ]);
         expect(readTooltip(cutter.resourceUser.needs.find(need => need.storage.resource === stone).proportion)).toEqual([
             "There is [stone left for stonecutter's workshop: 3]", "Needed [stone demand from stonecutter's workshop: 10]",
@@ -237,8 +238,8 @@ describe('in a settlement', () => {
     test('tooltips say who went first', () => {
         const { buildings: [tavern] , storage } = makeWorkshop({ buildings: [[Tavern, 1], [Brewery, 1]], stock: { food: 3 } });
         const [tavernFood, tavernBeer] = tavern.resourceUser.needs;
-        expect(readTooltip(tavernFood.available)).toEqual(['Start of the day: 3', 'Used before [brewery demand: 0.8]']);
-        expect(readTooltip(tavernBeer.available)).toEqual(['Start of the day: 0', 'Made by brewery [total production: 4]']);
+        expect(readTooltip(tavernFood.available)).toEqual(['Start of the day: 3', 'subtraction [brewery demand: 0.8]']);
+        expect(readTooltip(tavernBeer.available)).toEqual(['Start of the day: 0', 'addition [brewery production: 4]']);
         // Still 3 food, but another reason
         storage(food).oneOffDemand(1, 'test');
         supplyTo(storage(food), 1);
