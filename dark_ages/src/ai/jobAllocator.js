@@ -32,13 +32,12 @@ function readSettlement(settlement) {
                 / building.efficiency.currentValue,
         })),
     }));
-    const goods = new Map(settlement.resourceStorages.map(({ resource, supply, amount }) => {
-        const producers = settlement.resourceBuildings.filter(building => building.outputResource === resource);
-        const madeByBuildings = producers.reduce((total, building) => total + building.totalProduction.currentValue, 0);
+    const goods = new Map(settlement.resourceStorages.map(storage => {
+        const { resource } = storage;
+        const bought = storage.outsideSupplies.reduce((total, supply) => total + supply.currentValue, 0);
         const popDemand = Object.values(settlement.popDemands).find(demand => demand.resource === resource);
         return [resource, {
-            made: supply.variable.currentValue - madeByBuildings // Bought on the market
-                + (resource.cumulates ? amount.baseValue / STOCK_LASTS_DAYS : 0),
+            made: bought + storage.getStock() / STOCK_LASTS_DAYS,
             used: 0, // As input
             idealRation: popDemand ? popDemand.idealAmount.currentValue : 1,
         }];

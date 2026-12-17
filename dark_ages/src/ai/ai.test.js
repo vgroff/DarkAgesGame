@@ -32,13 +32,12 @@ function createSimpleSettlement({ population = 12, efficiency = 1, stock = {}, j
     const variable = value => ({ currentValue: value, baseValue: value });
     const createBuilding = (name, output, productionRatio, inputResources = []) => ({
         name,
-        outputResource: Object.assign(output, { productionRatio, cumulates: true }),
+        outputResource: Object.assign(output, { productionRatio }),
         inputResources,
         productivity: variable(1),
         efficiency: variable(efficiency),
         totalJobs: variable(jobs[name]),
         filledJobs: variable(0),
-        totalProduction: variable(0),
         setNewFilledJobs(workers) { this.filledJobs = variable(workers); },
     });
     return {
@@ -50,7 +49,7 @@ function createSimpleSettlement({ population = 12, efficiency = 1, stock = {}, j
             createBuilding('lumberjack', WOOD, 1),
         ],
         resourceStorages: [FOOD, COAL, WOOD].map(resource => ({
-            resource, supply: { variable: variable(0) }, amount: variable(stock[resource.name] ?? 0),
+            resource, outsideSupplies: [], getStock: () => stock[resource.name] ?? 0,
         })),
     };
 }
