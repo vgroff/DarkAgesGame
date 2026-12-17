@@ -1,6 +1,6 @@
 import {Settlement} from "./settlement/settlement";
 import {Variable, VariableModifier, addition, multiplication, max, min} from './UIUtils';
-import { titleCase } from "./utils";
+import { roundNumber, titleCase } from "./utils";
 import {Timer} from './timer'
 import {daysInYear, seasons} from './seasons'
 import { Farmlands, Marshlands, Woodlands, Mountains, NoTerrain } from "./settlement/terrain";
@@ -700,10 +700,10 @@ class Game {
         Logger.getLogger().log(LOG_LEVELS.GAME_MSG, message, { day });
     }
 
-    handleRebellion(settlement) {
+    handleRebellion(settlement, goldTaken) {
         const day = this.gameClock ? this.gameClock.currentValue : 0;
         Logger.warn(`Rebellion in ${settlement.name}`, { settlement: settlement.name, day });
-        this.addGameMessage(`${settlement.name} has rebelled! You have lost control of this settlement.`);
+        this.addGameMessage(`${settlement.name} has rebelled! You have lost control of this settlement, and the rebels took half of your gold (${roundNumber(goldTaken, 1)}).`);
         if (this.playerCharacter.settlements.length === 0) {
             Logger.error('Game over — all settlements lost', { day });
             this.addGameMessage(`You have lost control of all your settlements! Game over.`);

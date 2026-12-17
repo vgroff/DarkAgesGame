@@ -570,6 +570,40 @@ describe('Settlement — army system', () => {
         expect(s.armyStrength.currentValue).toBeLessThan(after);
     });
 
+    const getStorage = (settlement, resource) => settlement.resourceStorages.find(rs => rs.resource === resource);
+
+    test('there cannot be more soldiers than people', () => {
+        const s = playerSettlement(freshGame({ startingPopulation: 30, skipTraitSelection: true }));
+        const weapons = getStorage(s, Resources.ironWeaponry);
+        weapons.amount.setNewBaseValue(40, 'test');
+        const weaponsBefore = weapons.amount.baseValue;
+        const population = s.populationSizeExternal.currentValue;
+        expect(weaponsBefore).toBeGreaterThan(population);
+
+        expect(s.armSoldiers(Resources.ironSpears, population + 1)).toBe(false);
+        expect(weapons.amount.baseValue).toBe(weaponsBefore);
+        expect(s.armSoldiers(Resources.ironSpears, population)).toBe(true);
+        expect(s.soldiers.currentValue).toBe(population);
+        expect(s.armSoldiers(Resources.ironSpears, 1)).toBe(false);
+    });
+
+    test('when the population drops below the number of soldiers, the weakest are disarmed', () => {
+        const s = playerSettlement(freshGame({ startingPopulation: 30, skipTraitSelection: true }));
+        const [stone, iron] = [Resources.stoneWeaponry, Resources.ironWeaponry].map(resource => getStorage(s, resource));
+        [stone, iron].forEach(storage => storage.amount.setNewBaseValue(15, 'test'));
+        s.armSoldiers(Resources.stoneSpears, 15);
+        s.armSoldiers(Resources.ironSpears, 10);
+        s.populationSizeInternal.setNewBaseValue(12, 'test');
+
+        expect(s.soldiers.currentValue).toBe(s.populationSizeExternal.currentValue);
+        expect(getStorage(s, Resources.ironSpears).amount.baseValue).toBe(10);
+        expect(getStorage(s, Resources.stoneSpears).amount.baseValue).toBe(2);
+        expect(stone.amount.baseValue).toBe(13);
+        s.populationSizeInternal.setNewBaseValue(7, 'test');
+        expect(getStorage(s, Resources.ironSpears).amount.baseValue).toBe(7);
+        expect(iron.amount.baseValue).toBe(8);
+    });
+
     test('armSoldiers and disarmSoldiers are inverse operations', () => {
         const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);

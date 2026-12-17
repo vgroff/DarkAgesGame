@@ -8,7 +8,7 @@ Agreed with Vincent, 2026-12-17. Not built yet.
 
 1. Gameplay bug fixes
 2. Resource system: extensive unit and end-to-end tests on the current code first, then the two approved changes (see below)
-3. Job priority experiment (see below)
+3. Job priority experiment (done, see below)
 4. Events cleanup, then `settlement.js`
 5. Shared player actions, CLI and automatic checks
 6. LLM playtests
@@ -19,9 +19,9 @@ Agreed with Vincent, 2026-12-17. Not built yet.
 - Bank every storage first, then share out resources. Today, output made from an input that runs out can be lost.
 - Share out in one pass, producers before consumers, so the result doesn't depend on click order. Today, tavern and brewery can settle on different answers for the same setup. This gives the brewery scarce food before the tavern.
 
-### Job priority (test before changing)
+### Job priority (done: leave it alone)
 
-`Settlement.calculateBuildingJobPriority` gives buildings whose inputs are satisfied a 0.1x priority, which looks backwards. It may be helping by accident, e.g. by favouring the peat bog over the charcoal kiln. Compare both versions across terrains and stages of the game. Fix it only if nothing gets worse; otherwise work out what it was doing.
+The odd 0.1x in `Settlement.calculateBuildingJobPriority` helps by accident, and the obvious fixes make some villages worse: see [the results](job_priority_experiment.md). Vincent: auto-assign was mostly a debugging feature, and the settlement AI will replace it at some point. So don't spend time on improving the formula.
 
 ## Shared player actions
 
@@ -65,7 +65,22 @@ Run after every action and every day. Worth spending time on. First ideas:
 - **Odd inputs:** strange orders, extremes, doing and undoing things
 - **New player:** reports what is confusing
 
-Testers get only what a real player would: a CLI version of the in-game tutorial. They don't see the source code or these notes. Each writes a short review at the end: what happened, what was fun, what was confusing, and suspected bugs with seed and day. Reproduce a reported bug before treating it as real.
+Testers get only what a real player would: a CLI version of the in-game tutorial. They don't see the source code or these notes. Reproduce a reported bug before treating it as real.
+
+### Review
+
+Each tester writes a review at the end, with the sections below. Leave out any that don't apply.
+
+1. **Story** (50-100 words): how their character and settlement evolved, whether they think they did well, whether it was hard or easy, whether it was fun.
+2. **Potential bugs, issues and exploits**, each with the seed, the day and the actions that led to it, and what they expected instead
+3. **Difficult, unclear or annoying things**
+4. **Things they learnt that should have been clear from the start**
+5. **Things they learnt by playing that shouldn't be spelt out**, because working them out is part of the game
+6. **Suggestions and recommendations**
+
+Tell them, roughly: "Be critical and honest, not polite. The developer wants to know what is wrong with the game, and praise is only useful if it is specific. Don't pad: an empty section is better than a made-up problem. Back up claims with numbers from your game, and say when you are guessing."
+
+Sections 4 and 5 show what belongs in the tutorial and tooltips, and what should stay a discovery. Compare them between testers: what several of them list in 4 is probably a real gap.
 
 ## Data
 
