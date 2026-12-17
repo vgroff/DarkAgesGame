@@ -72,3 +72,12 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
     *Suggestion: say it in the text of the button and in the message log, with the amount.*
 20. **Research can unlock a building that your terrain doesn't have**, such as the coal pit.
     *Suggestion: the same as question 5: the text says so.*
+
+## New, from building your answers (17 December)
+
+21. **Research that only a settlement has, when it joins a faction** (question 6). It now stays on the settlement: the faction doesn't learn it, and if the faction researches it later, it isn't applied twice.
+    *Suggestion: the faction learns it for free.*
+22. **Research has no market price, so how much is it worth in a trade?** For now, like other goods: the ideal price of the library's output, times the market's buy or sell factor.
+    *Suggestion: fine as it is.*
+23. **Day 1 is now a bit easier**, as people eat fully on day 1: health starts at about 1.03-1.06 instead of a bit lower, at 37 people.
+    *Suggestion: fine, that is what the stock is for.*
