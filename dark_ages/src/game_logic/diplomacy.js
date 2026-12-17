@@ -9,7 +9,7 @@ import { daysInYear } from './seasons';
  * A yearly resource exchange between two settlements: `fromSettlement` gives `fromAmount` of `fromResource`, and gets
  * `toAmount` of `toResource` from `toSettlement`. If either side doesn't have its goods, nothing is exchanged and the
  * agreement is cancelled. Goods that don't fit in the receiver's storage are lost.
- * Max 2 active agreements simultaneously (enforced in UI).
+ * Max 2 active agreements simultaneously (see proposeTrade in playerActions.js).
  */
 export class TradeAgreement {
     constructor({ fromSettlement, toSettlement, fromResource, fromAmount, toResource, toAmount, gameClock, onCancel }) {

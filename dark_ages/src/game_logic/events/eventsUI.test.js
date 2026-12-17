@@ -5,7 +5,7 @@
 import React from 'react';
 import { act, fireEvent as fireClick, render, screen } from '@testing-library/react';
 import Game from '../game';
-import { EventComponent } from './index';
+import { EventComponent } from './EventComponent';
 import { Resources } from '../settlement/resource';
 
 beforeAll(() => {
@@ -35,9 +35,9 @@ function showEvent(name, soldiers = 0) {
     event.bannedUntil = -1e9;
     event.lastChecked = game.gameClock.currentValue;
     event.triggerChecks();
-    const { rerender } = render(<EventComponent event={event} />);
+    const { rerender } = render(<EventComponent game={game} event={event} />);
     act(() => { jest.runOnlyPendingTimers(); }); // It opens by itself
-    return { game, event, update: () => rerender(<EventComponent event={event} />) };
+    return { game, event, update: () => rerender(<EventComponent game={game} event={event} />) };
 }
 
 const click = text => fireClick.click(screen.getByText(text));

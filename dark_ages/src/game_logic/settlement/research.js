@@ -47,7 +47,7 @@ export class ResearchComponent extends React.Component {
                     {titleCase(this.research.name)}
                 </Grid>
                 <Grid item xs={4}>
-                    <Button variant={this.props.canResearch ? "outlined" : this.research.researched ? "contained disabled" : "disabled"} onClick={() => this.props.activateResearch()} sx={{fontSize: 12,  minWidth:"100%", maxWidth: "100%", minHeight: "100%", maxHeight: "100%"}}>
+                    <Button variant={this.props.canResearch ? "outlined" : this.research.researched ? "contained disabled" : "disabled"} disabled={!this.props.canResearch} onClick={() => this.props.activateResearch()} sx={{fontSize: 12,  minWidth:"100%", maxWidth: "100%", minHeight: "100%", maxHeight: "100%"}}>
                         {this.research.researched ? 'Researched' : 'Research'}
                     </Button>
                 </Grid>

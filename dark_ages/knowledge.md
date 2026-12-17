@@ -84,6 +84,8 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `settlement/building.test.js` — upgrades, downgrades and the buttons of buildings
 - `settlement/bonus.test.js` — applies every bonus class to two targets at once, and undoes it on each of them separately
 - `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
+- `playerActions.test.js` — every player action: allowed, refused with a reason, and that the buttons follow the same rules
+- `settlement/settlementUI.test.js` — every settlement tab renders, and its main buttons work
 - `settlement/job_priority_experiment.test.js` — not a test but an experiment, skipped by default; see `settlement/knowledge.md`
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
 - `settlement/resource.test.js` — `ResourceStorage` by itself: sharing by priority, limits, overflow, one-off changes
@@ -128,10 +130,13 @@ dark_ages/
       scenarios.js                # Scenario definitions (plain data objects, no game imports)
       ScenarioSelectUI.js         # Scenario selection screen shown before game starts
       diplomacy.js                # TradeAgreement class + npcWillAcceptTrade() (§5)
+      diplomacyUI.js              # Trade agreements and proposals, in the settlement of an NPC
+      playerActions.js            # Everything the player can do, and when it is allowed
       timer.js                    # Timer extends Variable; drives all ticks
       seasons.js                  # Season constants + daysInYear (= 12!)
       rolling.js                  # Dice-roll helpers (success/failure/major)
-      character.js                # Character, Culture, Trait, Faction + UI components
+      character.js                # Character, Culture, Trait, Faction
+      characterUI.js              # Character, faction and research screens
       events/                     # Event class, all concrete events, battles, and their pop-ups
       DraggableModal.js           # Pop-up that can be dragged and resized
       logger.js                   # Singleton Logger + LoggerComponent (debug inspector)
@@ -242,6 +247,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `GameUI` renders a 3-column layout: SidePanel | MainUI+HUD | Logger
 - `UIBase` is the base class for all class-based UI components; it subscribes to a list of Variables and calls `setState` on change
 - `MainUI` renders either `SettlementComponent` or `CharacterComponent` depending on what is selected
+- Everything the player does goes through `playerActions.js`, which also decides whether a button is enabled. See `src/game_logic/knowledge.md`
+- The UI files (`*UI.js`) import the logic, never the other way round
 - `SidePanel` lists player character and all settlements as clickable nav items; also has 📜 Research and 📖 How to Play (tutorial) nav items
 - `HUD` shows timer, harvest quality, play/pause/next-day buttons, treasury
 - `TutorialUI` is a pure React component (no Variable subscriptions) shown when the player clicks 📖 How to Play in the side panel; contains interactive tooltip and trending-variable demos
@@ -549,7 +556,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
-- `Settlement.adjustJobs()` can loop forever near starvation, when hiring or firing one person changes the population. Only seen when reassigning everyone from scratch, which the game never does. See `plans/playtesting/job_priority_experiment.md`.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 
 ## Unit Testing Ideas

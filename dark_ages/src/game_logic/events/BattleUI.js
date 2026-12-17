@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, Grid, Typography } from "@mui/material";
 import { DraggableModal } from "../DraggableModal";
+import { playerActions } from "../playerActions";
 import { failureText, majorSuccessText, successText } from "../rolling";
 import { VariableComponent } from "../UIUtils";
 import { HTMLTooltip } from "../utils";
@@ -10,10 +11,10 @@ const grey = { color: '#888' };
 const percentage = chance => `${Math.round(chance * 100)}%`;
 
 /** A battle is shown instead of its event, until the player closes the report at the end. */
-export function BattleUI({ event, onChange }) {
+export function BattleUI({ game, event, onChange }) {
     const { battle } = event.occurrence;
-    const act = action => { event.advanceBattle(action); onChange(); };
-    const close = () => { event.closeBattleReport(); onChange(); };
+    const act = move => { playerActions.battleMove.do(game, { event, move }); onChange(); };
+    const close = () => { playerActions.closeBattleReport.do(game, { event }); onChange(); };
     return <DraggableModal title={`⚔ Battle: ${event.name}`} width={700} minWidth={400} minHeight={300}>
         <BattleStatus battle={battle} />
         <Grid container spacing={2} sx={{ mb: 1 }}>

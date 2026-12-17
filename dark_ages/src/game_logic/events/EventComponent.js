@@ -2,6 +2,7 @@ import React from "react";
 import { Button } from "@mui/material";
 import { DraggableModal } from "../DraggableModal";
 import { Logger } from "../logger";
+import { playerActions } from "../playerActions";
 import UIBase from "../UIBase";
 import { CustomTooltip, titleCase } from "../utils";
 import { BattleUI } from "./BattleUI";
@@ -23,14 +24,14 @@ export class EventComponent extends UIBase {
         }
     }
     childRender() {
-        const { event } = this.props;
+        const { game, event } = this.props;
         if (event.isActive() && !event.read && event.lastTriggered !== this.lastAutoOpened && !this.state.modalOpen) {
             this.lastAutoOpened = event.lastTriggered;
             setTimeout(() => this.setModalOpen(true), 0); // Not allowed to change the state during a render
         }
         const { battle, tributePaid, raidSummary } = event.occurrence; // Only a bandit raid has these
         if (battle) {
-            return <BattleUI event={event} onChange={() => this.forceUpdate()} />; // Until the player closes the battle report
+            return <BattleUI game={game} event={event} onChange={() => this.forceUpdate()} />; // Until the player closes the battle report
         }
         const tooltipStyle = { textAlign: 'center', alignItems: "center", justifyContent: "center" };
         return <div>
@@ -43,7 +44,7 @@ export class EventComponent extends UIBase {
                 <br />
                 {event.getEventChoices().map((choice, i) =>
                     <div key={i}><CustomTooltip items={choice.getText()} style={tooltipStyle}>
-                        <Button variant='outlined' onClick={() => event.applyChoice(choice)}>{choice.name}</Button>
+                        <Button variant='outlined' onClick={() => { playerActions.chooseForEvent.do(game, { event, choice: choice.name }); this.forceUpdate(); }}>{choice.name}</Button>
                     </CustomTooltip></div>
                 )}
                 <br />

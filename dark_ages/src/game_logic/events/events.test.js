@@ -8,7 +8,7 @@
 import React from 'react';
 import { render, screen, fireEvent as fireClick } from '@testing-library/react';
 import Game from '../game';
-import { EventComponent } from './index';
+import { EventComponent } from './EventComponent';
 import { MilitaryUnits } from '../settlement/military';
 import { VariableModifier, multiplication } from '../UIUtils';
 import { Farm, HuntingCabin, IronMine } from '../settlement/building';
@@ -368,7 +368,7 @@ describe('BanditRaid', () => {
         const { game } = makeRaidGame();
         const event = fireEvent(game, 'bandit raid');
         choose(event, 'Fight them off');
-        render(<EventComponent event={event} />);
+        render(<EventComponent game={game} event={event} />);
         fireClick.click(screen.getByText('Flee'));
         expect(event.occurrence.battle.playerFled).toBe(true);
         expect(event.occurrence.battle.report.raidSummary.civilianDeaths).toBeGreaterThan(0);
