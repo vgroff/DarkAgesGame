@@ -16,7 +16,7 @@ import { ActiveBonuses, SettlementBonus } from './bonus.js';
 import { Market, MarketResourceComponent } from './market.js';
 import { seasonToTempFactor } from '../seasons.js';
 import { TerrainComponent } from './terrain.js';
-import { CourtIntrigue, CropBlight, EventComponent, Fire, LocalMiracle, MineShaftCollapse, Pestilence, WolfAttack, WarmSpell, MerchantBoom, HuntingGameSurplus, DryHuntingLands, Blizzard, RatsInStorage, NomadsArrive, BanditRaid } from '../events.js';
+import { EventComponent, createSettlementEvents } from '../events';
 import { getDefaultBuildings } from './default_buildings.js';
 import { Character, copyCulture, copyReligion, getRandomCharacterName } from '../character.js';
 import { TradeAgreement, npcWillAcceptTrade } from '../diplomacy.js';
@@ -260,23 +260,7 @@ export class Settlement {
 
         // Only player settlements get events — NPC settlements have no events for now
         // to avoid invisible forcePause events softlocking the game.
-        this.settlementEvents = props.leader?.isPlayer ? [
-            new CropBlight({settlements: [this], timer: this.gameClock}),
-            new LocalMiracle({settlements: [this], timer: this.gameClock}),
-            new MineShaftCollapse({settlements: [this], timer: this.gameClock}),
-            new Fire({settlements: [this], timer: this.gameClock}),
-            new Pestilence({settlements: [this], timer: this.gameClock}),
-            new WolfAttack({settlements:[this], timer: this.gameClock}),
-            new CourtIntrigue({settlements: [this], timer: this.gameClock}),
-            new WarmSpell({settlements: [this], timer: this.gameClock}),
-            new MerchantBoom({settlements: [this], timer: this.gameClock}),
-            new HuntingGameSurplus({settlements: [this], timer: this.gameClock}),
-            new DryHuntingLands({settlements: [this], timer: this.gameClock}),
-            new Blizzard({settlements: [this], timer: this.gameClock}),
-            new RatsInStorage({settlements: [this], timer: this.gameClock}),
-            new NomadsArrive({settlements: [this], timer: this.gameClock}),
-            new BanditRaid({settlements: [this], timer: this.gameClock, addGameMessage: this.addGameMessage, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
-        ] : [];
+        this.settlementEvents = props.leader?.isPlayer ? createSettlementEvents(this, props.battleCasualtyDeathRate) : [];
         this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
 
         // §4.2 Army strength: sum of (unit count × attack value), modified by leader strategy (see setLeader)
@@ -671,14 +655,17 @@ export class Settlement {
      * @param {number} count
      */
     killSoldiers(unitNames, count) {
-        if (count <= 0) return;
+        if (count <= 0) return [];
         const soldiers = this.resourceStorages.filter(rs => unitNames.includes(rs.resource.name))
             .flatMap(unitStorage => Array(Math.floor(unitStorage.amount.baseValue)).fill(unitStorage));
+        const dead = [];
         for (let i = 0; i < count; i++) {
             const [unitStorage] = soldiers.splice(Math.floor(Math.random() * soldiers.length), 1);
             unitStorage.oneOffDemand(1, 'killed in battle');
+            dead.push(unitStorage.resource.name);
         }
         this.populationSizeInternal.setNewBaseValue(Math.max(1, this.populationSizeInternal.baseValue - count), `${count} killed in battle`);
+        return dead;
     }
 }
 

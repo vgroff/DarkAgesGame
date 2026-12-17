@@ -76,7 +76,9 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `character_culture.test.js` — culture/religion trait activation, name lists, compatibility
 - `game_logic.test.js` — broader game logic: variables, rebellion, save/load round-trip
 - `variable/variable.test.js` — comprehensive unit tests for the entire variable system: `Variable`, `VariableModifier`, `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`
-- `events.test.js` — fires events by hand on a real game and checks what they do, including whole bandit raids and battles
+- `events/events.test.js` — every event and choice on a real game: the effects, what the player reads, and when they happen
+- `events/battle.test.js` — whole battles with a fixed random seed, including the log
+- `events/eventsUI.test.js` — clicks through the pop-ups of events and battles
 - `diplomacy.test.js` — trade agreements
 - `faction.test.js` — faction treasuries, bankruptcy and privileges
 - `settlement/building.test.js` — upgrades, downgrades and the buttons of buildings
@@ -130,7 +132,8 @@ dark_ages/
       seasons.js                  # Season constants + daysInYear (= 12!)
       rolling.js                  # Dice-roll helpers (success/failure/major)
       character.js                # Character, Culture, Trait, Faction + UI components
-      events.js                   # Event hierarchy + all concrete event types
+      events/                     # Event class, all concrete events, battles, and their pop-ups
+      DraggableModal.js           # Pop-up that can be dragged and resized
       logger.js                   # Singleton Logger + LoggerComponent (debug inspector)
       save_load.js                # serializeObject / deserializeObject (JSON save system)
       UIBase.js                   # Base React class component with Variable subscriptions
@@ -277,12 +280,12 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `updateDemands()` distributes available supply across demands in priority order
 
 #### Events
-- `Event` base class: checks `eventShouldFire()` every `checkEvery` ticks
-- `SettlementEvent` applies `SettlementBonus` objects on fire, removes them on end. The `Temporary*Bonus` ones stay: they fade over their own duration, which is often years for a one-day event
-- `RegularSettlementEvent` adds variance to check interval
+- An event is checked every `checkEvery` days (with some variance), and then has a `chance` of happening. Its `occur()` returns what happens: the text, the effects and the choices
+- The effects are `SettlementBonus` objects, removed when the event ends. The `Temporary*Bonus` ones stay: they fade over their own duration, which is often years for a one-day event
+- **How to write a new event**: see `src/game_logic/knowledge.md`
 - Events can `forcePause` the game clock until the player makes a choice
 - `EventChoice` / `ProbabilisticEventChoice` for player decisions
-- Active events: all 15 settlement events are active for player settlements (see `settlementEvents` in `settlement.js`); NPC settlements have none
+- Active events: all 15 settlement events are active for player settlements (see `createSettlementEvents()` in `events/index.js`); NPC settlements have none
 - Global events: `HarvestEvent` fires every year, affects farm productivity and food prices
 
 #### Market
@@ -353,8 +356,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `CustomTooltip` wraps `HTMLTooltip` and accepts `Variable` instances, strings, or `{text, style}` objects
 - **If a number can be displayed as a `Variable` (i.e. it is or can be wrapped in a `Variable` instance), it almost always should be.** This gives the player tooltip breakdowns for free. Examples: melee strength on the skirmish screen, bow strength, strategy skill, ground advantage — all should be `VariableComponent`, not plain text.
 - **Never wrap a `VariableComponent` in a `CustomTooltip`.** This creates two overlapping tooltips. Instead, pass a `description` prop to `VariableComponent` — it is prepended (in italic) to the Variable's own tooltip. Use `CustomTooltip` only for things that are NOT already `VariableComponent`s.
-- **Inline Variables in text**: when a log entry or message contains numbers that should be hoverable, use the `{ text: string, vars: { [key]: Variable } }` pattern. Put `{key}` tokens in the text string; the renderer replaces them with inline `VariableComponent`s. See `BattleUI.renderLogEntry(entry)` for the reference implementation.
-- **Draggable modals**: add a `data-drag-handle` attribute to the title bar element. In the component, track `_dragState` and `_modalPos = { x, y }` (pixel offset from center). On `mousedown` on the drag handle, attach `mousemove`/`mouseup` to `window`. Store position and call `forceUpdate()`. Pass `top: calc(50% + ${pos.y}px), left: calc(50% + ${pos.x}px)` to the `Box` sx prop. Add `resize: both; overflow: auto` for resizability. See `EventComponent` and `BattleUI` for the reference implementation.
+- **Inline Variables in text**: when a log entry or message contains numbers that should be hoverable, use the `{ text: string, vars: { [key]: Variable } }` pattern. Put `{key}` tokens in the text string; the renderer replaces them with inline `VariableComponent`s. See `LogEntry` in `events/BattleUI.js` for the reference implementation.
+- **Draggable modals**: use `DraggableModal`.
 
 ### Theme System (`theme.js`)
 - Four themes selectable live during playtesting: **Parchment**, **Parchment Dark**, **Iron**, **Iron Slate**
@@ -471,7 +474,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 #### Event System Improvements
 - **Wolf attack**: make it depend on how much weaponry the settlement has available.
 - **Fire event**: add a probabilistic outcome where high administration allows better building organisation. Add an `EventEffect` that permanently increases `checkEvery` (i.e. fire prevention improves after a fire).
-- **Default `_eventShouldFire()`**: add a probability prop to the base class so simple events don't need to override it. Add an `EventEffect` that changes the firing probability.
+- Add an `EventEffect` that changes the `chance` of an event.
 
 ### Next Up (MVP Priorities)
 
@@ -534,10 +537,14 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Moderate
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
-- **Event choices leak subscriptions**: `getEventChoices()` runs on every render while an event is open, and for some events (wolf attack, court intrigue) creates Variables that subscribe to the leader's skills each time.
+- ~~**Event choices leak subscriptions**~~ Fixed 2026-12-17: choices are made once each time an event happens, and stop listening to the leader's skills when it ends.
+- **Pestilence is harsher than intended?** (**ask**): the minimum damage of its severity is added to the rolled damage, where it looks like the larger of the two was meant. So a moderate one often brings health down to 0%.
+- **Archers can't be hurt in melee** (**ask**), on either side. An army of only archers can move in at once and win without losses. And if the enemy still has enough archers, a much stronger player loses because the 8 rounds are over.
+- **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves.
 - **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
 
 ### Minor
+- If two things force the clock to stop at the same time, it doesn't start again by itself after both are done: the player has to press play.
 - A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members.
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
@@ -577,9 +584,9 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Events
 - `Event.triggerChecks()` fires when `checkEvery` ticks have elapsed
 - `Event.isActive()` / `daysLeft()` return correct values
-- `SettlementEvent.fire()` applies bonuses to settlement
-- `SettlementEvent.end()` removes bonuses from settlement
-- `ProbabilisticEventChoice.getEffects()` returns correct effects for each roll outcome
+- `Event.fire()` applies bonuses to settlement
+- `Event.end()` removes bonuses from settlement
+- `ProbabilisticEventChoice.roll()` returns correct effects for each roll outcome
 - `HarvestEvent` fires every year and modifies farm productivity and food price
 - `CropBlight` choice "Destroy some fields" reduces farm size and halves duration
 - Event ban (`setEventBan`) prevents re-firing within ban period
