@@ -132,8 +132,7 @@ Loop: repeatedly assigns/removes 1 worker to highest-priority building until une
 - `addBuilding(building)`: if `ResourceBuilding`, adds to `resourceBuildings` and adds `generalProductivityModifier`; otherwise adds to `otherBuildings`
 - `addToBuildingSize(building, direction)`: calls `build()` or `demolish()`
 - `upgradeBuilding(building, direction)`: calls `upgrade()` or `downgrade()`
-- `activateBonus(bonus)`: dispatches `AddNewBuildingBonus` (adds building) or `SettlementBonus.activate(this)`
-- `deactivateBonus(bonus)`: calls `SettlementBonus.deactivate(this)`
+- `activateBonus(bonus)` / `deactivateBonus(bonus)`: apply a `SettlementBonus` to this settlement / undo it, via `this.activeBonuses` (see `bonus.js` below)
 
 ### Price System
 
@@ -664,6 +663,14 @@ All tests use `new Game(scenario)` as the entry point to get a fully-wired `Sett
 
 ## `bonus.js` — Bonus System
 
+### How a bonus is applied and undone
+
+`bonus.apply(target)` puts the effect on a settlement or character and returns a function that undoes exactly that. It returns nothing when there is nothing to undo: permanent changes, and temporary bonuses that remove themselves.
+
+A bonus never stores anything about its target, because one bonus object can be active on several targets (the harvest covers all settlements, a trait covers all settlements of the character). The target remembers the undo functions instead: `Settlement` and `Character` each have an `ActiveBonuses` (a Map of bonus → undo function).
+
+**Always use `target.activateBonus(bonus)` and `target.deactivateBonus(bonus)`**, never `bonus.apply()` directly. Activating a bonus twice on the same target, or deactivating one that isn't active, throws.
+
 ### Hierarchy
 
 ```
@@ -676,25 +683,25 @@ Bonus (abstract)
 │   │   └── LocalLegitimacyBonus
 │   ├── SpecificBuildingProductivityBonus
 │   ├── SpecificBuildingEfficiencyBonus  ← BUG: modifies productivity not efficiency
-│   ├── SpecificBuildingMaxSizeBonus     ← BUG: modifies productivity not size.max
-│   ├── SpecificBuildingChangeSizeBonus  (one-way, no deactivate)
-│   ├── UnlockBuildingBonus
-│   ├── UnlockBuildingUpgradeBonus
+│   ├── SpecificBuildingMaxSizeBonus
+│   ├── SpecificBuildingChangeSizeBonus  (permanent)
+│   ├── UnlockBuildingBonus              (permanent)
+│   ├── UnlockBuildingUpgradeBonus       (permanent)
+│   ├── AddNewBuildingBonus              (permanent)
 │   ├── ChangePriceBonus
-│   ├── TemporaryModifierBonus
+│   ├── TemporaryModifierBonus           (removes itself)
 │   │   ├── TemporaryHappinessBonus
 │   │   ├── TemporaryHealthBonus
 │   │   ├── TemporaryLocalLegitimacyBonus
 │   │   └── TemporaryGeneralProductivityBonus
-│   └── ChangePopulationBonus           (one-way, no deactivate)
-├── AddNewBuildingBonus                  (handled specially in Settlement)
+│   └── ChangePopulationBonus            (permanent)
 └── CharacterBonus (abstract)
     ├── SimpleCharacterModifier
     │   ├── LegitimacyBonus
     │   ├── StrategyBonus
     │   ├── DiplomacyBonus
     │   └── AdministrationBonus
-    └── TemporaryCharacterBonus
+    └── TemporaryCharacterBonus          (removes itself)
         └── TemporaryLegitimacyBonus
 ```
 
@@ -703,27 +710,18 @@ Bonus (abstract)
 - `variableAccessor`: string key on settlement (e.g. `"generalProductivity"`)
 - `amount`: number or Variable
 - `type`: `multiplication` (default) or `addition`
-- `activate(settlement)`: creates `VariableModifier` and adds to `settlement[variableAccessor]`
-- `deactivate(settlement)`: removes the modifier
+- `apply(settlement)`: adds a new `VariableModifier` to `settlement[variableAccessor]`
 
-### `TemporaryModifierBonus`
+### `TemporaryModifierBonus` / `TemporaryCharacterBonus`
 
-Interpolates effect from full to zero over `duration` ticks:
+Interpolates effect from full to zero over `duration` ticks (`addFadingModifier()`):
 - `durationFactor` = (currentTime - startTime) / duration, clamped 0..1
 - For `addition`: modifier = `amount × (1 - durationFactor)`
 - For `multiplication`: modifier = `amount + durationFactor × (1 - amount)` (interpolates from `amount` to 1)
 
 Self-removes via timer subscription that returns `false` when `durationFactor >= 1`.
 
-**Note**: `deactivate()` removes the modifier immediately (since commit 18dbee6). Because event `end()` deactivates its bonuses, the effect lasts only as long as the event, even if `duration` is years. It is an open question whether this is intended: see "Known Bugs" in the top-level `knowledge.md`.
-
-### `ChangePopulationBonus` / `SpecificBuildingChangeSizeBonus`
-
-One-way changes — `deactivate()` is a no-op. These represent permanent changes (deaths, building destruction).
-
-### `AddNewBuildingBonus`
-
-Not a `SettlementBonus` — handled specially in `Settlement.activateBonus()`. Creates a new building instance and calls `addBuilding()`.
+It deliberately has no undo function: most events last a day, but their effects should last the full `duration`.
 
 ### `setOrigin(origin, rename=true)`
 
@@ -732,7 +730,7 @@ Called on all bonuses when they are added to a `Trait` or `Event`. Appends `" fr
 ### Known Issues
 
 1. **`SpecificBuildingEfficiencyBonus`**: adds modifier to `building.productivity` instead of `building.efficiency` — efficiency system is not functional
-2. **`TemporaryCharacterBonus`**: identical implementation to `TemporaryModifierBonus` but for characters — code duplication that could be unified
+
 
 ---
 

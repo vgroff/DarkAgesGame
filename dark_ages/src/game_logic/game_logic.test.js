@@ -12,7 +12,7 @@
  * NOTE on modifier names:
  *   Trait constructor calls `effect.setOrigin(traitName)` which renames the bonus to
  *   `"<variableAccessor> bonus from <traitName>"`.
- *   The VariableModifier created in SimpleSettlementModifier.activate() uses this.name,
+ *   The VariableModifier created in SimpleSettlementModifier.apply() uses this.name,
  *   so modifiers on Variables are named e.g. "tradeFactor bonus from merchant civilisation".
  *
  * NOTE on legitimacy values:

@@ -12,7 +12,7 @@ import { MilitaryUnits } from './military.js';
 import { SumAggModifier } from '../variable/sumAgg.js';
 import { getBasePopDemands, RationingComponent, applyRationingModifiers } from './rationing.js';
 import { createResearchTree } from './research.js';
-import { AddNewBuildingBonus, SettlementBonus } from './bonus.js';
+import { ActiveBonuses, SettlementBonus } from './bonus.js';
 import { Market, MarketResourceComponent } from './market.js';
 import { seasonToTempFactor } from '../seasons.js';
 import { TerrainComponent } from './terrain.js';
@@ -36,6 +36,7 @@ export class Settlement {
         if (!this.handleRebellion || !this.gameClock) {
             throw Error("Settlement needs gameClock and handleRebellion");
         }
+        this.activeBonuses = new ActiveBonuses(this);
         this.populationSizeDecline = new Variable({owner:this, name:"population decline", startingValue: 0.00005,
             displayRound: 5,
             modifiers: []
@@ -502,20 +503,13 @@ export class Settlement {
         }
     }
     activateBonus(bonus) {
-        if (bonus instanceof AddNewBuildingBonus) {
-            this.addBuilding(new bonus.buildingType({startingSize: bonus.size, unlocked:bonus.unlocked, productivityModifiers: [], resourceStorages: this.resourceStorages}));
-        } else if (bonus instanceof SettlementBonus) {
-            bonus.activate(this);
-        } else {
-            throw Error("not implemented");
+        if (!(bonus instanceof SettlementBonus)) {
+            throw Error("not a settlement bonus");
         }
+        this.activeBonuses.activate(bonus);
     }
     deactivateBonus(bonus) {
-        if (bonus instanceof SettlementBonus) {
-            bonus.deactivate(this);
-        } else {
-            throw Error("not implemented");
-        }
+        this.activeBonuses.deactivate(bonus);
     }
     addLocalPriceModifier(resource, modifier) {
         if (!(modifier instanceof VariableModifier)) {

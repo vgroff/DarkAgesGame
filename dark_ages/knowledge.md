@@ -67,6 +67,8 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `character_culture.test.js` — culture/religion trait activation, name lists, compatibility
 - `game_logic.test.js` — broader game logic: variables, rebellion, save/load round-trip
 - `variable/variable.test.js` — comprehensive unit tests for the entire variable system: `Variable`, `VariableModifier`, `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`
+- `events.test.js` — fires events by hand on a real game and checks what they do
+- `settlement/bonus.test.js` — applies every bonus class to two targets at once, and undoes it on each of them separately
 - `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
 
@@ -260,7 +262,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 #### Events
 - `Event` base class: checks `eventShouldFire()` every `checkEvery` ticks
-- `SettlementEvent` applies `SettlementBonus` objects on fire, removes them on end
+- `SettlementEvent` applies `SettlementBonus` objects on fire, removes them on end. The `Temporary*Bonus` ones stay: they fade over their own duration, which is often years for a one-day event
 - `RegularSettlementEvent` adds variance to check interval
 - Events can `forcePause` the game clock until the player makes a choice
 - `EventChoice` / `ProbabilisticEventChoice` for player decisions
@@ -512,13 +514,11 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 > Found 2026-12-17 by running the real game code headlessly in a temporary harness (not the Jest suite). Fixed ones are struck through. Items marked **ask** may be intended or affect balance: check with the developer first.
 
-### Critical
-- **Yearly harvest crashes the clock tick.** `HarvestEvent` covers both settlements, but a bonus object stores only one `this.modifier`, so the second `activate()` overwrites the first and `deactivate()` throws "don't have this". Seen on days 12, 24, 36, 48, 60. The clock subscribers after it are skipped on that day. (The throw also used to make the whole **next** day do nothing, which is fixed.) The farm weather modifier stays at the first harvest's 1.0 forever, so later harvest rolls have no effect. Fixing it changes balance (harvests start to vary).
 
 ### Moderate
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
-- **Multi-year effects of one-day events vanish after a day** (seen for wolf attack and court intrigue). `TemporaryModifierBonus.deactivate()` removes the modifier when the event ends (changed in commit 18dbee6), while the UI promises e.g. "for up to 240 days". **ask**
+
 - **Bandit tribute is never charged**: `addToTreasury()` ignores amounts <= 0.
 - **Trade agreements give the player nothing**: the requested goods are added to the NPC's storage, and the offered goods disappear.
 - **NPC overflow sales are paid into the player's treasury**: income sums over all settlements. **ask**

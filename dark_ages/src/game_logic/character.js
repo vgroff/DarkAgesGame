@@ -4,7 +4,7 @@ import Button from "@mui/material/Button";
 import React from "react";
 import { chooseRandomly } from "./rolling";
 import { daysInYear } from "./seasons";
-import { AdministrationBonus, CharacterBonus, HealthBonus, DiplomacyBonus, GeneralProductivityBonus, LegitimacyBonus, SettlementBonus, SpecificBuildingProductivityBonus, StrategyBonus, HappinessBonus, TemporaryLegitimacyBonus, SimpleSettlementModifier } from "./settlement/bonus";
+import { ActiveBonuses, AdministrationBonus, CharacterBonus, HealthBonus, DiplomacyBonus, GeneralProductivityBonus, LegitimacyBonus, SettlementBonus, SpecificBuildingProductivityBonus, StrategyBonus, HappinessBonus, TemporaryLegitimacyBonus, SimpleSettlementModifier } from "./settlement/bonus";
 import { Apothecary, Brewery, Church, HuntingCabin, Library, LumberjacksHut, WeaponMaker } from "./settlement/building";
 import UIBase from "./UIBase";
 import { addition, multiplication, Variable, VariableComponent, VariableModifier } from "./UIUtils";
@@ -98,7 +98,7 @@ export class Faction {
         }
         Logger.info('Faction privilege changes confirmed', { faction: this.name, privileges: this.privileges.map(p => ({ name: p.name, num: p.num })) });
         let legitimacyMalus = new TemporaryLegitimacyBonus({name: "Changed privileges recently", amount: -0.05, duration:daysInYear*5, timer: this.gameClock, type: addition});
-        legitimacyMalus.activate(this.leader);
+        this.leader.activateBonus(legitimacyMalus);
         this.tentativelyChanged = false;
         this.gameClock.unforceStopTimer(this.timerMessage)
     }
@@ -839,6 +839,7 @@ export class Character {
                 new VariableModifier({startingValue:0.3, type: multiplication})
             ]})})
         ]});
+        this.activeBonuses = new ActiveBonuses(this);
         this.traits = [];
         this.settlements = [];
         this.characterEffects = [
@@ -1017,7 +1018,7 @@ export class Character {
     }
     activateBonus(bonus) {
         if (bonus instanceof CharacterBonus) {
-            bonus.activate(this);
+            this.activeBonuses.activate(bonus);
         } else if (bonus instanceof SettlementBonus) {
             this.settlements.forEach(settlement => settlement.activateBonus(bonus));
         } else {
@@ -1026,7 +1027,7 @@ export class Character {
     }
     deactivateBonus(bonus) {
         if (bonus instanceof CharacterBonus) {
-            bonus.deactivate(this);
+            this.activeBonuses.deactivate(bonus);
         } else if (bonus instanceof SettlementBonus) {
             this.settlements.forEach(settlement => settlement.deactivateBonus(bonus));
         } else {

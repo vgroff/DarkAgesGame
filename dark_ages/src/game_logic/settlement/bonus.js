@@ -1,7 +1,66 @@
 import { VariableModifier, Variable, multiplication, addition, division, subtraction } from "../UIUtils";
 import { percentagize, roundNumber, titleCase } from "../utils";
-import { unnamedVariableName } from "../variable/variable";
 
+/** Add a new modifier to a variable. Returns a function that removes it again. */
+function addModifier(variable, modifierProps) {
+    const modifier = new VariableModifier(modifierProps);
+    variable.addModifier(modifier);
+    return () => variable.removeModifier(modifier);
+}
+
+/** Like addModifier(), but the effect fades linearly to nothing over `duration` days and then removes itself. */
+function addFadingModifier(variable, {name, amount, type, duration, timer}) {
+    // Proportion of the duration that has passed, goes from 0 to 1
+    const durationFactor = new Variable({name: "duration factor", startingValue: -1*timer.currentValue, max: new Variable({startingValue: 1}),
+        modifiers: [
+            new VariableModifier({variable: timer, type: addition}),
+            new VariableModifier({startingValue: duration, type: division})
+        ]
+    });
+    let modifierProps;
+    if (type === addition || type === subtraction) {
+        // Goes from amount to 0: (1 - durationFactor)*amount
+        modifierProps = {startingValue: 1, name, type, modifiers: [
+            new VariableModifier({variable: durationFactor, type: subtraction}),
+            new VariableModifier({startingValue: amount, type: multiplication})
+        ]};
+    } else if (type === multiplication) {
+        // Goes from amount to 1: amount + durationFactor*(1-amount) = amount + durationFactor - durationFactor*amount
+        modifierProps = {startingValue: amount, name, type, modifiers: [
+            new VariableModifier({variable: durationFactor, type: addition}),
+            new VariableModifier({type: subtraction, variable: new Variable({startingValue: 1, modifiers: [
+                new VariableModifier({variable: durationFactor, type: multiplication}),
+                new VariableModifier({startingValue: amount, type: multiplication}),
+            ]})})
+        ]};
+    } else {
+        throw Error("need to implement the behaviour in question")
+    }
+    const removeModifier = addModifier(variable, modifierProps);
+    timer.subscribe(() => {
+        if (durationFactor.currentValue >= 1) {
+            removeModifier();
+            durationFactor.setModifiers([]); // Stop listening to the timer
+            return false; // return false to unsub
+        }
+    });
+}
+
+/** Run applyToBuilding on every building with this name. Returns a function that undoes all of them. */
+function applyToBuildings(settlement, buildingName, applyToBuilding) {
+    const undoFunctions = settlement.resourceBuildings
+        .filter(building => building.name === buildingName)
+        .map(applyToBuilding);
+    return () => undoFunctions.forEach(undo => undo());
+}
+
+/**
+ * apply(target) puts the effect on a settlement or character, and returns a function that undoes exactly that.
+ * It returns nothing if there is nothing to undo: the change is permanent, or it goes away by itself.
+ *
+ * Don't store anything about the target on the bonus, as one bonus can be applied to many targets.
+ * Use target.activateBonus(bonus) and target.deactivateBonus(bonus), which keep track of the undo function.
+ */
 export class Bonus {
     constructor(props) {
         this.name = props.name;
@@ -13,25 +72,39 @@ export class Bonus {
         this.origin = origin;
         this.name = `${this.name}${this.origin ? ` from ${this.origin}` : ''}`
     }
-    activate() {
-        throw Error("need an activation");
-    }
-    deactivate() {
-        throw Error("need an deactivation");
+    apply(target) {
+        throw Error("you forgot to define this on the subclass");
     }
     getEffect() {
         throw Error("you forgot to define this on the subclass");
     }
 };
 
-export class SettlementBonus extends Bonus {
-    activate(settlement) {
-        throw Error("need an activation");
+/** Remembers how to undo the bonuses that are active on one settlement or character. */
+export class ActiveBonuses {
+    constructor(target) {
+        this.target = target;
+        this.undoFunctions = new Map(); // bonus -> function, or undefined if there is nothing to undo
     }
-    deactivate(settlement) {
-        throw Error("need an deactivation");
+    activate(bonus) {
+        if (this.undoFunctions.has(bonus)) {
+            throw Error(`${bonus.name} is already active`);
+        }
+        this.undoFunctions.set(bonus, bonus.apply(this.target));
     }
-};
+    deactivate(bonus) {
+        if (!this.undoFunctions.has(bonus)) {
+            throw Error(`${bonus.name} is not active`);
+        }
+        const undo = this.undoFunctions.get(bonus);
+        this.undoFunctions.delete(bonus);
+        if (undo) {
+            undo();
+        }
+    }
+}
+
+export class SettlementBonus extends Bonus {};
 
 export class SimpleSettlementModifier extends SettlementBonus {
     constructor(props) {
@@ -45,23 +118,13 @@ export class SimpleSettlementModifier extends SettlementBonus {
             throw Error("missing props")
         }
     }
-    activate(settlement) {
-        if (this.amount instanceof Variable) {
-            this.modifier = new VariableModifier({variable: this.amount, name: this.name, type: this.type});
-        } else {
-            this.modifier = new VariableModifier({startingValue: this.amount, name: this.name, type: this.type});
-        }
-        settlement[this.variableAccessor].addModifier(this.modifier);
-    }
-    deactivate(settlement) {
-        settlement[this.variableAccessor].removeModifier(this.modifier);
+    apply(settlement) {
+        const amountProps = this.amount instanceof Variable ? {variable: this.amount} : {startingValue: this.amount};
+        return addModifier(settlement[this.variableAccessor], {...amountProps, name: this.name, type: this.type});
     }
     getEffectText() {
         let amount = this.amount instanceof Variable ? this.amount.currentValue : this.amount;
         let name = this.variableHumanReadable || this.variableAccessor;
-        if (!this.variableHumanReadable && this.variableName && this.variableName !== unnamedVariableName) {
-            name = this.variableName;
-        }
         let numberText;
         if (this.type === multiplication) {
             numberText = percentagize(amount) + "%";
@@ -104,20 +167,10 @@ export class SpecificBuildingProductivityBonus extends SettlementBonus {
         this.name = props.name || `${this.buildingName} productivity bonus`;
         this.amount = props.amount;
     }
-    activate(settlement) {
-        for (const building of settlement.resourceBuildings) {
-            if (building.name === this.buildingName) {
-                this.modifier = new VariableModifier({startingValue: this.amount, name: this.name, type: multiplication});
-                building.productivity.addModifier(this.modifier);
-            }
-        }
-    }
-    deactivate(settlement) {
-        for (const building of settlement.resourceBuildings) {
-            if (building.name === this.buildingName) {
-                building.productivity.removeModifier(this.modifier);
-            }
-        }
+    apply(settlement) {
+        return applyToBuildings(settlement, this.buildingName, building =>
+            addModifier(building.productivity, {startingValue: this.amount, name: this.name, type: multiplication})
+        );
     }
     getEffectText() {
         let percentage = percentagize(this.amount)
@@ -132,20 +185,10 @@ export class SpecificBuildingEfficiencyBonus extends SettlementBonus {
         this.name = props.name || `${this.buildingName} efficiency bonus`;
         this.amount = props.amount;
     }
-    activate(settlement) {
-        for (const building of settlement.resourceBuildings) {
-            if (building.name === this.buildingName) {
-                this.modifier = new VariableModifier({startingValue: this.amount, name: this.name, type: multiplication});
-                building.productivity.addModifier(this.modifier);
-            }
-        }
-    }
-    deactivate(settlement) {
-        for (const building of settlement.resourceBuildings) {
-            if (building.name === this.buildingName) {
-                building.productivity.removeModifier(this.modifier);
-            }
-        }
+    apply(settlement) {
+        return applyToBuildings(settlement, this.buildingName, building =>
+            addModifier(building.productivity, {startingValue: this.amount, name: this.name, type: multiplication})
+        );
     }
     getEffectText() {
         let percentage = percentagize(this.amount)
@@ -160,31 +203,20 @@ export class SpecificBuildingMaxSizeBonus extends SettlementBonus {
         this.name = props.name || `${this.buildingName} max size bonus`;
         this.amount = props.amount;
     }
-    activate(settlement) {
-        for (const building of settlement.resourceBuildings) {
-            if (building.name === this.buildingName) {
-                if (!building.size.max) {
-                    building.size.max = new Variable({startingValue: 0});
-                }
-                this.modifier = new VariableModifier({startingValue: this.amount, name: this.name, type: addition});
-                building.size.max.addModifier(this.modifier);
+    apply(settlement) {
+        return applyToBuildings(settlement, this.buildingName, building => {
+            if (!building.size.max) {
+                building.size.max = new Variable({startingValue: 0});
             }
-        }
-    }
-    deactivate(settlement) {
-        for (const building of settlement.resourceBuildings) {
-            if (building.name === this.buildingName) {
-                if (building.size.max) {
-                    building.size.max.removeModifier(this.modifier);
-                }
-            }
-        }
+            return addModifier(building.size.max, {startingValue: this.amount, name: this.name, type: addition});
+        });
     }
     getEffectText() {
         return `Increase maximum size of ${this.buildingName} by ${this.amount}`;
     }
 };
 
+/** Permanent change */
 export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
     constructor(props) {
         super(props);
@@ -192,25 +224,23 @@ export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
         this.name = props.name || `${this.buildingName} change size bonus`;
         this.amount = props.amount;
     }
-    activate(settlement) {
+    apply(settlement) {
         let building = settlement.getBuildingByName(this.buildingName);
         building.forceNewSize(Math.max(0, building.size.currentValue + this.amount));
-    }
-    deactivate(settlement) {
-        // This is a one-way change?
     }
     getEffectText() {
         return `Change size of ${this.buildingName} by ${this.amount}`;
     }
 };
 
+/** Permanent change */
 export class UnlockBuildingBonus extends SettlementBonus {
     constructor(props) {
         super(props);
         this.buildingName = props.building;
         this.name = props.name || `unlock ${this.buildingName}`;
     }
-    activate(settlement) {
+    apply(settlement) {
         for (const building of settlement.resourceBuildings) {
             if (building.name === this.buildingName) {
                 building.unlocked = true;
@@ -222,6 +252,7 @@ export class UnlockBuildingBonus extends SettlementBonus {
     }
 };
 
+/** Permanent change */
 export class UnlockBuildingUpgradeBonus extends SettlementBonus {
     constructor(props) {
         super(props);
@@ -229,7 +260,7 @@ export class UnlockBuildingUpgradeBonus extends SettlementBonus {
         this.buildingName = props.building;
         this.name = props.name || `${props.upgrade}`;
     }
-    activate(settlement) {
+    apply(settlement) {
         let building = settlement.resourceBuildings.find(building => building.name === this.buildingName)
         let upgrade = building.upgrades.find(upgrade => upgrade.name === this.upgradeName)
         upgrade.unlocked = true;
@@ -244,14 +275,12 @@ export class ChangePriceBonus extends SettlementBonus {
         super(props);
         this.resource = props.resource;
         this.amount = props.amount;
-        this.modifier = new VariableModifier({name: this.name, startingValue: props.amount, type:multiplication})
         this.name = props.name || `Change price of ${this.resource.name}`;
     }
-    activate(settlement) {
-        settlement.addLocalPriceModifier(this.resource, this.modifier);
-    }
-    deactivate(settlement) {
-        settlement.removeLocalPriceModifier(this.resource, this.modifier);
+    apply(settlement) {
+        const modifier = new VariableModifier({name: this.name, startingValue: this.amount, type:multiplication});
+        settlement.addLocalPriceModifier(this.resource, modifier);
+        return () => settlement.removeLocalPriceModifier(this.resource, modifier);
     }
     getEffectText() {
         let percentage = percentagize(this.amount)
@@ -259,7 +288,8 @@ export class ChangePriceBonus extends SettlementBonus {
     }
 };
 
-export class AddNewBuildingBonus extends Bonus {
+/** Permanent change */
+export class AddNewBuildingBonus extends SettlementBonus {
     constructor(props) {
         super(props);
         this.buildingType = props.buildingType;
@@ -267,7 +297,9 @@ export class AddNewBuildingBonus extends Bonus {
         this.size = props.size || 0;
         this.unlocked = props.unlocked || false;
     }
-    // The activate logic is done within the settlement for this one (cant rememeber why)
+    apply(settlement) {
+        settlement.addBuilding(new this.buildingType({startingSize: this.size, unlocked: this.unlocked, productivityModifiers: [], resourceStorages: settlement.resourceStorages}));
+    }
     getEffectText() {
         return `Add ${this.buildingType.name} size ${this.size} to the settlement`;
     }
@@ -288,63 +320,12 @@ export class TemporaryModifierBonus extends SettlementBonus {
             throw Error("missing props")
         }
     }
-    activate(settlement) {
-        // current change is startingValue amount*(1 - diff/duration) - this is if we interpolate between 0 and amount for the sake of addition,
-        // but what if we interpolate between amount and 1 for the sake of multiplication?
-        // durationFactor is diff/duration i.e. goes from 0 to 1
-        this._activeSettlement = settlement; // track for deactivate()
-        this._modifierRemoved = false;       // guard against double-removal
-        this.durationFactor = new Variable({name: "duration factor", startingValue: -1*this.timer.currentValue, max: new Variable({startingValue: 1}),
-            modifiers: [
-                new VariableModifier({variable: this.timer, type: addition}),
-                new VariableModifier({startingValue: this.duration, type: division})
-            ]
-        });
-        if (this.type === addition || this.type === subtraction) {
-            this.modifier = new VariableModifier({startingValue: 1, name: this.name, type: this.type, modifiers: [
-                new VariableModifier({variable: this.durationFactor, type: subtraction}),
-                new VariableModifier({startingValue: this.amount, type: multiplication})
-            ]});
-        } else if (this.type === multiplication) {
-            // It should go from amount to 1 so it should be amount + durationFactor*(1-amount) = amount + durationFactor - durationFactor * amount
-            this.modifier = new VariableModifier({startingValue: this.amount, name: this.name, type: this.type, modifiers: [
-                new VariableModifier({variable: this.durationFactor, type: addition}),
-                new VariableModifier({type: subtraction, variable: new Variable({startingValue: 1, modifiers: [
-                    new VariableModifier({variable: this.durationFactor, type: multiplication}),
-                    new VariableModifier({startingValue: this.amount, type: multiplication}),
-                ]})})
-            ]});
-        } else {
-            throw Error("need to implement the behaviour in question")
-        }
-        settlement[this.variableAccessor].addModifier(this.modifier);
-        this.variableName = settlement[this.variableAccessor].name;
-        this.timer.subscribe(() => {
-            if (this.durationFactor.currentValue >= 1) {
-                this._removeModifier(settlement);
-                return false; // return false to unsub
-            }
-        })
-    }
-    _removeModifier(settlement) {
-        if (!this._modifierRemoved && this.modifier) {
-            try {
-                settlement[this.variableAccessor].removeModifier(this.modifier);
-            } catch(e) {
-                // modifier may already have been removed; ignore
-            }
-            this._modifierRemoved = true;
-        }
-    }
-    deactivate(settlement) {
-        // If the event ends before the timer fires, remove the modifier immediately
-        this._removeModifier(settlement);
+    apply(settlement) {
+        addFadingModifier(settlement[this.variableAccessor], this);
+        // No undo function: an event often only lasts a day, but its effect should last the full duration
     }
     getEffectText() {
         let name = this.variableHumanReadable || this.variableAccessor;
-        if (!this.variableHumanReadable && this.variableName && this.variableName !== unnamedVariableName) {
-            name = this.variableName;
-        }
         let numberText;
         if (this.type === multiplication) {
             numberText = percentagize(this.amount) + '%';
@@ -380,17 +361,15 @@ export class TemporaryGeneralProductivityBonus extends TemporaryModifierBonus {
 };
 
 
+/** Permanent change */
 export class ChangePopulationBonus extends SettlementBonus {
     constructor(props) {
         super(props);
         this.name = props.name || `Change population bonus`;
         this.amount = props.amount;
     }
-    activate(settlement) {
+    apply(settlement) {
         settlement.populationSizeInternal.setNewBaseValue(settlement.populationSizeInternal.currentValue + this.amount, this.name);
-    }
-    deactivate(settlement) {
-        // This is a one-way change?
     }
     getEffectText() {
         return `Change population of settlement by ${this.amount}`;
@@ -403,14 +382,7 @@ export class ChangePopulationBonus extends SettlementBonus {
 /////////////////////////////////////////////////////
 /////////////////////////////////////////////////////
 
-export class CharacterBonus extends Bonus {
-    activate(character) {
-        throw Error("need an activation");
-    }
-    deactivate(character) {
-        throw Error("need an deactivation");
-    }
-}
+export class CharacterBonus extends Bonus {}
 
 export class SimpleCharacterModifier extends CharacterBonus {
     constructor(props) {
@@ -424,18 +396,11 @@ export class SimpleCharacterModifier extends CharacterBonus {
             throw Error("missing props")
         }
     }
-    activate(character) {
-        this.modifier = new VariableModifier({startingValue: this.amount, name: this.name, type: this.type});
-        character[this.variableAccessor].addModifier(this.modifier);
-    }
-    deactivate(character) {
-        character[this.variableAccessor].removeModifier(this.modifier);
+    apply(character) {
+        return addModifier(character[this.variableAccessor], {startingValue: this.amount, name: this.name, type: this.type});
     }
     getEffectText() {
         let name = this.variableHumanReadable || this.variableAccessor;
-        if (!this.variableHumanReadable && this.variableName && this.variableName !== unnamedVariableName) {
-            name = this.variableName;
-        }
         let numberText;
         if (this.type === multiplication) {
             numberText = percentagize(this.amount) + "%";
@@ -483,50 +448,12 @@ export class TemporaryCharacterBonus extends CharacterBonus {
             throw Error("missing props")
         }
     }
-    activate(character) {
-        // current change is startingValue amount*(1 - diff/duration) - this is if we interpolate between 0 and amount for the sake of addition,
-        // but what if we interpolate between amount and 1 for the sake of multiplication?
-        // durationFactor is diff/duration i.e. goes from 0 to 1
-        this.durationFactor = new Variable({name: "duration factor", startingValue: -1*this.timer.currentValue, max: new Variable({startingValue: 1}), 
-            modifiers: [
-                new VariableModifier({variable: this.timer, type: addition}),
-                new VariableModifier({startingValue: this.duration, type: division})
-            ]
-        });
-        if (this.type === addition || this.type === subtraction) {
-            this.modifier = new VariableModifier({startingValue: 1, name: this.name, type: this.type, modifiers: [
-                new VariableModifier({variable: this.durationFactor, type: subtraction}),
-                new VariableModifier({startingValue: this.amount, type: multiplication})
-            ]});
-        } else if (this.type === multiplication) {
-            // It should go from amount to 1 so it should be amount + durationFactor*(1-amount) = amount + durationFactor - durationFactor * amount
-            this.modifier = new VariableModifier({startingValue: this.amount, name: this.name, type: this.type, modifiers: [
-                new VariableModifier({variable: this.durationFactor, type: addition}),
-                new VariableModifier({type: subtraction, variable: new Variable({startingValue: 1, modifiers: [
-                    new VariableModifier({variable: this.durationFactor, type: multiplication}),
-                    new VariableModifier({startingValue: this.amount, type: multiplication}),
-                ]})})
-            ]});
-        } else {
-            throw Error("need to implement the behaviour in question")
-        }
-        character[this.variableAccessor].addModifier(this.modifier);
-        this.variableName = character[this.variableAccessor].name;
-        this.timer.subscribe(() => {
-            if (this.durationFactor.currentValue >= 1) {
-                character[this.variableAccessor].removeModifier(this.modifier);
-                return false; // return false to unsub
-            }
-        })
-    }
-    deactivate(character) {
-        // This effect is deactivated separately
+    apply(character) {
+        addFadingModifier(character[this.variableAccessor], this);
+        // No undo function, it removes itself after the full duration
     }
     getEffectText() {
         let name = this.variableAccessor;
-        if (this.variableName && this.variableName !== unnamedVariableName) {
-            name = this.variableName;
-        }
         let numberText;
         if (this.type === multiplication) {
             numberText = percentagize(this.amount) + '%';

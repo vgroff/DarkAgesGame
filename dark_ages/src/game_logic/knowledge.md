@@ -479,7 +479,7 @@ Both flags are now correctly set to `false`. Set them to `true` temporarily when
 - `fire()`: calls `getBonuses()`, deactivates old bonuses, activates new ones on all settlements
 - `end()`: deactivates all bonuses and event effects
 - `applyChoice(eventChoice)`: activates choice effects, unpauses if `forcePause`
-- `activateEventEffect()`: dispatches to `EventEffect.activate()` or `SettlementBonus.activate()`
+- `activateEventEffect()`: dispatches to `EventEffect.activate(event)` or `settlement.activateBonus(bonus)`
 
 ### `RegularSettlementEvent`
 Adds variance to `checkEvery` on each check: `checkEvery = checkEveryAvg * randomRange(1-variance, 1+variance)`
@@ -580,7 +580,7 @@ Happiness/legitimacy/health bonuses/penalties applied on battle end. Receives `t
 | `healthDamage` | `clamp(rawHealthDamage, severityFloor, 1.0)` | [floor, 1.0] |
 | `healthModifier` | `1 − healthDamage` | [0.0, 1−floor] |
 
-`healthModifier` is passed as a `Variable` to `HealthBonus({amount: this.healthModifier})`. `SimpleSettlementModifier.activate()` already handles `amount instanceof Variable` — it creates a `VariableModifier({variable: this.amount, ...})` so the tooltip shows the full breakdown.
+`healthModifier` is passed as a `Variable` to `HealthBonus({amount: this.healthModifier})`. `SimpleSettlementModifier.apply()` already handles `amount instanceof Variable` — it creates a `VariableModifier({variable: this.amount, ...})` so the tooltip shows the full breakdown.
 
 Duration: `[0.417, 0.5, 0.583][severity-1] × 12` → **[5, 6, 7] ticks** (was [6, 8, 10]).
 
@@ -590,9 +590,9 @@ Duration: `[0.417, 0.5, 0.583][severity-1] × 12` → **[5, 6, 7] ticks** (was [
 
 ### `HarvestEvent`
 - Fires every year (not a `RegularSettlementEvent`)
-- **BUG**: throws every year when its bonuses are deactivated, which also loses the following day and leaves the weather modifier at its first value. See "Known Bugs" in the top-level `knowledge.md`.
+- Covers all settlements with the same bonus objects, so every settlement has the same weather
 - `harvestSuccess = rollSuccess(0.7)` — 70% base success chance
-- `harvestModifier = 0.95 + 0.05 * successToNumber(result, 3)` — ranges ~0.8 to ~1.1
+- `harvestModifier = 0.95 + 0.05 * successToNumber(result, 3)` — 1.15 / 1.0 / 0.9 / 0.75 for major success / success / failure / major failure
 - Applies `SpecificBuildingProductivityBonus` to Farm and `ChangePriceBonus` to food (inverse of harvest modifier)
 - `forceGoodNextHarvest` flag: if true, the next `getBonuses()` call forces `harvestSuccess = successText` and `harvestModifier = 1.0` (decent, not amazing). Flag is cleared after one use. Set via `props.forceGoodNextHarvest` at construction time (used by `goodFirstYearHarvest` scenario field).
 - **Harvest pop-up**: accepts `addGameMessage` callback prop (passed from `game.js` as `this.addGameMessage.bind(this)`). After rolling in `getBonuses()`, calls it with a formatted message: `🌾 Harvest: <Quality> (farm productivity <±N%>)`. Quality labels: Excellent / Good / Poor / Very Poor.

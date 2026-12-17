@@ -320,7 +320,7 @@ class SettlementEvent extends Event {
         if (eventEffect instanceof EventEffect) {
             eventEffect.activate(this);
         } else if (eventEffect instanceof SettlementBonus) {
-            this.settlements.forEach(settlement => eventEffect.activate(settlement));
+            this.settlements.forEach(settlement => settlement.activateBonus(eventEffect));
         } else {
             throw Error("what")
         }
@@ -329,9 +329,7 @@ class SettlementEvent extends Event {
         if (eventEffect instanceof EventEffect) {
             eventEffect.deactivate(this);
         } else if (eventEffect instanceof SettlementBonus) {
-            this.settlements.forEach( settlement => {
-                eventEffect.deactivate(settlement);
-            });
+            this.settlements.forEach(settlement => settlement.deactivateBonus(eventEffect));
         } else {
             throw Error("what")
         }
@@ -670,7 +668,7 @@ export class Pestilence extends RegularSettlementEvent {
 
         return [new HealthBonus({
             name: "pestilence",
-            amount: this.healthModifier,  // Variable — SimpleSettlementModifier.activate() handles Variable amounts
+            amount: this.healthModifier,  // Variable — SimpleSettlementModifier.apply() handles Variable amounts
         })];
     }
 }
@@ -1316,7 +1314,7 @@ export class BanditRaid extends RegularSettlementEvent {
             const idx = Math.floor(Math.random() * flammable.length);
             const building = flammable.splice(idx, 1)[0];
             const sizeChange = playerFled ? -Math.min(building.size.currentValue, 2) : -1;
-            new SpecificBuildingChangeSizeBonus({ building: building.name, amount: sizeChange }).activate(settlement);
+            settlement.activateBonus(new SpecificBuildingChangeSizeBonus({ building: building.name, amount: sizeChange }));
             buildingsDestroyed.push(building.name);
         }
         // Civilian deaths
@@ -1324,7 +1322,7 @@ export class BanditRaid extends RegularSettlementEvent {
         const deathRate = playerFled ? (0.05 + 0.07 * Math.random()) * 1.5 : (0.05 + 0.03 * Math.random());
         const civilianDeaths = Math.round(pop * deathRate);
         if (civilianDeaths > 0) {
-            new ChangePopulationBonus({ name: "bandit raid civilian deaths", amount: -civilianDeaths }).activate(settlement);
+            settlement.activateBonus(new ChangePopulationBonus({ name: "bandit raid civilian deaths", amount: -civilianDeaths }));
         }
         // Aftermath penalties
         applyBattleAftermath(settlement, false, playerFled, civilianDeaths, this.timer);
@@ -1803,30 +1801,30 @@ function applyBattleAftermath(settlement, playerWon, playerFled, totalPlayerDead
     }
 
     if (playerWon) {
-        new TemporaryHappinessBonus({
+        settlement.activateBonus(new TemporaryHappinessBonus({
             name: "victory celebration", amount: 0.06,
             duration: daysInYear, timer
-        }).activate(settlement);
-        new TemporaryLocalLegitimacyBonus({
+        }));
+        settlement.activateBonus(new TemporaryLocalLegitimacyBonus({
             name: "defended the settlement", amount: 0.05,
             duration: daysInYear * 2, timer
-        }).activate(settlement);
+        }));
     } else {
         const happinessPenalty = -(0.1 + deathRate * 0.5);
         const healthPenalty    = -(0.05 + deathRate * 0.3);
-        new TemporaryHappinessBonus({
+        settlement.activateBonus(new TemporaryHappinessBonus({
             name: "mourning battle losses", amount: happinessPenalty,
             duration: daysInYear, timer
-        }).activate(settlement);
-        new TemporaryHealthBonus({
+        }));
+        settlement.activateBonus(new TemporaryHealthBonus({
             name: "injuries from battle", amount: healthPenalty,
             duration: Math.round(daysInYear * 0.5), timer
-        }).activate(settlement);
+        }));
         if (playerFled) {
-            new TemporaryLocalLegitimacyBonus({
+            settlement.activateBonus(new TemporaryLocalLegitimacyBonus({
                 name: "fled from battle", amount: -0.08,
                 duration: daysInYear, timer
-            }).activate(settlement);
+            }));
         }
     }
 }
