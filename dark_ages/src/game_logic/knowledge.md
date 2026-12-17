@@ -603,7 +603,7 @@ Duration: `[0.417, 0.5, 0.583][severity-1] × 12` → **[5, 6, 7] ticks** (was [
 - `TemporaryEventDisabled`: calls `setEventBan(amount)` — prevents re-firing for `amount` days
 
 ### `EventChoice` / `ProbabilisticEventChoice`
-- `ProbabilisticEventChoice.getEffects()`: rolls `rollSuccess(successChance.currentValue)` and returns appropriate effects
+- `ProbabilisticEventChoice.getEffects()`: rolls `rollSuccess(successChance.currentValue)` the first time, remembers the result in `lastRoll`, and returns appropriate effects
 - `successChance` is a Variable (can be modified by character skills)
 - `getText()` shows probabilities before choice is made, roll result after
 

@@ -142,3 +142,18 @@ describe('effects that outlast their event', () => {
         expect(hasModifier(settlement.generalProductivity, 'nobles acquired more power')).toBe(false);
     });
 });
+
+test('the outcome of a choice is rolled once, not again when the event ends', () => {
+    const game = makeGame();
+    const event = fireEvent(game, 'court intrigue');
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0); // Major success
+    choose(event, 'Negotiate with them');
+    const effects = event.appliedChoice.getEffects();
+    random.mockReturnValue(0.99); // Would be a failure
+    expect(event.appliedChoice.getEffects()).toEqual(effects);
+    expect(event.appliedChoice.getText()).toContain('Rolled major success');
+    tick(game, 1);
+    expect(event.isActive()).toBe(false);
+    expect(hasModifier(game.settlements[0].localLegitimacy, 'consolidated power')).toBe(true);
+});
+

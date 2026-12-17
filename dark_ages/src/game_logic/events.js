@@ -184,7 +184,10 @@ class ProbabilisticEventChoice extends EventChoice {
         }
     }
     getEffects() {
-        this.lastRoll = rollSuccess(this.successChance.currentValue, this.majorModifier);
+        // Only roll once, as this is called again to deactivate the effects when the event ends
+        if (this.lastRoll === null) {
+            this.lastRoll = rollSuccess(this.successChance.currentValue, this.majorModifier);
+        }
         return this.effects.concat(this.getEffectsWithRoll(this.lastRoll));
     }
     getEffectsWithRoll(roll) {
