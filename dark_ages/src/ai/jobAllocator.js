@@ -48,11 +48,11 @@ function getOutputPerWorker(building) {
 }
 
 /** The share [0, 1] of its inputs that the building would get if it had one more worker */
-function inputSatisfactionWithOneMore(building, settlement) {
+export function inputSatisfactionWithOneMore(building, settlement) {
     const output = (building.filledJobs.currentValue + 1) * getOutputPerWorker(building);
     if (output <= 0) return 1;
     return Math.min(1, ...building.inputResources.map(({ resource, multiplier }) =>
-        (getProduction(settlement, resource) + getStock(settlement, resource)) / (multiplier * output)
+        (getProduction(settlement, resource) + getStock(settlement, resource)) / (multiplier * output / building.efficiency.currentValue)
     ));
 }
 
@@ -63,7 +63,7 @@ function workPerUnit(building, settlement) {
     const inputWork = building.inputResources.map(({ resource, multiplier }) => {
         const producers = settlement.resourceBuildings.filter(b => b.outputResource === resource);
         const best = maxBy(producers, b => b.productivity.currentValue);
-        return multiplier * (best ? workPerUnit(best, settlement) : 1 / resource.productionRatio);
+        return multiplier / building.efficiency.currentValue * (best ? workPerUnit(best, settlement) : 1 / resource.productionRatio);
     });
     return inputWork.reduce((total, work) => total + work, 1 / outputPerWorker);
 }

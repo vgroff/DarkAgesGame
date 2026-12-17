@@ -10,7 +10,7 @@
 import { arrayToParams, DEFAULT_AI_PARAMS, paramsToArray } from './aiParams.js';
 import { runGA } from './geneticAlgorithm.js';
 import { HeadlessRunner } from './headlessRunner.js';
-import { scoreProduction } from './jobAllocator.js';
+import { inputSatisfactionWithOneMore, scoreProduction } from './jobAllocator.js';
 import { seededRandom } from './random.js';
 import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenarios.js';
 
@@ -83,6 +83,19 @@ test('scoreProduction', () => {
         expect(scoreProduction(4, resource, settlement, params)).toBeCloseTo(0);
         expect(scoreProduction(6, resource, settlement, params)).toBeCloseTo(-0.25); // Half too much, divided by 2
     }
+});
+
+test('a more efficient building needs less input', () => {
+    const runner = new HeadlessRunner({ ...TRAINING_SCENARIOS[0], preResearched: ['Using the shavings'] }); // 10% less wood
+    const { settlement } = runner;
+    const kiln = settlement.getBuildingByName('charcoal kiln');
+    const lumberjack = settlement.getBuildingByName("lumberjack's hut");
+    settlement.resourceBuildings.forEach(building => building.setNewFilledJobs(0));
+    lumberjack.setNewFilledJobs(1);
+    kiln.setNewFilledJobs(9);
+    const woodNeeded = 10 * kiln.productivity.currentValue * 3 * 0.3 / 1.1; // 10 workers, 3 coal each, 0.3 wood per coal
+    expect(inputSatisfactionWithOneMore(kiln, settlement)).toBeCloseTo(lumberjack.totalProduction.currentValue / woodNeeded);
+    runner.destroy();
 });
 
 test('params survive the conversion to an array and back', () => {
