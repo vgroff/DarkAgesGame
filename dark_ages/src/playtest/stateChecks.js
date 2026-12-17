@@ -181,7 +181,7 @@ export function checkArmy(game, found, report) {
 }
 
 /** Stock, storage space, and whether the available goods are shared out according to the priorities. */
-export function checkStorages(game, found, report, { isSettled }) {
+export function checkStorages(game, found, report) {
     for (const settlement of game.settlements) {
         for (const storage of settlement.resourceStorages) {
             const { resource, amount, demands, cumulates } = storage;
@@ -200,7 +200,7 @@ export function checkStorages(game, found, report, { isSettled }) {
             }
             if (supply < -1e-6) report({ check: 'negative production', severity: 'error', about, actual: supply, expected: 'at least 0' });
 
-            if (isSettled) checkShares(about, available, demands, report);
+            if (!storage.allocator.isCautious) checkShares(about, available, demands, report);
         }
     }
 }

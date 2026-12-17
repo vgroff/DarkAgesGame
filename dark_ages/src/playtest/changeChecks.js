@@ -6,6 +6,7 @@ import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
 
 export const NEW_NUMBERS = 'It already used numbers of the new day: ';
+export const POPULATION_FIRST = 'The population changed first';
 export const GROWTH_TOO = 'The difference is the growth of that day';
 export const NO_SPACE = 'The storage is full, so the rest is lost';
 
@@ -138,6 +139,9 @@ export function checkDayChange(game, before, recorder, report) {
     const expectedDay = before.day + (before.isStopped ? 0 : 1);
     if (day !== expectedDay) report({ check: 'clock', severity: 'error', about: 'day', actual: day, expected: expectedDay });
     if (before.isStopped) return;
+    const populationChanges = game.settlements.map(({ populationSizeInternal }) => recorder.bankings.get(populationSizeInternal))
+        .filter(banking => banking && !isClose(banking.from, banking.to, 0, 1e-6)).map(({ from, to }) => `from ${from.toFixed(2)} to ${to.toFixed(2)}`);
+    const populationText = populationChanges.length > 0 ? ` ${POPULATION_FIRST}, ${populationChanges.join(' and ')}.` : '';
     for (const variable of recorder.watched.keys()) {
         const banking = recorder.bankings.get(variable);
         const shown = before.values.get(variable);
@@ -147,7 +151,7 @@ export function checkDayChange(game, before, recorder, report) {
         } else if (!isClose(banking.to, shown.current, 2e-3, 0.01)) {
             report({
                 check: 'day change', severity: 'warning', about: describeVariable(game, variable), actual: banking.to, expected: shown.current,
-                explanation: `${describeCause(game, banking, recorder.evening.get(variable), shown.base)} The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}.`,
+                explanation: `${describeCause(game, banking, recorder.evening.get(variable), shown.base)} The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}.${populationText}`,
             });
         }
     }

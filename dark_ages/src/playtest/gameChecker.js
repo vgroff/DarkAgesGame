@@ -39,6 +39,7 @@ function runAndWatch(fn) {
     };
     ResourceAllocator.prototype.readInputs = function (isCautious) {
         if (isCautious) isSettled = false;
+        this.isCautious = isCautious; // For checkShares(): then it may share out less than there is
         return readInputs.call(this, isCautious);
     };
     try {

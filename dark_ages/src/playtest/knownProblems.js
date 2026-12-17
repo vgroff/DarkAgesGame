@@ -5,7 +5,7 @@
  * `where` says where it is described: "quirk 1.3" is in the catalogue of quirks in game_logic/settlement/knowledge.md,
  * "Known Bugs" is in the knowledge.md of dark_ages, and "here" means that these checks found it.
  */
-import { GROWTH_TOO, NEW_NUMBERS, NO_SPACE } from './changeChecks';
+import { GROWTH_TOO, NEW_NUMBERS, NO_SPACE, POPULATION_FIRST } from './changeChecks';
 
 export const KNOWN_PROBLEMS = [
     {
@@ -14,10 +14,14 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check }) => check === 'slow',
     },
     {
-        id: 'new inhabitants already ate', where: 'quirk 4.1',
-        description: 'The population changes before the storages go to the next day, so who arrives overnight already used goods of the day before.',
-        matches: ({ check, explanation }) => check === 'day change' && explanation.startsWith(NEW_NUMBERS)
-            && explanation.slice(NEW_NUMBERS.length).split('. The evening')[0].split(', ').every(cause => /(ration|total selling of [\w ]+) took|buying amount of [\w ]+ gave/.test(cause)),
+        id: 'population changes first', where: 'quirk 4.1',
+        description: 'The population changes before the storages and the treasury go to the next day. So who arrives overnight already used goods of the day before, and what the population changes counts for that day: production, trade, rebellion support.',
+        matches: ({ check, explanation }) => check === 'day change' && explanation.startsWith(NEW_NUMBERS) && explanation.includes(POPULATION_FIRST),
+    },
+    {
+        id: 'end of the population freeze', where: 'Known Bugs, "Subscriber priority"',
+        description: 'The freeze of the population on day 1 ends just before the population changes on day 2, so that change is not what was shown.',
+        matches: ({ check, about, day }) => check === 'day change' && about.endsWith('population size internal') && day === 2,
     },
     {
         id: 'growth counted twice', where: 'Known Bugs, ChangePopulationBonus',
