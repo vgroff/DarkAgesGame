@@ -44,7 +44,7 @@ Severities: `error` should never happen, `warning` probably shouldn't, `text` me
 node src/playtest/run.js --seeds 40 --days 60
 ```
 
-This takes about 5 seconds per game of 5 years, and then up to a few minutes per new problem to find the shortest list of moves. The result is in `src/playtest/tmp/report.txt` (not in git). It uses one process at a time, with a new one for every 10 games. Memory stays at about 300 MB: finished games are cleaned up.
+This takes about 5 seconds per game of 60 days, and then up to a few minutes per new problem to find the shortest list of moves. The result is in `src/playtest/tmp/report.txt` (not in git). It uses one process at a time, with a new one for every 10 games. Memory stays at about 300 MB: finished games are cleaned up.
 
 The same seed always gives the same game, until the code of the game changes.
 
@@ -54,5 +54,6 @@ The same seed always gives the same game, until the code of the game changes.
 - The numbers that the checks compare have a small tolerance (usually 0.1%), because `Variable` ignores changes below 0.002%.
 - `GameChecker` wraps a few methods of the game's objects (`aggregate`, `oneOffDemand`, `activate`...) to see what happens in the middle of a day. `detach()` puts them back.
 - The population goes to the next day before the storages (quirk 4.1). So on most days the stock, the treasury and the rebellion support start the new day a little differently from what was shown the evening before. That is reported as known, with the population change in the explanation; the check `day change` only stands out on days when the population stays the same.
+- Cost (measured on 3 games of 30 days): an action takes about 1 ms without checks and 22 ms with them; a day 3 ms without, 25 ms with, and 65 ms when the screens are read as well.
 - The screens are read once a day, as that is the slowest part. Use `new GameChecker(game, { checkScreens: false })` to leave them out.
 - `checks.test.js` breaks the game on purpose, once for every check. Do that for a new check as well.
