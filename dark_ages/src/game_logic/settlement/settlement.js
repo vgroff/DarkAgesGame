@@ -165,12 +165,12 @@ export class Settlement {
             new VariableModifier({variable: this.health, type: subtraction}),
             new VariableModifier({startingValue: 3, type: roundTo, customPriority: 99}),
         ]})
-        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, priority: addition, bias: 1.0, scale: 0.75, exponent:1.5}));
-        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, priority: addition, bias: 0.0, scale: 1, exponent:0.3}));
+        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, bias: 1.0, scale: 0.75, exponent:1.5}));
+        this.populationSizeGrowth.addModifier(new VariableModifier({variable: this.health, type: scaledMultiplication, bias: 0.0, scale: 1, exponent:0.3}));
         let maxPopSizeDecline = 0.15; // 15% population death is as bad as it gets
         let healthOffset = 0.4;
-        this.populationSizeDecline.addModifier(new VariableModifier({name: "Poor Health", variable: this.unhealth, type: scaledAddition, priority: addition, offset:healthOffset*0.66,  bias: 0.0, scale: 0.25*maxPopSizeDecline/(1-healthOffset), exponent:2}));
-        this.populationSizeDecline.addModifier(new VariableModifier({name: "Catastrophic Health", variable: this.unhealth, type: scaledAddition, priority: addition, offset:healthOffset, bias: 0.0, scale: maxPopSizeDecline/(1-healthOffset), exponent:3}));
+        this.populationSizeDecline.addModifier(new VariableModifier({name: "Poor Health", variable: this.unhealth, type: scaledAddition, offset:healthOffset*0.66,  bias: 0.0, scale: 0.25*maxPopSizeDecline/(1-healthOffset), exponent:2}));
+        this.populationSizeDecline.addModifier(new VariableModifier({name: "Catastrophic Health", variable: this.unhealth, type: scaledAddition, offset:healthOffset, bias: 0.0, scale: maxPopSizeDecline/(1-healthOffset), exponent:3}));
         let maxHealthProductivityPenalty = 0.65;
         this.generalProductivity.addModifier(new VariableModifier({type: multiplication, name: "health effect", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.health, type: addition}),
@@ -247,10 +247,11 @@ export class Settlement {
             new VariableModifier({type: addition, variable: this.homeless}),
             new VariableModifier({type: division, variable: this.populationSizeInternal})
         ]});
-        this.happiness.addModifier(new VariableModifier({variable: this.homelessness, type: scaledAddition, priority: addition, offset:0, bias: 0.0, scale: -0.75, exponent:1 }));
-        this.health.addModifier(new VariableModifier({variable: this.homelessness, type: scaledMultiplication, priority: addition, offset:0, bias: 1.0, scale: -0.35, exponent:1.5 }));
+        this.happiness.addModifier(new VariableModifier({variable: this.homelessness, type: scaledAddition, offset:0, bias: 0.0, scale: -0.75, exponent:1 }));
+        // Multiplies health after its additions, so it also shrinks health bonuses from events and traits. Maybe intended; Vincent chose to keep it (2026-12-17)
+        this.health.addModifier(new VariableModifier({variable: this.homelessness, type: scaledMultiplication, offset:0, bias: 1.0, scale: -0.35, exponent:1.5 }));
 
-        this.populationSizeDecline.addModifier(new VariableModifier({name: "Homelessness", variable: this.homelessnessInternal, type: scaledAddition, priority: addition, offset:0,  bias: 0.0, scale: 0.05, exponent:1.2}));
+        this.populationSizeDecline.addModifier(new VariableModifier({name: "Homelessness", variable: this.homelessnessInternal, type: scaledAddition, offset:0,  bias: 0.0, scale: 0.05, exponent:1.2}));
     }
     /** Without auto-assignment, jobs are only changed if there are more workers than people */
     setupJobAssignment() {
@@ -305,7 +306,7 @@ export class Settlement {
         ]});
         let diplomacySupport = new Variable({name: "Leader Diplomacy effect", startingValue:0, modifiers: [
             new VariableModifier({variable: this.leader.diplomacy, type: scaledAddition,
-                priority: addition, offset:0,  bias: 0.0, scale: 0.1
+                offset:0,  bias: 0.0, scale: 0.1
             })
         ]});
         this.support = new Variable({startingValue: -1, name: "popular support", modifiers: [
