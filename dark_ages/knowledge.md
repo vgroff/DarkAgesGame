@@ -67,7 +67,10 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `character_culture.test.js` — culture/religion trait activation, name lists, compatibility
 - `game_logic.test.js` — broader game logic: variables, rebellion, save/load round-trip
 - `variable/variable.test.js` — comprehensive unit tests for the entire variable system: `Variable`, `VariableModifier`, `UnaryModifier`, `Cumulator`, `TrendingVariable`, `AggregatorModifier`, `ListAggModifier`, `SumAggModifier`
-- `events.test.js` — fires events by hand on a real game and checks what they do
+- `events.test.js` — fires events by hand on a real game and checks what they do, including whole bandit raids and battles
+- `diplomacy.test.js` — trade agreements
+- `faction.test.js` — faction treasuries, bankruptcy and privileges
+- `settlement/building.test.js` — upgrades, downgrades and the buttons of buildings
 - `settlement/bonus.test.js` — applies every bonus class to two targets at once, and undoes it on each of them separately
 - `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
@@ -517,6 +520,16 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Moderate
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
+- **Event choices leak subscriptions**: `getEventChoices()` runs on every render while an event is open, and for some events (wolf attack, court intrigue) creates Variables that subscribe to the leader's skills each time.
+- **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
+
+### Minor
+- More soldiers can be armed than there are people.
+- A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members.
+- `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
+- After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
+- `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
+- A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 
 ## Unit Testing Ideas
 
