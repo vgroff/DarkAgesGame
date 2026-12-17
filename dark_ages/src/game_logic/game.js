@@ -20,8 +20,38 @@ const ALL_TRAIT_CLASSES = [
     ...TrinketTraits,
 ];
 
+/**
+ * Runs `makeStart` with Math.random replaced: it gives the numbers in `numbers` first, and adds any new ones to it. So
+ * the same list makes the same start again.
+ */
+function withRepeatableRandom(numbers, makeStart) {
+    const random = Math.random;
+    let next = 0;
+    Math.random = () => {
+        if (next === numbers.length) numbers.push(random());
+        return numbers[next++];
+    };
+    try {
+        makeStart();
+    } finally {
+        Math.random = random;
+    }
+}
+
 class Game {
-    constructor(scenario) {
+    /** @param startNumbers the random numbers of the start of an earlier game, to make the same start again (see startAgain()) */
+    constructor(scenario, startNumbers = []) {
+        this.startNumbers = startNumbers;
+        withRepeatableRandom(startNumbers, () => this.setUp(scenario));
+    }
+
+    /** The same game again from the start of day 1: the same scenario, names and random characters. The old one stops. */
+    startAgain() {
+        this.gameClock.killTimer();
+        return new Game(this._scenario, this.startNumbers);
+    }
+
+    setUp(scenario) {
         // scenario is an optional plain config object from scenarios.js.
         // If omitted, the default (vanilla) game is constructed.
         this._scenario = scenario || null;

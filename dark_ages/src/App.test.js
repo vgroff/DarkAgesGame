@@ -101,3 +101,15 @@ test('the chosen theme is used at once, and is still there next time', () => {
     beginTestScenario();
     expect(next.querySelector('[style*="min-height"]').style.backgroundColor).toBe(backgrounds[backgrounds.length - 1]);
 });
+
+test('day 1 can be started again until the first day has passed', () => {
+    render(<App />);
+    beginTestScenario();
+    readMessages();
+    click('↺ Start day 1 again');
+    readMessages(); // The harvest again
+    expect(getDay()).toBe('1');
+    click('🌅 Next Day');
+    expect(getDay()).toBe('2');
+    expect(screen.queryByText('↺ Start day 1 again')).toBeNull();
+});

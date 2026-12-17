@@ -102,6 +102,33 @@ describe('clock', () => {
         }
     });
 
+    test('start day 1 again: the same start, with the traits to choose again, and only before the first day has passed', () => {
+        startGame({ skipTraitSelection: false, playerTerrain: 'Marshlands' });
+        const summary = ({ settlements, playerCharacter, npcCharacter, gameClock }) => ({
+            names: [...settlements.map(({ name }) => name), playerCharacter.name, npcCharacter.name, npcCharacter.culture.name],
+            npcTraits: npcCharacter.traits.map(({ name }) => name),
+            playerTraits: playerCharacter.traits.length,
+            stocks: settlements.map(({ resourceStorages }) => resourceStorages.map(({ amount }) => amount.baseValue)),
+            day: gameClock.currentValue,
+            harvest: game.harvestEvent.occurrence.harvestSuccess,
+        });
+        const atStart = summary(game);
+        expectAllowed('choosePreset', { character, preset: LEADER_PRESETS[0] });
+        expectAllowed('renameSettlement', { settlement: player, name: 'Camelot' });
+        setAmount(Resources.wood, 3);
+        const oldGame = game;
+        const replaceGame = newGame => { game = newGame; };
+        expectAllowed('startOver', { replaceGame });
+        expect(game).not.toBe(oldGame);
+        expect(summary(game)).toEqual(atStart);
+        expect(oldGame.gameClock.subscriptions).toEqual([]); // The old game stops for good
+        expectRefused('nextDay', undefined, /choose all character traits/);
+
+        expectAllowed('choosePreset', { character: game.playerCharacter, preset: LEADER_PRESETS[0] });
+        expectAllowed('nextDay');
+        expectRefused('startOver', { replaceGame }, /before the first day/, () => game);
+    });
+
     test('reading messages', () => {
         expectRefused('readMessage', undefined, /no messages/);
         game.gameMessages = ['first', 'second'];

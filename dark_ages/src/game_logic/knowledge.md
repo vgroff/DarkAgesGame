@@ -65,6 +65,7 @@ Arguments are the game's own objects, not their names. All actions:
 | Actions | Arguments besides `game` |
 |---|---|
 | `play`, `pause`, `nextDay`, `readMessage` | |
+| `startOver` | `replaceGame` (gets the new game, see `Game.startAgain()`). Only before the first day has passed |
 | `build`, `demolish`, `upgrade`, `downgrade` | `settlement, building` |
 | `addWorkers`, `removeWorkers` | `settlement, building, amount = 1` (does as many as possible) |
 | `setAutoAssign` | `settlement, on` |
@@ -99,7 +100,9 @@ Arguments are the game's own objects, not their names. All actions:
 - `ALL_TRAIT_CLASSES` — flat array of all trait constructors from all 5 trait group arrays (for `playerTraits` name lookup)
 
 ### Construction
-Constructor signature: `constructor(scenario)` — `scenario` is an optional plain config object from `scenarios.js`.
+Constructor signature: `constructor(scenario, startNumbers = [])` — `scenario` is an optional plain config object from `scenarios.js`. The constructor only calls `setUp(scenario)`, with `Math.random` replaced by one that keeps its numbers in `startNumbers` (`withRepeatableRandom`).
+
+**Start day 1 again**: `startAgain()` stops the old clock for good and returns `new Game(this._scenario, this.startNumbers)`: the same random start (names, NPC culture and traits, the harvest, when events are first checked). Everything the player did is gone, also the chosen traits, so the clock waits for them again. Random numbers drawn after the constructor (events, battles) are new ones. `App.js` swaps the game and gives `GameUI` a new `key`, so the screen starts afresh too. The HUD shows the button only while `playerActions.startOver` allows it.
 
 1. Creates `gameClock` (`Timer`, 800ms per tick, `daysInYear=12`)
 2. Reads `startingPopulation` from scenario (default 37) and `startingTreasury` (default 10)
@@ -901,6 +904,7 @@ Used in `hud.js` for Play/Pause/Next Day buttons.
 - Shows: `TimerComponent` (translated time text, 18px bold serif), harvest quality with tooltip (**18px bold**, opacity 0.9 — increased from 14px for visibility)
 - Treasury: 🪙 prefix, 22px bold serif, `CumulatorComponent` showing current value and expected change
 - **Play**, **Pause** and **Next Day** buttons: filled with the `accent` colour when they are allowed (see `playerActions.js`), else disabled. While the clock is force-stopped, the tooltip says why
+- **Start day 1 again**: only shown before the first day has passed, and when `GameUI` got `replaceGame` from `App.js`
 
 ### `mainUI.js` — `MainUI`
 - Subscribes to `internalTimer` (re-renders on every internal tick)

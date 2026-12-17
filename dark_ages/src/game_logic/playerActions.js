@@ -51,6 +51,7 @@ const badAmount = amount => !(Number.isInteger(amount) && amount > 0) && 'The am
 const noName = name => !name.trim() && 'The name can\'t be empty';
 const clockStopped = ({ gameClock }) => gameClock.isForceStopped() && `The clock is stopped: ${gameClock.forceStops.join(', ')}`;
 const notUnlocked = building => !building.unlocked && `${building.displayName} is not unlocked yet`;
+const afterDayOne = ({ gameClock }) => gameClock.currentValue > 0 && 'Only before the first day has passed';
 
 /** @param costs pairs of [resource, amount] */
 function tooExpensive(settlement, costs) {
@@ -98,6 +99,11 @@ const pause = action({
 const nextDay = action({
     refuse: game => clockStopped(game) || (game.gameClock.isRunning() && 'Pause the game first'),
     apply: game => game.gameClock.forceTick(),
+});
+/** { replaceGame }: makes the same start again (see Game.startAgain()), and gives it to replaceGame(newGame) */
+const startOver = action({
+    refuse: game => afterDayOne(game),
+    apply: (game, { replaceGame }) => replaceGame(game.startAgain()),
 });
 /** Closes the oldest message (game.gameMessages[0]) */
 const readMessage = action({
@@ -389,7 +395,7 @@ const closeBattleReport = action({
 });
 
 export const playerActions = {
-    play, pause, nextDay, readMessage,
+    play, pause, nextDay, startOver, readMessage,
     build, demolish, upgrade, downgrade, addWorkers, removeWorkers, setAutoAssign,
     changeRation, buy, sell, proposeTrade, cancelTrade,
     arm, disarm,

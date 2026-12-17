@@ -245,6 +245,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `handleScenarioStart(scenarioConfig)` creates `new Game(scenarioConfig)` and sets `scenarioChosen = true`
 - Game clock is NOT started in `handleScenarioStart` — player uses HUD Play button
 - "↩ Scenario Select" button stops game clock and returns to scenario select
+- "↺ Start day 1 again" in the HUD, before the first day has passed, swaps in `game.startAgain()`: the same start again, with the traits to choose again (see `src/game_logic/knowledge.md`)
 - Loading a save file also sets `scenarioChosen = true` (skips scenario select)
 - Load save file input is shown on both the scenario select screen and the game screen
 - Custom Scenario mode passes a config with `id: 'customScenario'` — `Game` treats it identically to any other scenario config

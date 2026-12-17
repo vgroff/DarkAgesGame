@@ -402,6 +402,8 @@ A supply that isn't made by a building, like purchases. `allocator.addUser()` ad
 
 `ironWeaponry.startingAmount = 5` (player starts with 5 iron weapons).
 
+Every settlement starts with one day of food and coal: the full ration for everyone (`Settlement.stockFirstDay()`). The `startingResources` of a scenario replace it.
+
 ### `MilitaryUnits` class (`military.js`)
 
 All military unit data lives in `MilitaryUnits` as static class members. Import from `./military.js`.
