@@ -9,11 +9,14 @@ import path from 'path';
 import { Worker } from 'worker_threads';
 import { evaluateParams } from './headlessRunner.js';
 
+const MAX_WORKER_HEAP_MB = 512; // It normally uses about 60. Better to stop than to fill the memory.
+
 export class EvaluationPool {
     /** With 1 worker, everything simply runs here */
     constructor(numWorkers = 1) {
         const script = path.join(__dirname, 'evaluationWorker.js');
-        this.workers = numWorkers > 1 ? Array.from({ length: numWorkers }, () => new Worker(script)) : [];
+        this.workers = numWorkers > 1 ? Array.from({ length: numWorkers }, () =>
+            new Worker(script, { resourceLimits: { maxOldGenerationSizeMb: MAX_WORKER_HEAP_MB } })) : [];
     }
 
     /** @returns {Promise<object[]>} the result of evaluateParams() for every params, in the same order */

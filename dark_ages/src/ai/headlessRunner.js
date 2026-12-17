@@ -8,6 +8,7 @@
  */
 
 import Game from '../game_logic/game.js';
+import { Logger } from '../game_logic/logger.js';
 import { allocateJobs } from './jobAllocator.js';
 import { REWARD_FUNCTIONS, DEFAULT_REWARD_FUNCTION, readMetrics, readRawValues } from './rewardFunctions.js';
 
@@ -37,6 +38,10 @@ export class HeadlessRunner {
 
     destroy() {
         this.game.gameClock.killTimer();
+        // The log is shared by all games and never shrinks, which adds up over the thousands of games of a training run
+        const logger = Logger.getLogger();
+        logger.fileLog = [];
+        logger.inGameLog = [];
     }
 }
 
