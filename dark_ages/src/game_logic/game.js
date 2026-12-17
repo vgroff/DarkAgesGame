@@ -132,8 +132,9 @@ class Game {
         // §1.1 NPC auto-research: buy cheapest available item each year
         this.gameClock.subscribe(() => {
             if (this.gameClock.currentValue % daysInYear !== 0) return;
-            const npcFaction = this.npcCharacter.faction;
-            if (!npcFaction) return;
+            // The faction of whoever leads the NPC settlement now, which changes after a rebellion
+            const npcFaction = npcSettlement.leader?.faction;
+            if (!npcFaction || npcSettlement.leader.isPlayer) return;
             const allItems = Object.values(npcFaction.researchTree).flat();
             const available = allItems.filter(item => npcFaction.canResearch(item));
             if (available.length === 0) {

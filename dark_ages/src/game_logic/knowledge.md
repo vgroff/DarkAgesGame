@@ -94,7 +94,8 @@ Arguments are the game's own objects, not their names. All actions:
 
 ### Key Properties
 - `this._scenario` — the scenario config object passed to the constructor (or `null`)
-- `this.npcCharacter` — NPC character stored on game instance (for auto-research subscription)
+- `this.npcCharacter` — the first leader of the NPC settlement. After a rebellion there it no longer leads anything
+- NPC auto-research: once a year, the faction of whoever leads the NPC settlement (`settlements[1]`) now buys the cheapest research it can. Not when the player leads it
 - `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`)
 - `this.isGameOver` — boolean; set to `true` when player loses all settlements
 - `this.tradeAgreements` — array of active `TradeAgreement` instances (max 2)
