@@ -165,6 +165,17 @@ test.each(PERMANENT_BONUSES)('%s is permanent, on both settlements', (className,
     settlements.forEach((s, i) => expect(getNumber(s)).toBeCloseTo(before[i] + change));
 });
 
+test('ChangePopulationBonus changes the population without counting the growth of the day twice', () => {
+    timer.forceTick();
+    timer.forceTick(); // The population no longer stays the same
+    // The base value is the population at the start of the day, the current value includes the growth of today
+    const population = settlements[0].populationSizeInternal;
+    const before = population.baseValue;
+    expect(Math.abs(population.currentValue - before)).toBeGreaterThan(0.01);
+    settlements[0].activateBonus(new bonuses.ChangePopulationBonus({ amount: 10 }));
+    expect(population.baseValue).toBeCloseTo(before + 10, 6);
+});
+
 test('every bonus class is tested above', () => {
     const tested = [REVERSIBLE_SETTLEMENT_BONUSES, CHARACTER_BONUSES, TEMPORARY_SETTLEMENT_BONUSES, TEMPORARY_CHARACTER_BONUSES, PERMANENT_BONUSES]
         .flat().map(([className]) => className).concat('ChangePriceBonus');

@@ -562,7 +562,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 ### Minor
 - ~~On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day.~~ Fixed 2026-12-17 by sharing out all resources in one pass.
-- `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 
