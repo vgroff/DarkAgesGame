@@ -9,6 +9,7 @@
  * Both return the problems that weren't there before, see problem.js. The checks don't change how the game goes.
  */
 import { Logger, LOG_LEVELS } from '../game_logic/logger';
+import { Variable } from '../game_logic/UIUtils';
 import { BankingRecorder, checkAction, checkDayChange, takeSnapshot } from './changeChecks';
 import { EffectTracker } from './effectChecks';
 import { countLooseSubscriptions, findVariablesAndModifiers } from './gameObjects';
@@ -20,6 +21,23 @@ import { describeVariable } from './variablePaths';
 
 const MAX_LOOSE_SUBSCRIPTIONS = 40; // More than at the start. Effects that fade need a few, for as long as they last.
 const MAX_WORKER_CHANGES = 3000; // In one action or day
+const MAX_RECALCULATIONS = 15000; // In one action or day. Normally at most a few thousand.
+
+/** Runs fn, and returns how often a Variable was calculated meanwhile. */
+function countRecalculations(fn) {
+    const { _updateValue } = Variable.prototype;
+    let count = 0;
+    Variable.prototype._updateValue = function (...args) {
+        count += 1;
+        return _updateValue.apply(this, args);
+    };
+    try {
+        fn();
+    } finally {
+        Variable.prototype._updateValue = _updateValue;
+    }
+    return count;
+}
 
 export class GameChecker {
     /** @param {boolean} [options.checkScreens] read the whole UI once a day, the slowest check */
@@ -30,10 +48,10 @@ export class GameChecker {
         this.seenNow = new Set(); // Keys of the problems of this step
         this.seenBefore = new Set(); // And of the step before, to report something only when it starts
         this.report = props => this._report(props);
-        this.choices = new Map(); // event -> { day, choices, isChecked }
         this.recorder = new BankingRecorder(game);
         this.effects = new EffectTracker(game, this.report);
         this.found = findVariablesAndModifiers(game);
+        this.maxRecalculations = 0; // In one action or day
         this.workerChanges = 0; // In the action or day that is going on now
         game.settlements.forEach(settlement => this._stopEndlessLoops(settlement));
         this.looseSubscriptions = countLooseSubscriptions(this.found);
@@ -83,14 +101,6 @@ export class GameChecker {
             if (this.checksScreens) checkScreens(this.game, this.report);
         });
     }
-    /** The choices of an event. Use this instead of event.getEventChoices(), which leaves subscriptions behind every time. */
-    getChoices(event) {
-        const known = this.choices.get(event);
-        if (known && known.day === event.lastTriggered) return known.choices;
-        const choices = event.getEventChoices ? event.getEventChoices() : [];
-        this.choices.set(event, { day: event.lastTriggered, choices, isChecked: false });
-        return choices;
-    }
 
     _collect(fn) {
         this.newProblems = [];
@@ -118,7 +128,11 @@ export class GameChecker {
         const logStart = fileLog.length;
         this.workerChanges = 0;
         try {
-            fn();
+            const count = countRecalculations(fn);
+            this.maxRecalculations = Math.max(this.maxRecalculations, count);
+            if (count > MAX_RECALCULATIONS) {
+                this.report({ check: 'slow', severity: 'warning', about: `"${name}"`, actual: `${count} recalculations of Variables`, expected: `at most ${MAX_RECALCULATIONS}` });
+            }
         } catch (thrown) {
             reportError(`threw "${thrown.message}"`, (thrown.stack || '').split('\n').slice(1, 4).map(line => line.trim()).join(' '));
         } finally {
@@ -132,21 +146,14 @@ export class GameChecker {
     }
     _checkState() {
         const { game, found, report } = this;
-        STATE_CHECKS.forEach(check => check(game, found, report, { getChoices: event => this.getChoices(event) }));
+        STATE_CHECKS.forEach(check => check(game, found, report));
         checkVariableTexts(game, found, report);
         this.recorder.attach();
         this.effects.check();
         this._checkSubscriptions();
-        this._checkEventTexts();
-    }
-    _checkEventTexts() {
-        const events = this.game.settlements.flatMap(settlement => settlement.settlementEvents);
-        for (const event of events.filter(event => event.isActive() && !event.choiceApplied)) {
-            const choices = this.getChoices(event);
-            const entry = this.choices.get(event);
-            if (!entry.isChecked) checkEventText(event, choices, this.report);
-            entry.isChecked = true;
-        }
+        game.settlements.flatMap(settlement => settlement.settlementEvents)
+            .filter(event => event.isActive() || event.occurrence.battle)
+            .forEach(event => checkEventText(event, report));
     }
     /** The number of subscriptions that nothing uses should not keep growing. */
     _checkSubscriptions() {

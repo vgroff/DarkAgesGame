@@ -56,12 +56,12 @@ function pickWeighted(random, types) {
 const pick = (random, list) => list[Math.floor(random() * list.length)];
 
 /** The things that stop the clock come first: traits, privileges, events and battles. */
-function chooseUrgentMove(context, random) {
-    const isStopped = context.game.gameClock.isForceStopped();
+function chooseUrgentMove(game, random) {
+    const isStopped = game.gameClock.isForceStopped();
     for (const type of ['trait', 'battle', 'choose', 'confirm privileges']) {
         if (type === 'confirm privileges' && !isStopped) continue;
-        const moves = listMoves(context, type).filter(move => {
-            const prepared = prepareMove(context, move);
+        const moves = listMoves(game, type).filter(move => {
+            const prepared = prepareMove(game, move);
             return prepared && prepared.isAllowed;
         });
         if (moves.length > 0) return pick(random, moves);
@@ -69,12 +69,12 @@ function chooseUrgentMove(context, random) {
     return null;
 }
 
-function chooseMove(context, random) {
+function chooseMove(game, random) {
     for (let tries = 0; tries < 20; tries++) {
-        const moves = listMoves(context, pickWeighted(random, Object.keys(WEIGHTS)));
+        const moves = listMoves(game, pickWeighted(random, Object.keys(WEIGHTS)));
         if (moves.length === 0) continue;
         const move = pick(random, moves);
-        const prepared = prepareMove(context, move);
+        const prepared = prepareMove(game, move);
         if (!prepared) continue;
         if (prepared.isAllowed || (prepared.refuses && random() < REFUSED_PART)) return move;
     }
@@ -92,8 +92,8 @@ export class RandomPlayer {
         this.movesLeft = Math.floor(this.random() * (MAX_MOVES_PER_DAY + 1));
     }
     /** The next move, or null to go to the next day. */
-    getMove(context) {
-        const urgentMove = chooseUrgentMove(context, this.random);
+    getMove(game) {
+        const urgentMove = chooseUrgentMove(game, this.random);
         if (urgentMove) return urgentMove;
         if (this.autoAssign) {
             this.autoAssign = false;
@@ -101,7 +101,7 @@ export class RandomPlayer {
         }
         if (this.movesLeft <= 0) return null;
         this.movesLeft -= 1;
-        return chooseMove(context, this.random);
+        return chooseMove(game, this.random);
     }
 }
 
@@ -112,10 +112,10 @@ export class ReplayPlayer {
         this.steps = [...steps];
     }
     startDay() {}
-    getMove(context) {
-        while (this.steps.length > 0 && this.steps[0].day <= context.game.gameClock.currentValue) {
+    getMove(game) {
+        while (this.steps.length > 0 && this.steps[0].day <= game.gameClock.currentValue) {
             const { move } = this.steps.shift();
-            const prepared = prepareMove(context, move);
+            const prepared = prepareMove(game, move);
             if (prepared && (prepared.isAllowed || prepared.refuses)) return move;
         }
         return null;
@@ -127,8 +127,8 @@ export class ReplayPlayer {
  * @param {object} player a RandomPlayer or ReplayPlayer
  * @param {number} days stops earlier if the game is over or the clock is stuck
  * @param {function} [shouldStop] (problem) => whether the rest of the game isn't needed
- * @returns {{problems: object[], steps: {day, move}[], days: number, game}} each problem also has `step`, the number of
- * moves before it
+ * @returns {{problems: object[], steps: {day, move}[], days: number, isGameOver: boolean, maxRecalculations: number}} each
+ * problem also has `step`, the number of moves before it
  */
 export function playGame({ setup, player, days, checkScreens = true, shouldStop = () => false }) {
     const { fileLog } = Logger.getLogger();
@@ -139,7 +139,6 @@ export function playGame({ setup, player, days, checkScreens = true, shouldStop 
             fileLog.length = 0; // It is never emptied otherwise, and gets big over many games
             const game = createGame(setup);
             const checker = new GameChecker(game, { checkScreens });
-            const context = { game, getChoices: event => checker.getChoices(event) };
             const steps = [];
             const problems = [];
             let isDone = false;
@@ -150,8 +149,8 @@ export function playGame({ setup, player, days, checkScreens = true, shouldStop 
             add(checker.checkNow());
             while (!isDone && game.gameClock.currentValue < days && !game.isGameOver) {
                 player.startDay();
-                for (let move = player.getMove(context); move && !isDone && !game.isGameOver; move = player.getMove(context)) {
-                    const prepared = prepareMove(context, move);
+                for (let move = player.getMove(game); move && !isDone && !game.isGameOver; move = player.getMove(game)) {
+                    const prepared = prepareMove(game, move);
                     steps.push({ day: game.gameClock.currentValue, move });
                     add(checker.act(prepared, prepared.run));
                 }
@@ -162,7 +161,7 @@ export function playGame({ setup, player, days, checkScreens = true, shouldStop 
             }
             checker.detach();
             game.gameClock.killTimer();
-            return { problems, steps, days: game.gameClock.currentValue, game };
+            return { problems, steps, days: game.gameClock.currentValue, isGameOver: game.isGameOver, maxRecalculations: checker.maxRecalculations };
         });
     } finally {
         console.log = realLog;
@@ -175,7 +174,7 @@ const isSame = (a, b) => a.check === b.check && a.about === b.about;
  * Leaves out as many moves as possible, in ever smaller groups, for as long as the problem still happens.
  * @param {number} maxGames how many times to play the game again at most
  */
-export function shortenSteps({ setup, steps, problem, maxGames = 80 }) {
+export function shortenSteps({ setup, steps, problem, maxGames = 40 }) {
     const days = problem.day + 1;
     let gamesLeft = maxGames;
     const findProblem = candidate => {

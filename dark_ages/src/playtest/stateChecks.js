@@ -269,7 +269,7 @@ export function checkPrices(game, found, report) {
 }
 
 /** If the clock is stopped, there must be something the player can do about it. */
-export function checkClock(game, found, report, { getChoices }) {
+export function checkClock(game, found, report) {
     const { forceStops } = game.gameClock;
     const events = [...game.settlements.flatMap(settlement => settlement.settlementEvents), ...game.globalEvents];
     const hasTodo = reason => {
@@ -277,7 +277,7 @@ export function checkClock(game, found, report, { getChoices }) {
         if (game.isGameOver) return true;
         if (playerCharacter._traitsForceStopReason === reason) return Object.values(playerCharacter.traitGroups).some(({ trait }) => !trait);
         if (playerCharacter.faction.timerMessage === reason) return playerCharacter.faction.tentativelyChanged;
-        return events.some(event => reason === 'Event: ' + event.name && (event._battleState || (event.isActive() && !event.choiceApplied && getChoices(event).length > 0)));
+        return events.some(event => reason === 'Event: ' + event.name && (event.occurrence.battle || (event.isActive() && event.getEventChoices().length > 0)));
     };
     for (const reason of new Set(forceStops)) {
         const count = forceStops.filter(other => other === reason).length;
@@ -285,7 +285,7 @@ export function checkClock(game, found, report, { getChoices }) {
         if (!hasTodo(reason)) report({ check: 'stuck clock', severity: 'error', about: 'clock', actual: `stopped by "${reason}"`, expected: 'something that the player can do about it' });
     }
     for (const event of events) {
-        const needsAnswer = event.forcePause && event.isActive() && !event.choiceApplied && !game.isGameOver;
+        const needsAnswer = event.forcePause && event.isActive() && !event.appliedChoice && !game.isGameOver;
         if (needsAnswer && !forceStops.includes('Event: ' + event.name)) {
             report({ check: 'stuck clock', severity: 'warning', about: `${event.name}, which waits for a choice`, actual: 'not stopping the clock', expected: 'stopping it' });
         }

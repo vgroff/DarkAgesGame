@@ -44,9 +44,16 @@ export function checkScreens(game, report) {
     check('top bar', HUD, { treasury: game.treasury, gameClock: game.gameClock, harvestEvent: game.harvestEvent });
 }
 
-/** What an event and its choices say. `choices` comes from event.getEventChoices(), which should be called rarely. */
-export function checkEventText(event, choices, report) {
+/** What an event says, with its choices and the log of its battle. */
+export function checkEventText(event, report) {
+    const { battle } = event.occurrence;
+    const choices = event.appliedChoice ? [event.appliedChoice] : event.getEventChoices();
     const lines = [...event.getText(), ...choices.flatMap(choice => choice.getText())];
+    if (battle) {
+        const log = battle.log.map(({ text, vars }) => text.replace(/\{(\w+)\}/g, (_, key) => vars[key] && vars[key].currentValue));
+        log.forEach(line => checkText(line, `battle log of ${event.name}`, report));
+        if (battle.report) checkText(JSON.stringify(battle.report).replace('"raidSummary":null', ''), `battle report of ${event.name}`, report);
+    }
     for (const line of lines) {
         checkText(line, `text of ${event.name}`, report);
         const chance = String(line).match(/(-?[\d.]+)% (?:chance )?of/);

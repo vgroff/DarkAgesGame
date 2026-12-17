@@ -1,47 +1,61 @@
 /**
- * Random games with all checks. The normal tests only play a few short ones. To play many, in Git Bash:
- *
- *   PLAYTEST_SEEDS=100 npx react-scripts test --watchAll=false --maxWorkers=2 --testPathPattern playtest/randomPlay
- *
- * Other settings: PLAYTEST_FIRST_SEED (default 1), PLAYTEST_DAYS (default 60, 12 days are a year) and PLAYTEST_SHORTEN=0
- * to not look for the shortest list of moves. The report is printed and saved in src/playtest/tmp/report.txt.
+ * Random games with all checks. The normal tests only play a few short ones. To play many, use run.js, which starts this
+ * test in small batches with the environment variable PLAYTEST, a JSON object with:
+ * - folder: where to put the results
+ * - seeds, days: the games to play. Adds a line to games.jsonl after each.
+ * - report: true to make report.txt of games.jsonl instead, and look for the shortest moves that lead to each new problem
  */
 import fs from 'fs';
 import path from 'path';
 import { createSetup, playGame, RandomPlayer, shortenSteps } from './randomPlayer';
-import { ProblemReport } from './problemReport';
+import { formatProblem } from './problem';
+import { formatSteps, ProblemReport, summarizeGame } from './problemReport';
 
 global.URL.createObjectURL = () => 'blob:mock';
 global.URL.revokeObjectURL = () => {};
 
-const readSetting = (name, defaultValue) => Number(process.env[name] || defaultValue);
-const seeds = readSetting('PLAYTEST_SEEDS', 0);
+const settings = process.env.PLAYTEST ? JSON.parse(process.env.PLAYTEST) : null;
+const MAX_TIME = 24 * 60 * 60 * 1000; // run.js stops it earlier
+const MAX_MEMORY = 2e9;
+const isOutOfMemory = () => process.memoryUsage().rss > MAX_MEMORY;
 
-function playRandomGames(firstSeed, count, days) {
-    const report = new ProblemReport();
-    for (let seed = firstSeed; seed < firstSeed + count; seed++) {
-        const setup = createSetup(seed);
-        report.add(setup, playGame({ setup, player: new RandomPlayer(setup), days }));
-    }
-    return report;
+function playRandomGame(seed, days) {
+    const setup = createSetup(seed);
+    return summarizeGame(setup, playGame({ setup, player: new RandomPlayer(setup), days }));
 }
 
-if (seeds > 0) {
-    test('play many random games', () => {
-        const start = Date.now();
-        const report = playRandomGames(readSetting('PLAYTEST_FIRST_SEED', 1), seeds, readSetting('PLAYTEST_DAYS', 60));
-        const playTime = Date.now() - start;
-        const text = report.toText(process.env.PLAYTEST_SHORTEN === '0' ? null : shortenSteps)
-            + `\n\nPlaying took ${Math.round(playTime / 1000)} s, all together ${Math.round((Date.now() - start) / 1000)} s.`;
-        const file = path.join(__dirname, 'tmp', 'report.txt');
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, text);
-        process.stdout.write(`${text}\n\nSaved in ${file}\n`);
-    }, 24 * 60 * 60 * 1000);
-} else {
+function writeReport(folder) {
+    const games = fs.readFileSync(path.join(folder, 'games.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    const report = new ProblemReport(games);
+    const file = path.join(folder, 'report.txt');
+    const write = text => fs.appendFileSync(file, `${text}\n`);
+    fs.writeFileSync(file, '');
+    write(`${report.getSummary()}\n\nKNOWN PROBLEMS`);
+    report.getEntries({ known: true }).forEach(entry => write(ProblemReport.formatEntry(entry)));
+    write('\nNEW PROBLEMS');
+    for (const entry of report.getEntries({ known: false })) {
+        write(ProblemReport.formatEntry(entry));
+        if (isOutOfMemory()) continue;
+        const { steps, problem, isConfirmed } = shortenSteps(entry.example);
+        write(`    Setup: ${JSON.stringify(entry.example.setup)}`);
+        write(`    ${isConfirmed ? 'Moves' : 'Could not repeat it. All moves'}: ${formatSteps(steps)}`);
+        write(`    Then: ${formatProblem(problem)}`);
+    }
+}
+
+if (!settings) {
     test('a few short random games have no new problems', () => {
-        const report = playRandomGames(1, 4, 15);
-        expect(report.days).toBeGreaterThan(30);
-        expect(report.getEntries({ known: false }).map(({ example }) => example.problem)).toEqual([]);
+        const report = new ProblemReport([1, 2, 3, 4].map(seed => playRandomGame(seed, 13)));
+        expect(report.getEntries({ known: false }).map(ProblemReport.formatEntry)).toEqual([]);
+        expect(report.games.every(({ days }) => days >= 10)).toBe(true);
     }, 60000);
+} else if (settings.report) {
+    test('make the report', () => writeReport(settings.folder), MAX_TIME);
+} else {
+    test.each(settings.seeds)('play a random game with seed %i', seed => {
+        if (isOutOfMemory()) throw Error('used too much memory, so did not play this game');
+        const start = Date.now();
+        const game = { ...playRandomGame(seed, settings.days), time: Date.now() - start, memory: process.memoryUsage().rss };
+        fs.appendFileSync(path.join(settings.folder, 'games.jsonl'), `${JSON.stringify(game)}\n`);
+    }, MAX_TIME);
 }

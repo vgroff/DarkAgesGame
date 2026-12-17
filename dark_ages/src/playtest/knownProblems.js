@@ -34,6 +34,16 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about, actual, expected }) => ['effect size', 'promised cost'].includes(check) && /^(population change|change of population)/.test(about)
             && typeof expected === 'number' && expected !== 0 && Math.abs(actual - expected) < Math.max(1, 0.05 * Math.abs(expected)),
     },
+    {
+        id: 'tooltip not refreshed', where: 'here',
+        description: 'The lines of a tooltip are only made again when the value or the number of lines changes. So they can be old, or miss something that is cancelled out (e.g. times 0, or a limit).',
+        matches: ({ check }) => check === 'outdated tooltip',
+    },
+    {
+        id: 'effects multiply each other', where: 'here',
+        description: 'Modifiers of happiness, health, legitimacy and the skills are applied in the order in which they were added. So "changed by 0.2" is multiplied by what comes after it, and "changed by -5%" is only 5% of what came before it.',
+        matches: ({ check, about }) => check === 'effect size' && /^effect of .* on (\S+ \d\/)?(leader\/)?(happiness|health|local legitimacy|legitimacy|strategy|diplomacy|administration)( in %)?$/.test(about),
+    },
 ];
 
 /** The id of the known problem that this is, or null. */

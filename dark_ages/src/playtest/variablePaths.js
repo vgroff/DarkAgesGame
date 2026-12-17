@@ -45,12 +45,12 @@ function readSettlement(prefix, settlement) {
 }
 
 function readBattle(event) {
-    const state = event._battleState;
-    if (!state) return [];
+    const { battle } = event.occurrence;
+    if (!battle) return [];
     return [
-        ...readVariables('battle/', state),
-        ...readVariables('battle/your army/', state.playerArmy),
-        ...readVariables('battle/enemy army/', state.enemyArmy),
+        ...readVariables('battle/', battle),
+        ...readVariables('battle/your army/', battle.playerArmy),
+        ...readVariables('battle/enemy army/', battle.enemyArmy),
     ];
 }
 

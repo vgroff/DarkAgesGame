@@ -37,8 +37,7 @@ function readDuration(text) {
 /** Whether a bonus belongs to what the event does now. */
 function hasEffect(event, bonus) {
     if (!event.isActive()) return false;
-    if (event.lastBonuses && event.lastBonuses.includes(bonus)) return true;
-    return Boolean(event.appliedChoice) && event.appliedChoice.getEffects().includes(bonus);
+    return event.occurrence.effects.includes(bonus) || Boolean(event.appliedChoice) && event.appliedChoice.effects.includes(bonus);
 }
 
 /** Follows every bonus from the moment it starts, by wrapping activate() and deactivate() of the settlements and characters. */
@@ -197,7 +196,7 @@ export class EffectTracker {
             }
             this.eventStarts.set(event, { day: event.lastTriggered, duration: event.eventDuration.currentValue });
             if (!event.appliedChoice) continue;
-            const text = event.appliedChoice.getEffects().map(effect => effect.getEffectText()).find(text => text.includes('cannot fire'));
+            const text = event.appliedChoice.effects.map(effect => effect.getEffectText()).find(text => text.includes('cannot fire'));
             if (text) this.bans.set(event, { day: event.lastTriggered, until: event.lastTriggered + readDuration(text), text });
         }
     }
