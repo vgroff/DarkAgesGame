@@ -7,7 +7,7 @@
  *
  * If each generation is scored on a random sample of the scenarios, scores of different generations can't be
  * compared. So the best individual of every generation is also scored on all scenarios, and the winner of
- * that is the result.
+ * that (or of the individuals we started with) is the result.
  */
 
 import { DEFAULT_AI_PARAMS, paramsToArray, arrayToParams } from './aiParams.js';
@@ -57,7 +57,7 @@ export async function runGA(options = {}) {
     try {
         let population = await score(createInitialPopulation(cfg), cfg.scenarios);
         const initialBest = population[0];
-        let winner = null;
+        let winner = initialBest;
         const history = [];
 
         const getResult = () => ({
@@ -81,7 +81,7 @@ export async function runGA(options = {}) {
             cfg.onGeneration(generation, best);
 
             const [bestOnAll] = scenarios.length === cfg.scenarios.length ? [best] : await score([genes], cfg.scenarios);
-            if (!winner || bestOnAll.fitness > winner.fitness) winner = bestOnAll;
+            if (bestOnAll.fitness > winner.fitness) winner = bestOnAll;
             if (cfg.checkpointEvery > 0 && (generation + 1) % cfg.checkpointEvery === 0) {
                 cfg.onCheckpoint(getResult());
             }

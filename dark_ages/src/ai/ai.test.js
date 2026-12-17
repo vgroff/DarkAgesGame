@@ -89,14 +89,14 @@ test('params survive the conversion to an array and back', () => {
     expect(arrayToParams(paramsToArray(DEFAULT_AI_PARAMS))).toEqual(DEFAULT_AI_PARAMS);
 });
 
-test('training is reproducible, and never ends up worse than the best individual of any generation', async () => {
+test('training is reproducible, and never ends up worse than it started', async () => {
     const train = () => runGA({
-        generations: 3, populationSize: 5, eliteCount: 1, scenariosPerGeneration: 1, scenarios: QUICK_TRAINING_SCENARIOS,
-        random: seededRandom(1),
+        generations: 3, populationSize: 4, eliteCount: 0, mutationSigma: 2, // Reckless, so it usually gets worse
+        scenariosPerGeneration: 1, scenarios: QUICK_TRAINING_SCENARIOS, random: seededRandom(1),
     });
     const result = await train();
     expect(result.history).toHaveLength(3);
-    expect(result.finalPopulation).toHaveLength(5);
-    expect(result.bestFitness).toBeGreaterThanOrEqual(-10);
+    expect(result.finalPopulation).toHaveLength(4);
+    expect(result.bestFitness).toBeGreaterThanOrEqual(result.initialBestFitness);
     expect(await train()).toEqual(result);
 });
