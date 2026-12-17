@@ -101,6 +101,11 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `settlement/resource_flow.test.js` — real games over many days: all goods are accounted for, and the order of clicks doesn't matter
 - `settlement/resource_quirks.test.js` — odd behaviour of the resource system as it is today, with exact numbers, and known bugs (see the catalogue in `settlement/knowledge.md`)
 
+In `src/playtest/` (see `src/playtest/knowledge.md`):
+- `checks.test.js` — breaks a game on purpose, once for every automatic check, to show that the check notices it
+- `inspect.test.js` — finding Variables by path, showing them as text the way their tooltips do, and repeating games from a seed
+- `randomPlay.test.js` — a few short games with random moves and all checks. `node src/playtest/run.js` plays many, and reports the problems with the shortest moves that lead to them
+
 To run only specific test files:
 
 ```sh
@@ -132,6 +137,7 @@ dark_ages/
       geneticAlgorithm.js         # runGA() — tunes AI params via genetic algorithm
       index.js                    # Re-export barrel
       knowledge.md                # AI assistant notes for the AI module
+    playtest/                     # Checks that look for problems while the game is played, a random player, and Variables as text (see its knowledge.md)
     game_logic/
       config.js                   # Global UI config (buttonVariant)
       game.js                     # Game class: top-level orchestrator; accepts scenario config
@@ -555,10 +561,17 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 - **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
 - **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
+- **The population can go below 0**: events that kill people (fire, wolves, bandits) don't stop at 0, and a village near 0 that starves then has -4 people, with production below 0. Found by the random games in `src/playtest/` (seed 39, day 50, before the rework of goods).
 
 ### Minor
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
+- Found by the random games in `src/playtest/` (each is in `src/playtest/knownProblems.js`):
+  - On the Mountains a settlement has two coal mines: every settlement gets one, and the terrain adds another. `getBuildingByName()` only finds the first, so an event that changes the size of the coal mine only changes that one.
+  - Adding up ration steps of 0.1 can leave a ration at 0.9999999999999999. "More" is then allowed, but the change to 1 is below what `Variable` notices, so nothing happens.
+  - (**ask**) Effects on happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added, so later multiplications change them: "Legitimacy changed by -8%" of a trait gave -2%, "Trade factor changed by 0.3" gave 0.24.
+  - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools), and a disarmed soldier's weapons are lost if the storage is full. When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
+  - The tooltip of the population change on day 0 can miss its line "Maxed with day 1 pop freeze", e.g. after demolishing the mud huts in a new game.
 
 ## Unit Testing Ideas
 
