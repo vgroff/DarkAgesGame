@@ -94,8 +94,8 @@ export class Settlement {
         this.populationSizeChange = new Variable({owner:this, name:"population rate of change", startingValue: 0,
             displayRound: 5,
             modifiers: [
-                // Formula: immigrationFactor * (1 + growth) - decline
-                // immigrationFactor scales inflow (baseline + births) but not deaths
+                // (1 + growth - decline) * immigrationFactor: subtractions come before multiplications
+                // so immigrationFactor scales the deaths too
                 new VariableModifier({name: "everyone who is already here", startingValue: 1, type: addition}),
                 new VariableModifier({variable: this.populationSizeGrowth, type: addition}),
                 new VariableModifier({variable: this.immigrationFactor, type: multiplication}),

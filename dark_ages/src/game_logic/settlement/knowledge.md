@@ -76,14 +76,14 @@ The constructor calls one `setup...()` method for each group of things below. Th
 ### Population System
 
 ```
-populationSizeChange = immigrationFactor * (1 + growth) - decline
+populationSizeChange = (1 + growth - decline) * immigrationFactor
 populationSizeInternal[t+1] = populationSizeInternal[t] * populationSizeChange
 populationSizeExternal = castInt(populationSizeInternal)
 ```
 
 - `populationSizeGrowth` base: 0.00035/tick; modified by health (scaledMultiplication, exponent 1.5 and 0.3)
 - `populationSizeDecline` base: 0.00005/tick; modified by unhealth (two scaledAddition terms: "poor health" offset 0.267, "catastrophic health" offset 0.4) and homelessness
-- `immigrationFactor` base: 1.0 (currently unmodified — immigration not yet implemented)
+- `immigrationFactor` base: 1.0 (currently unmodified — immigration not yet implemented). As the subtraction of the decline comes before the multiplication, it scales the deaths too. An old comment said it would only scale growth
 - `populationSizeInternal` is a `Cumulator` with `roundTo 4` modifier — population is tracked to 4 decimal places internally
 
 ### Happiness & Health
