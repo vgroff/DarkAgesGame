@@ -21,7 +21,10 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "ai:train": "node -r ./src/ai/nodeSetup.js src/ai/train.js",
+    "ai:diagnose": "node -r ./src/ai/nodeSetup.js src/ai/diagnose.js",
+    "ai:ceiling": "node -r ./src/ai/nodeSetup.js src/ai/ceiling.js"
   },
   "eslintConfig": {
     "extends": [

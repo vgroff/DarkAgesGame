@@ -2,7 +2,7 @@
  * The moves that the random player can make: playerActions, but with names instead of objects, such as
  * { type: 'build', building: 'farm' }. So a list of moves can be saved, read and played again.
  */
-import { Cultures, getAllowedReligions } from '../game_logic/character';
+import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
 import { getBattleMoves, getEventChoices, getTradeGoods, playerActions } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
@@ -114,6 +114,20 @@ const MOVES = {
         getChanges: NOTHING,
     },
     confirmPrivileges: { list: () => [{}], getArgs: game => ({ faction: game.playerCharacter.faction }), getChanges: NOTHING },
+    choosePreset: {
+        list: () => combine({ preset: toNames(LEADER_PRESETS) }),
+        getArgs: (game, { preset }) => ({ character: game.playerCharacter, preset: findByName(LEADER_PRESETS, preset) }),
+        getChanges: NOTHING,
+    },
+    renameSettlement: { list: () => [{ name: 'New name' }], getArgs: (game, { name }) => ({ settlement: getSettlement(game), name }), getChanges: NOTHING },
+    renameCharacter: { list: () => [{ name: 'New name' }], getArgs: (game, { name }) => ({ character: game.playerCharacter, name }), getChanges: NOTHING },
+    renameFaction: { list: () => [{ name: 'New name' }], getArgs: (game, { name }) => ({ faction: game.playerCharacter.faction, name }), getChanges: NOTHING },
+    readMessage: { list: () => [{}], getArgs: () => ({}), getChanges: NOTHING },
+    readEvent: {
+        list: game => getSettlement(game).settlementEvents.filter(event => event.isActive()).map(({ name }) => ({ event: name })),
+        getArgs: (game, { event }) => ({ event: findEvent(game, event) }),
+        getChanges: NOTHING,
+    },
     chooseForEvent: {
         // By number, as the names have numbers in them that depend on the rest of the game
         list: game => getSettlement(game).settlementEvents.flatMap(event => getEventChoices(event).map((_, index) => ({ event: event.name, index }))),
@@ -147,16 +161,17 @@ export function listMoves(game, type) {
 }
 
 /**
- * Get a move ready. Returns null if it isn't there (anymore), or { name, isAllowed, changes, run }, which fits
- * GameChecker.act(move, move.run).
+ * Get a move ready. Returns null if it isn't there (anymore), or { name, isAllowed, reason, changes, run }, which fits
+ * GameChecker.act(move, move.run). `reason` says why it isn't allowed.
  */
 export function prepareMove(game, { type, ...params }) {
     const args = MOVES[type].getArgs(game, params);
     if (!args) return null;
-    const isAllowed = playerActions[type].can(game, args).allowed;
+    const { allowed: isAllowed, reason } = playerActions[type].can(game, args);
     return {
         name: [type, ...Object.values(params), ...(args.choice ? [`"${args.choice}"`] : [])].join(' '),
         isAllowed,
+        reason,
         changes: isAllowed ? MOVES[type].getChanges(args) : undefined,
         run: () => playerActions[type].do(game, args),
     };

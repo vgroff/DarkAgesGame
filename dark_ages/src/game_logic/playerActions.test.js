@@ -527,6 +527,15 @@ describe('events', () => {
         expectRefused('chooseForEvent', { event, choice: 'Send them away' }, /nothing to choose/);
     });
 
+    test('read', () => {
+        const event = getEvent(NomadsArrive);
+        expectRefused('readEvent', { event }, /not going on/);
+        event.fire();
+        expectAllowed('readEvent', { event });
+        expect(event.read).toBe(true);
+        expectRefused('readEvent', { event }, /already been read/);
+    });
+
     test('a battle has to be finished first', () => {
         const event = getEvent(BanditRaid);
         expectRefused('battleMove', { event, move: 'flee' }, /no battle/);

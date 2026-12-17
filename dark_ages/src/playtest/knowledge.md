@@ -7,7 +7,7 @@ Checks that look for anything wrong while the game is played without its UI, by 
 ```js
 const checker = new GameChecker(game);
 checker.act(move, move.run);  // move = prepareMove(game, { type: 'build', building: 'farm' })
-checker.nextDay();
+checker.nextDay();                  // or nextDay(tick): the command line ticks the clock itself
 checker.detach();
 ```
 
@@ -29,12 +29,13 @@ Severities: `error` should never happen, `warning` probably shouldn't, `text` me
   - goods and money only change by what is produced, used, traded, or one-off; overflow is sold up to the trade limit and the rest is lost
   - an action costs what its text says. If refused it changes nothing, if allowed it changes something.
 - `effectChecks.js`: effects of traits, research and events are as big and last as long as their text says, and are mentioned at all
+- The check that an allowed action changes something (`changeChecks.js` `readOtherState`) also looks at unread messages, which events are read, and names, for the read and rename actions.
 - `textChecks.js`: every screen, tooltip and event text, for `undefined`, `NaN`, `[object Object]` and impossible chances
 - `knownProblems.js`: **problems that were looked at already**. They are still found, but marked. Remove an entry once it is fixed. Don't add one to get a test to pass without working out what it is.
 - `gameObjects.js`: finds all Variables of a game, and works out again what they should be
-- `tooltip.js`: the real UI components as plain text. `inspectVariable(variable, { depth })` shows a Variable with its tooltip and the tooltips inside it
+- `tooltip.js`: the real UI components as plain text. `inspectVariable(variable, { depth })` shows a Variable with its tooltip and the tooltips inside it. `elementToText(element, visitor)` takes `onTooltip`, `onVariable`, `onButton` (buttons are then left out of the text) and `blocksOnOwnLines`. Text with font size 0 is hidden, as on screen. `EventComponent` is never rendered, as that marks the event read: use `event.getText()`
 - `variablePaths.js`: names for Variables: `findVariable(game, 'buildings/farm/productivity')`, `searchPaths(game, 'farm')`, `listVariables(game)`
-- `moves.js`: `playerActions` with names instead of objects (buildings by their id, which is their name unless there are two of a kind), so that a list of moves can be saved and played again. A new player action needs an entry here, or it is never tried.
+- `moves.js`: `playerActions` with names instead of objects (buildings by their id, which is their name unless there are two of a kind), so that a list of moves can be saved and played again. A new player action needs an entry here, or it is never tried. `prepareMove()` also returns the `reason` when a move isn't allowed. Moves that only the command line uses (`choosePreset`, `rename...`, `readMessage`, `readEvent`) have no weight in the random player.
 - `randomPlayer.js`: plays a game from a seed, plays it again, and shortens a list of moves to those that are needed for a problem
 - `problemReport.js`, `randomPlay.test.js`, `run.js`: many games and their report
 
