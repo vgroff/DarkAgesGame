@@ -510,6 +510,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Conditional variables — take a boolean or two variables to compare, return different results
 - Building upkeep costs
 - Food decay
+- When a leader leaves a faction, or a faction loses all its members: give it a new leader (the oldest member, or a new character), or let it disappear. Today it keeps the old leader, also with no members
 - Let the player set which buildings get scarce goods first. For now, producers go before the users of their product (`settlement/allocation.js`)
 
 ### AI System (`src/ai/`)
