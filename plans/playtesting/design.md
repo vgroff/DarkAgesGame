@@ -8,7 +8,7 @@ Agreed with Vincent, 2026-12-17. Not built yet.
 
 1. Gameplay bug fixes
 2. Resource system: extensive unit and end-to-end tests on the current code first, then the two approved changes (see below)
-3. Job priority experiment (see below)
+3. Job priority experiment (done, see below)
 4. Events cleanup, then `settlement.js`
 5. Shared player actions, CLI and automatic checks
 6. LLM playtests
@@ -19,9 +19,9 @@ Agreed with Vincent, 2026-12-17. Not built yet.
 - Bank every storage first, then share out resources. Today, output made from an input that runs out can be lost.
 - Share out in one pass, producers before consumers, so the result doesn't depend on click order. Today, tavern and brewery can settle on different answers for the same setup. This gives the brewery scarce food before the tavern.
 
-### Job priority (test before changing)
+### Job priority (done: leave it alone)
 
-`Settlement.calculateBuildingJobPriority` gives buildings whose inputs are satisfied a 0.1x priority, which looks backwards. It may be helping by accident, e.g. by favouring the peat bog over the charcoal kiln. Compare both versions across terrains and stages of the game. Fix it only if nothing gets worse; otherwise work out what it was doing.
+The odd 0.1x in `Settlement.calculateBuildingJobPriority` helps by accident, and the obvious fixes make some villages worse: see [the results](job_priority_experiment.md). Vincent: auto-assign was mostly a debugging feature, and the settlement AI will replace it at some point. So don't spend time on improving the formula.
 
 ## Shared player actions
 
