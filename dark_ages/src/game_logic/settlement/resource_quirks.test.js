@@ -345,18 +345,14 @@ describe('3. other bugs', () => {
         });
     });
 
-    describe('the stock has a tooltip that says "undefined"', () => {
-        // Why: Building.build() and activateResearch() don't give oneOffDemand() an explanation
+    describe('(fixed) the tooltip of the stock says what it was used for', () => {
         const explainBuild = () => {
             const { buildings: [farm], storages, storage } = makeWorkshop({ buildings: [[Farm, 0]], stock: { wood: 5, labourTime: 5 } });
             farm.build(storages);
             return storage(wood).amount.baseValueExplanations;
         };
-        test('today: after building something', () => {
-            expect(explainBuild()).toEqual(['Turn start + undefined']);
-        });
-        knownBug('it says what was built', () => {
-            expect(explainBuild().join()).not.toContain('undefined');
+        test('it says what was built', () => {
+            expect(explainBuild()).toEqual(['Turn start + build farm']);
         });
     });
 });

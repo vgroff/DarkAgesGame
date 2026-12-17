@@ -68,7 +68,7 @@ export class Building {
         if (this.canBuild(resourceStorages)) {
             for (const inputResource of this.buildInputs) {
                 let resourceStorage = resourceStorages.find(r => r.resource === inputResource[0]);
-                resourceStorage.oneOffDemand(inputResource[1]);
+                resourceStorage.oneOffDemand(inputResource[1], `build ${this.displayName}`);
             }
             this.size.setNewBaseValue(this.size.baseValue + 1, "build", 0);
         }

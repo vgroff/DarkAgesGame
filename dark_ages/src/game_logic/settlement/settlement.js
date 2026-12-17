@@ -516,7 +516,7 @@ export class Settlement {
         if (!this.canResearch(research)) {
             return;
         }
-        researchStorage.oneOffDemand(research.researchCost);
+        researchStorage.oneOffDemand(research.researchCost, `research ${research.name}`);
         for (const researchBonus of research.researchBonuses) {
             this.activateBonus(researchBonus);
         }

@@ -467,7 +467,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 4. ~~After an upgrade or downgrade the "Insufficient input" alert only updates when the number of workers changes.~~ Fixed.
 5. ~~An upgrade or downgrade moves a building to the end of the queue for its inputs.~~ Fixed: there is no queue, see "Who gets how much".
 6. ~~Changes below 0.002% of a stock are lost at the tick.~~ Fixed: a stock has `minRelativeChange: 0`.
-7. After building or researching something, the tooltip of the stock says "Turn start + undefined".
+7. ~~After building or researching something, the tooltip of the stock says "Turn start + undefined".~~ Fixed.
 
 **4. Unclear, ask the developer**
 1. The population is banked before the food, so someone who arrives overnight already ate the day before.

@@ -220,7 +220,7 @@ export class Faction {
             const proportion = totalResearch > 0 ? rs.amount.baseValue / totalResearch : 0;
             const deduction = cost * proportion;
             if (deduction > 0) {
-                rs.oneOffDemand(deduction);
+                rs.oneOffDemand(deduction, `research ${research.name}`);
             }
         });
 
