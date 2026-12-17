@@ -553,6 +553,23 @@ describe('Settlement — army system', () => {
         expect(s.armyStrength.currentValue).toBeGreaterThan(0);
     });
 
+    test('armyStrength follows the strategy of the current leader', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const oldLeader = s.leader;
+        oldLeader.strategy.setNewBaseValue(0.2, 'test');
+        const before = s.armyStrength.currentValue;
+        const { Character, Celtic } = require('../character');
+        const newLeader = new Character({ name: 'Test', culture: new Celtic(), gameClock: game.gameClock, strategy: 0.9 });
+        s.setLeader(newLeader);
+        const after = s.armyStrength.currentValue;
+        expect(after).toBeGreaterThan(before);
+        oldLeader.strategy.setNewBaseValue(0, 'test');
+        expect(s.armyStrength.currentValue).toBe(after);
+        newLeader.strategy.setNewBaseValue(0, 'test');
+        expect(s.armyStrength.currentValue).toBeLessThan(after);
+    });
+
     test('armSoldiers and disarmSoldiers are inverse operations', () => {
         const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);

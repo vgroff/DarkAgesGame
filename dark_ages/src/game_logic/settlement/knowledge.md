@@ -142,7 +142,7 @@ Loop: repeatedly assigns/removes 1 worker to highest-priority building until une
 
 ### Army Strength & Military System
 - `this.armyStrength` — `Variable` summing all armed unit attack values, modified by leader strategy via invLogit (bias=0.8, scale=0.45, speed=3, priority exponentiation+1)
-- `this.armyStrengthStrategyModifier` — the strategy `VariableModifier` stored for reference
+- `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
 - `this._unitModifiers` — dict mapping unit resource name → array of `{ modifier, count }` entries for disarming
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers, adds attack modifier to `armyStrength`
 - `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons, removes/shrinks modifier

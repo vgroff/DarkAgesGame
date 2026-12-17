@@ -279,32 +279,15 @@ export class Settlement {
         ] : [];
         this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
 
+        // §4.2 Army strength: sum of (unit count × attack value), modified by leader strategy (see setLeader)
+        this.armyStrength = new Variable({ name: "Army strength", owner: this, startingValue: 0 });
+        this._unitModifiers = {};
+
         if (!props.leader) {
             throw Error("no leader");
         } else {
             this.setLeader(props.leader);
         }
-
-        // §4.2 Army strength: sum of (unit count × attack value), modified by leader strategy
-        this.armyStrength = new Variable({ name: "Army strength", owner: this, startingValue: 0 });
-        this.armyStrengthStrategyModifier = new VariableModifier({
-            name: "strategy army modifier",
-            type: multiplication,
-            startingValue: 0,
-            modifiers: [
-                new VariableModifier({ variable: this.leader.strategy, type: addition }),
-                new VariableModifier({
-                    type: invLogit,
-                    invLogitSpeed: 3,
-                    bias: 0.8,
-                    scale: 0.45,
-                    startingValue: 0.5,
-                    customPriority: priority.exponentiation + 1
-                })
-            ]
-        });
-        this.armyStrength.addModifier(this.armyStrengthStrategyModifier);
-        this._unitModifiers = {};
 
         this.adjustCoalDemand();
         this.gameClock.subscribe(() => {
@@ -327,6 +310,26 @@ export class Settlement {
         }
         this.leader = leader;
         this.bankrupt.setModifiers([new VariableModifier({variable: leader.faction.bankrupt, type: addition})]);
+        if (this.armyStrengthStrategyModifier) {
+            this.armyStrength.removeModifier(this.armyStrengthStrategyModifier);
+        }
+        this.armyStrengthStrategyModifier = new VariableModifier({
+            name: "strategy army modifier",
+            type: multiplication,
+            startingValue: 0,
+            modifiers: [
+                new VariableModifier({ variable: leader.strategy, type: addition }),
+                new VariableModifier({
+                    type: invLogit,
+                    invLogitSpeed: 3,
+                    bias: 0.8,
+                    scale: 0.45,
+                    startingValue: 0.5,
+                    customPriority: priority.exponentiation + 1
+                })
+            ]
+        });
+        this.armyStrength.addModifier(this.armyStrengthStrategyModifier);
         this.localLegitimacy = new Variable({name: "Local legitimacy", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.leader.legitimacy, type: addition})
         ]});
