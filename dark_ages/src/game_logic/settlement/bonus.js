@@ -104,7 +104,17 @@ export class ActiveBonuses {
     }
 }
 
-export class SettlementBonus extends Bonus {};
+export class SettlementBonus extends Bonus {
+    constructor(props) {
+        super(props);
+        this.buildingName = props.building || null; // For bonuses that change one kind of building
+    }
+    /** Why it would do nothing in this settlement, or null. E.g. research for a building that its terrain doesn't have. */
+    whyUseless(settlement) {
+        const name = this.buildingName;
+        return name && !settlement.getBuildingByName(name) ? `${settlement.name} can't have a ${name}` : null;
+    }
+};
 
 export class SimpleSettlementModifier extends SettlementBonus {
     constructor(props) {
@@ -263,6 +273,11 @@ export class UnlockBuildingBonus extends SettlementBonus {
     }
     getEffectText() {
         return `Unlock ${this.buildingName}`;
+    }
+    whyUseless(settlement) {
+        return super.whyUseless(settlement)
+            || (settlement.resourceBuildings.filter(({ name }) => name === this.buildingName).every(({ unlocked }) => unlocked)
+                ? `${settlement.name} already has a ${this.buildingName}` : null);
     }
 };
 

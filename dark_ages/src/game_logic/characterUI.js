@@ -145,6 +145,7 @@ export class FactionResearchComponent extends UIBase {
                             return visible ? <ResearchComponent
                                 key={j}
                                 research={research}
+                                settlements={faction.settlements}
                                 canResearch={playerActions.research.can(game, { research }).allowed}
                                 visible={visible}
                                 activateResearch={() => { playerActions.research.do(game, { research }); this.forceUpdate(); }}

@@ -600,7 +600,7 @@ Amount per click: 0.01, Ctrl=0.05, Shift=0.10.
 
 Props: `name`, `researchCost`, `researchBonuses`.
 - `researched`: boolean flag (not a Variable)
-- `getEffectList()`: returns array of effect text strings for tooltip
+- `getEffectList(settlements)`: the effect texts for the tooltip. Until it is researched, an effect that would do nothing in all the given settlements (those of the faction) says why, e.g. "(does nothing: Village 1 can't have a coal pit)". The reason comes from `SettlementBonus.whyUseless(settlement)`: the building is not there, or is already unlocked
 
 ### `createResearchTree()`
 
@@ -677,7 +677,8 @@ Simple tooltip showing effect list, clicking sets Logger inspect to terrain obje
 ### Known Issues
 
 - **ask**: in the Mountains there are two coal mines, the one that every settlement has (size 0) and an extra one (size 1). Both can grow to 9. `getBuildingByName()` and scenarios only find the first.
-- **ask**: "Surface Mining" does nothing in the Woodlands and Mountains, which don't have a bog iron pit or coal pit, but is needed for "Deep Mining".
+- "Surface Mining" does nothing in the Woodlands and Mountains, which don't have a bog iron pit or coal pit, but is needed for "Deep Mining". Decided: it stays, and its tooltip says that it does nothing there.
+- **ask**: the Mountains add a second coal mine (unlocked, size 1) next to the normal one (locked, size 0), so after "Deep Mining" there are two coal mines.
 
 ---
 

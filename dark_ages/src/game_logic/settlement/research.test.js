@@ -7,7 +7,7 @@
 import Game from '../game';
 import { makeVillage, nextDay, setUpEnvironment, setValue } from './resourceTestHelpers';
 import { createResearchTree, Research } from './research';
-import { BogIronPit, CoalMine, CoalPit, PeatBog } from './building';
+import { BogIronPit, CoalMine, CoalPit, IronMine, PeatBog } from './building';
 import { Resources } from './resource';
 
 setUpEnvironment();
@@ -82,6 +82,44 @@ describe('Researching', () => {
             faction.activateResearch(item);
             expect([item.name, item.researched]).toEqual([item.name, true]);
         }));
+    });
+});
+
+describe('Research that does nothing for your settlements says so', () => {
+    const effectsOf = (game, name) => {
+        const faction = getFaction(game);
+        return allItems(faction).find(item => item.name === name).getEffectList(faction.settlements);
+    };
+
+    test('Surface Mining in the Woodlands, where there is no place for either pit', () => {
+        const { game } = makeVillage({ terrain: 'Woodlands' });
+        expect(effectsOf(game, 'Surface Mining')).toEqual([
+            `Unlock ${BogIronPit.name} (does nothing: Village 1 can't have a ${BogIronPit.name})`,
+            `Unlock ${CoalPit.name} (does nothing: Village 1 can't have a ${CoalPit.name})`,
+        ]);
+    });
+
+    test('only for the effects that do nothing, and only for settlements of the faction', () => {
+        const { game } = makeVillage({ terrain: 'Marshlands' });
+        expect(effectsOf(game, 'Surface Mining')).toEqual([
+            `Unlock ${BogIronPit.name}`,
+            `Unlock ${CoalPit.name} (does nothing: Village 1 can't have a ${CoalPit.name})`,
+        ]);
+        game.settlements[1].setLeader(game.playerCharacter); // Farmlands, which has a coal pit
+        expect(effectsOf(game, 'Surface Mining')).toEqual([`Unlock ${BogIronPit.name}`, `Unlock ${CoalPit.name}`]);
+    });
+
+    test('a building that is already unlocked', () => {
+        const { game, settlement } = makeVillage();
+        settlement.getBuildingByName(IronMine.name).unlocked = true;
+        expect(effectsOf(game, 'Deep Mining')[0]).toBe(`Unlock ${IronMine.name} (does nothing: Village 1 already has a ${IronMine.name})`);
+    });
+
+    test('once researched, nothing is added', () => {
+        const { game } = makeVillage({ terrain: 'Woodlands' });
+        const item = allItems(getFaction(game)).find(({ name }) => name === 'Surface Mining');
+        item.researched = true;
+        expect(effectsOf(game, 'Surface Mining')).toEqual([`Unlock ${BogIronPit.name}`, `Unlock ${CoalPit.name}`]);
     });
 });
 
