@@ -510,6 +510,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Conditional variables — take a boolean or two variables to compare, return different results
 - Building upkeep costs
 - Food decay
+- Let the player set which buildings get scarce goods first. For now, producers go before the users of their product (`settlement/allocation.js`)
 
 ### AI System (`src/ai/`)
 

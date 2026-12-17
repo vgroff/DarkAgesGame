@@ -43,8 +43,11 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 ## New, from the rework of the resources (17 December)
 
 12. **Weapons that don't fit in storage are lost** when soldiers are disarmed, and after a battle. Trade deliveries that don't fit are sold.
-    *Suggestion: sell these too, up to the trade limit.*
+    *Suggestion: sell these too, up to the trade limit.* - yep
+    **→ Will do.**
 13. **Labour time and research can be traded** with another settlement, as they count as storable.
-    *Suggestion: not allowed, as you can't put them on a cart.*
+    *Suggestion: not allowed, as you can't put them on a cart.* - agreed for labour time, research i'll allow
+    **→ Will do: labour time not allowed, research stays.**
 14. **Who gets scarce wood or food first.** Buildings whose product is needed by other buildings go first. That now puts the smiths and the tavern after the ones that come earlier in a chain, also if they have nothing to do with each other.
-    *Suggestion: fine. If not, we could let the player set priorities.*
+    *Suggestion: fine. If not, we could let the player set priorities.* -fine, don't worry about player priorities yet, make a note to do it laterXS
+    **→ Noted under "Later Builds" in `dark_ages/knowledge.md`.**
