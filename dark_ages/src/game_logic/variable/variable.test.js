@@ -429,10 +429,6 @@ describe('Cumulator', () => {
         const timer = makeTimer();
         const supply = new VariableModifier({ startingValue: 3, type: addition });
         const c = new Cumulator({ name: 'c', startingValue: 10, timer, modifiers: [supply] });
-        // recalculateLastChange() is the method that computes expectedChange.
-        // The self-subscription fires only when currentValue changes (epsilon guard).
-        // Since the value hasn't changed since construction, call it directly.
-        c.recalculateLastChange();
         expect(c.expectedChange).toBeCloseTo(3);
     });
 

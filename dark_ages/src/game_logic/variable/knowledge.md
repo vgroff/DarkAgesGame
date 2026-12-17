@@ -404,9 +404,7 @@ On each timer tick: `aggregate()` is called.
 - Computes `excessAmount`: if `max` is set, applies all modifiers to `baseValue` directly (without clamping) to get the true uncapped value, then `excessAmount = max(0, uncapped - max.currentValue)`. Otherwise `excessAmount = 0`.
 - If `baseValue !== currentValue`: calls `setNewBaseValue(currentValue, ...)` — "banks" the accumulated change
 
-`recalculateLastChange()`: `expectedChange = currentValue - baseValue` — the net change from all modifiers for this tick.
-
-Subscribes to itself (priority 1) to keep `expectedChange` up to date.
+`expectedChange`: getter for `currentValue - baseValue`, the net change from all modifiers for this tick.
 
 ### `excessAmount`
 

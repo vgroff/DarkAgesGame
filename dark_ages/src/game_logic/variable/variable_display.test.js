@@ -129,19 +129,19 @@ describe('Numbers that are not updated', () => {
         expect(getTooltip(amount)).toMatch(/^chosen again\nMultiplied by can pay/);
     });
 
-    knownBug('the change of today is right when a Cumulator is at its maximum', () => {
+    test('the change of today is right when a Cumulator is at its maximum', () => {
         const store = new Cumulator({ name: 'store', startingValue: 90, max: make('size', 100), timer: makeClock() });
         store.addModifier(modifier(make('production', 50), addition));
         expect(store.expectedChange).toBe(10);
         setValue(store, 95);
         expect(store.currentValue).toBe(100);
-        expect(store.expectedChange).toBe(5); // Is still 10
+        expect(store.expectedChange).toBe(5);
     });
 
-    knownBug('the change of today is right for a Cumulator that is made with modifiers', () => {
+    test('the change of today is right for a Cumulator that is made with modifiers', () => {
         const store = new Cumulator({ name: 'store', startingValue: 5, modifiers: [modifier(make('production', 2), addition)], timer: makeClock() });
         expect(store.currentValue).toBe(7);
-        expect(store.expectedChange).toBe(2); // Is 0 until something changes
+        expect(store.expectedChange).toBe(2);
     });
 
     knownBug('a TrendingVariable with one speed for both directions also rises slowly', () => {
