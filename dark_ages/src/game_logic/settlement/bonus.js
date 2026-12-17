@@ -384,7 +384,16 @@ export class ChangePopulationBonus extends SettlementBonus {
     apply(settlement) {
         // To the base value: the current value already has the growth of today, which would then be counted twice
         const population = settlement.populationSizeInternal;
-        population.setNewBaseValue(population.baseValue + this.amount, this.name);
+        const change = Math.max(this.amount, -ChangePopulationBonus.countDeaths(settlement, -this.amount));
+        population.setNewBaseValue(population.baseValue + change, this.name);
+    }
+    /**
+     * How many of `number` people can die: never more than there are. A part of a person is always left, so the
+     * population never gets to 0, which homelessness is divided by. `alreadyDead` died earlier in the same event.
+     */
+    static countDeaths(settlement, number, alreadyDead = 0) {
+        const canDie = Math.ceil(settlement.populationSizeInternal.baseValue) - 1;
+        return Math.max(0, Math.min(number, canDie - alreadyDead));
     }
     getEffectText() {
         return describeChange('population of the settlement', this.amount, false);

@@ -783,7 +783,7 @@ Bonus (abstract)
 │   │   ├── TemporaryHealthBonus
 │   │   ├── TemporaryLocalLegitimacyBonus
 │   │   └── TemporaryGeneralProductivityBonus
-│   └── ChangePopulationBonus            (permanent)
+│   └── ChangePopulationBonus            (permanent; never kills more than there are, see countDeaths())
 └── CharacterBonus (abstract)
     ├── SimpleCharacterModifier
     │   ├── LegitimacyBonus

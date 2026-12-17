@@ -548,6 +548,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 ```
 
 - **How long effects last**: a normal bonus ends with the event, or with the event it was chosen in. A `Temporary*Bonus` fades over its own `duration`, also after the event. Population and building size changes are permanent.
+- **Deaths**: use `ChangePopulationBonus.countDeaths(settlement, number)` for how many die, so that the text never says more than there are. A part of a person is always left: the population is never 0, as homelessness is divided by it. (Soldiers killed in battle leave at least 1, see `Army.kill()`.)
 - **Something that isn't a bonus**: for a choice use `onChosen`. For the event itself just do it in `occur()` (see `RatsInStorage`), but prefer a bonus, as that also gives the text for the player.
 - **Only sometimes possible**: override `canFire(settlement)` (see `Blizzard`).
 - **A choice with a chance of success**: `ProbabilisticEventChoice` with `getSkillChance(baseChance, skill)` (see `WolfAttack`).

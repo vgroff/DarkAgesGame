@@ -50,12 +50,6 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about }) => check === 'building' && about.endsWith('coal mine'),
     },
     {
-        id: 'negative population', where: 'here',
-        description: 'Events can kill more people than there are, or someone starves from a population of almost 0.',
-        matches: ({ check, about, actual, expected }) => ['people', 'army'].includes(check)
-            && ((about.endsWith('population') && actual < 0) || (about.endsWith('housed + homeless') && expected < 0) || /the population, -/.test(expected)),
-    },
-    {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
         description: 'What does not fit in the storage is lost, e.g. after a downgrade. No text says so. (The weapons of a soldier who is disarmed are sold instead, as far as the trade limit allows, but this check only sees that the stock did not grow.)',
         matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),

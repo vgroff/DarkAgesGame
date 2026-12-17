@@ -14,6 +14,8 @@ import { VariableModifier, multiplication } from '../UIUtils';
 import { Farm, HuntingCabin, IronMine } from '../settlement/building';
 import { Resources } from '../settlement/resource';
 import { roundNumber } from '../utils';
+import { ChangePopulationBonus } from '../settlement/bonus';
+import { getProbabilities } from '../rolling';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -465,6 +467,44 @@ function play(game, name, choiceName = null, choiceRoll = 0.5) {
 }
 
 const header = (name, days) => `Event ${name} will last for ${days} days and has following effects:`;
+
+describe('nobody dies who is not there', () => {
+    test('a fire in a village of one kills one person at most, and says so', () => {
+        const game = makeGame({ startingPopulation: 1 });
+        const [settlement] = game.settlements;
+        jest.spyOn(Math, 'random').mockReturnValue(0.99); // A failure: at least 2 would die
+        const event = fireEvent(game, 'fire!');
+        expect(settlement.populationSizeInternal.baseValue).toBeGreaterThan(0);
+        expect(settlement.populationSizeExternal.currentValue).toBe(0);
+        expect(event.getText()).toContain('Decrease population of the settlement by 1');
+    });
+    test('wolves and the hunt for them kill one person at most in a village of one', () => {
+        const game = makeGame({ startingPopulation: 1 });
+        const [settlement] = game.settlements;
+        jest.spyOn(Math, 'random').mockReturnValue(0.99); // A failure: somebody dies
+        const event = fireEvent(game, 'wolf attack');
+        const hunt = event.getEventChoices().find(choice => choice.name === 'Hunt the wolves down');
+        const chances = getProbabilities(hunt.successChance.currentValue);
+        Math.random.mockReturnValue(chances.majorSuccessText + chances.successText + chances.majorFailureText / 2); // Another one dies
+        choose(event, 'Hunt the wolves down');
+        expect(hunt.lastRoll).toBe('major failure');
+        expect(settlement.populationSizeInternal.baseValue).toBeGreaterThan(0);
+        expect(settlement.populationSizeExternal.currentValue).toBe(0);
+    });
+    test('a change of the population never leaves it at 0 or below', () => {
+        const game = makeGame({ startingPopulation: 5 });
+        const [settlement] = game.settlements;
+        const population = settlement.populationSizeInternal;
+        const errors = jest.spyOn(console, 'error');
+        settlement.activateBonus(new ChangePopulationBonus({ name: 'test', amount: -100 }));
+        expect(population.baseValue).toBeCloseTo(0.65); // A part of a person is left, so homelessness can be divided by it
+        expect(settlement.populationSizeExternal.currentValue).toBe(0);
+        population.setNewBaseValue(3, 'test');
+        settlement.activateBonus(new ChangePopulationBonus({ name: 'test', amount: -100 }));
+        expect(population.baseValue).toBe(1);
+        expect(errors).not.toHaveBeenCalled();
+    });
+});
 
 describe('what an event does', () => {
     // [event, roll, days, what it says (apart from the header), effects, what is left after the last day]

@@ -13,6 +13,9 @@ function destroyPartOfBuilding(building, proportion) {
     return new SpecificBuildingChangeSizeBonus({ building: building.name, amount: -Math.min(size, Math.max(1, Math.round(0.5 + size * proportion))) });
 }
 
+/** Never more than there are, so that the text says how many really die */
+const countDeaths = ChangePopulationBonus.countDeaths;
+
 export class CropBlight extends Event {
     static name = "CropBlight";
     constructor(props) {
@@ -53,9 +56,10 @@ export class MineShaftCollapse extends Event {
     occur(settlement) {
         const mine = settlement.getBuildingByName(IronMine.name);
         const numWorkers = mine.filledJobs.currentValue;
+        const numDead = countDeaths(settlement, Math.round(Math.min(5, Math.max(1, numWorkers*0.15))));
         return {
-            effects: numWorkers === 0 ? [] : [ // Nobody dies if nobody was in there
-                new ChangePopulationBonus({ name: "death from mine collapse", amount: -Math.round(Math.min(5, Math.max(1, numWorkers*0.15))) }),
+            effects: numWorkers === 0 || numDead === 0 ? [] : [ // Nobody dies if nobody was in there
+                new ChangePopulationBonus({ name: "death from mine collapse", amount: -numDead }),
                 new TemporaryHappinessBonus({ name: "grieving death from mine collapse", amount: -0.03, duration: daysInYear }),
             ],
             choices: [
@@ -85,8 +89,8 @@ export class Fire extends Event {
         const size = building.size.currentValue;
         const numDestroyed = Math.round(Math.max(1, Math.min(size, (0.3 - 0.2*successNumber)*size)));
         const effects = [new SpecificBuildingChangeSizeBonus({ building: building.name, amount: -numDestroyed })];
-        if (!successToTruthy(success)) {
-            const numDead = Math.round(Math.max(1, Math.min(10, size*(0.5 - successNumber))));
+        const numDead = countDeaths(settlement, Math.round(Math.max(1, Math.min(10, size*(0.5 - successNumber)))));
+        if (!successToTruthy(success) && numDead > 0) {
             effects.push(
                 new ChangePopulationBonus({ name: "death from fire", amount: -numDead }),
                 new TemporaryHappinessBonus({ name: "grieving death from fire", amount: 0.04*successNumber, duration: daysInYear*1.5 })
@@ -160,8 +164,9 @@ export class WolfAttack extends Event {
     occur(settlement) {
         const success = rollSuccess(0.4);
         const successNumber = successToNumber(success, 2); // 3, 1, -1 or -3
-        const numDead = Math.round(Math.min(7, Math.max(1, (2 - successNumber)*settlement.populationSizeExternal.currentValue/50)));
-        const isLucky = success === majorSuccessText;
+        const numDead = countDeaths(settlement, Math.round(Math.min(7, Math.max(1, (2 - successNumber)*settlement.populationSizeExternal.currentValue/50))));
+        const isLucky = success === majorSuccessText || numDead === 0;
+        const huntDeaths = countDeaths(settlement, 1, isLucky ? 0 : numDead);
         return {
             text: isLucky ? "Some wolves attacked and we got lucky, no one was hurt" : "Some wolves attacked and they killed some villagers",
             effects: isLucky ? [] : [
@@ -176,7 +181,7 @@ export class WolfAttack extends Event {
                     name: "Hunt the wolves down",
                     successChance: getSkillChance(0.2, settlement.leader.strategy),
                     successEffects: [new TemporaryEventDisabled({ amount: 4*this.checkEveryAvg })],
-                    majorFailureEffects: [new ChangePopulationBonus({ name: "death from wolf hunting down wolves", amount: -1 })],
+                    majorFailureEffects: huntDeaths === 0 ? null : [new ChangePopulationBonus({ name: "death from wolf hunting down wolves", amount: -huntDeaths })],
                 }),
             ],
         };
