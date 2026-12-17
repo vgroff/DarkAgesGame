@@ -96,6 +96,14 @@ describe('the state of the game', () => {
         expect(settlement.generalProductivity.currentValue).toBe(100);
         expect(getFound(checker.checkNow())).not.toContain('outdated tooltip: general productivity');
     });
+    test('production that is too small for Variable to notice is not reported', () => {
+        // E.g. 5e-15 left over before the last worker left: Variable ignores changes below 1e-8, so it doesn't go to 0
+        const { checker, getBuilding } = start();
+        const farm = getBuilding('farm');
+        farm.setNewFilledJobs(0);
+        farm.totalProduction.currentValue = 5e-15;
+        expect(getFound(checker.checkNow())).not.toContain('building: output of farm');
+    });
     test('reports a broken screen', () => {
         const { checker, game } = start({ checkScreens: true });
         game.playerCharacter.culture = null;

@@ -253,7 +253,8 @@ export function checkBuildings(game, found, report) {
                 if (count !== 1) report({ check: 'building', severity: 'error', about: `times that ${about} asks for ${resource.name}`, actual: count, expected: 1 });
             });
             const hasSource = building.filledJobs.currentValue > 0 || building.passiveProduction;
-            if (!hasSource && building.totalProduction.currentValue !== 0) {
+            // Variable ignores changes below 1e-8, so what was a tiny bit more than 0 can stay there
+            if (!hasSource && Math.abs(building.totalProduction.currentValue) > 1e-8) {
                 report({ check: 'building', severity: 'error', about: `output of ${about}`, actual: building.totalProduction.currentValue, expected: 0, explanation: 'Nobody works there.' });
             }
         }

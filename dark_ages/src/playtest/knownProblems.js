@@ -17,7 +17,7 @@ export const KNOWN_PROBLEMS = [
     {
         id: 'soldiers disarmed when people leave', where: 'here',
         description: 'If there are more soldiers than people, e.g. after an event killed some or homes were lost, soldiers are disarmed and their weapons go back to the storage. No text says so.',
-        matches: ({ check, about }) => check === 'promised cost' && /^change of ([\w ]+ weaponry|[\w ]*(bows|spears|swords)) by "(?!arm |disarm )/.test(about),
+        matches: ({ check, about }) => check === 'promised cost' && /^change of ([\w ]+ weaponry|[\w ]*(bows|spears|swords)) by "(?!arm |disarm |upgrade |downgrade )/.test(about),
     },
     {
         id: 'unlocks a building that is not here', where: 'plans/open_questions.md, 5',
@@ -47,7 +47,8 @@ export const KNOWN_PROBLEMS = [
     {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
         description: 'What does not fit in the storage is lost, e.g. after a downgrade. No text says so. (The weapons of a soldier who is disarmed are sold instead, as far as the trade limit allows, but this check only sees that the stock did not grow.)',
-        matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
+        // An upgrade or downgrade destroys the stock of the goods that the building no longer makes (quirks 4.8 and 4.9)
+        matches: ({ check, about, explanation }) => check === 'promised cost' && (explanation.includes(NO_SPACE) || / by "(upgrade|downgrade) /.test(about)),
     },
 ];
 
