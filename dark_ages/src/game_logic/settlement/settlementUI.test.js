@@ -1,0 +1,146 @@
+/**
+ * settlementUI.test.js
+ *
+ * Smoke tests for the settlement screens: every tab renders, and its main buttons do something.
+ */
+
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import Game from '../game';
+import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './building';
+import { Resources } from './resource';
+import { SettlementComponent } from './settlement';
+
+// jsdom doesn't have these, and variable.js uses them
+global.URL.createObjectURL = () => 'blob:mock';
+global.URL.revokeObjectURL = () => {};
+
+const SCENARIO = {
+    id: 'settlementUITest',
+    startingPopulation: 40,
+    skipTraitSelection: true,
+    playerTerrain: 'NoTerrain',
+    startingResources: {
+        [Resources.wood.name]: 300,
+        [Resources.food.name]: 400,
+        [Resources.ironWeaponry.name]: 3,
+    },
+    startingBuildingSizes: {
+        [Farm.name]: 4, [Housing.name]: 4, [LumberjacksHut.name]: 2, [Storage.name]: 3, [Roads.name]: 1, [WeaponMaker.name]: 1,
+    },
+    startingBuildingUpgrades: { [WeaponMaker.name]: 0 }, // Iron
+};
+
+let game;
+let player;
+let npc;
+beforeEach(() => {
+    ['log', 'warn'].forEach(level => jest.spyOn(console, level).mockImplementation(() => {}));
+    game = new Game(SCENARIO);
+    [player, npc] = game.settlements;
+});
+
+const renderSettlement = (settlement, setSelected = () => {}) => render(
+    <SettlementComponent settlement={settlement} game={game} setSelected={setSelected} />
+);
+const openTab = name => fireEvent.click(screen.getByRole('tab', { name }));
+const button = (name, container = screen) => container.getAllByRole('button', { name })[0];
+
+describe('production tab', () => {
+    test('shows the settlement, its buildings and its resources', () => {
+        renderSettlement(player);
+        expect(screen.getByText(player.name)).toBeInTheDocument();
+        expect(screen.getByText(/Farm/)).toBeInTheDocument();
+        expect(screen.getByText('Rationing')).toBeInTheDocument();
+        expect(screen.getByText('Resources')).toBeInTheDocument();
+    });
+
+    test('build and demolish change the size of a building', () => {
+        renderSettlement(player);
+        const storage = player.getBuildingByName(Storage.name); // The first building on the screen
+        fireEvent.click(button('Build'));
+        expect(storage.size.currentValue).toBe(4);
+        fireEvent.click(button('Demolish'));
+        expect(storage.size.currentValue).toBe(3);
+    });
+
+    test('auto-assign gives everyone a job', () => {
+        renderSettlement(player);
+        act(() => player.addWorkersToBuilding(player.getBuildingByName(Farm.name), -3));
+        expect(player.unemployed.currentValue).toBe(3);
+        fireEvent.click(screen.getByRole('checkbox'));
+        expect(player.autoManageUnemployed).toBe(true);
+        expect(player.unemployed.currentValue).toBe(0);
+    });
+
+    test('clicking the leader selects them', () => {
+        const setSelected = jest.fn();
+        renderSettlement(player, setSelected);
+        fireEvent.click(screen.getByText(player.leader.name));
+        expect(setSelected).toHaveBeenCalledWith(player.leader);
+    });
+
+    test('the settlement of an NPC has no controls, but you can propose a trade there', () => {
+        renderSettlement(npc);
+        expect(screen.queryByRole('button', { name: 'Build' })).toBeNull();
+        expect(screen.queryByRole('checkbox')).toBeNull();
+        expect(screen.getByText('Diplomacy')).toBeInTheDocument();
+        fireEvent.click(button('Propose Trade'));
+        expect(screen.getByText(`Propose Trade with ${npc.name}`)).toBeInTheDocument();
+        expect(button('Confirm')).toBeDisabled();
+    });
+
+    test('a trade can be agreed and cancelled', () => {
+        // The NPC accepts what it makes more of than of what you ask for
+        renderSettlement(npc);
+        fireEvent.click(button('Propose Trade'));
+        const [offer, request] = within(screen.getByRole('presentation')).getAllByRole('combobox');
+        fireEvent.change(offer, { target: { value: Resources.food.name } });
+        fireEvent.change(request, { target: { value: Resources.labourTime.name } });
+        expect(screen.getByText(/✓ The NPC will accept/)).toBeInTheDocument();
+        fireEvent.click(button('Confirm'));
+        expect(game.tradeAgreements).toHaveLength(1);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Cancel', hidden: true })[0]);
+        expect(game.tradeAgreements).toHaveLength(0);
+    });
+});
+
+describe('trading tab', () => {
+    test('buying and selling', () => {
+        renderSettlement(player);
+        openTab('Trading');
+        const { buyProp, desiredSellProp } = player.market.marketResources.find(mr => mr.resource === Resources.food);
+        fireEvent.click(button('Buy'));
+        expect(buyProp.currentValue).toBeCloseTo(0.01);
+        fireEvent.click(button('Sell'));
+        fireEvent.click(button('Sell'), { ctrlKey: true });
+        expect(buyProp.currentValue).toBe(0);
+        expect(desiredSellProp.currentValue).toBeCloseTo(0.05);
+    });
+
+    test('needs roads', () => {
+        player.getBuildingByName(Roads.name).forceNewSize(0);
+        renderSettlement(player);
+        openTab('Trading');
+        expect(screen.getByText('Build Roads to unlock trading.')).toBeInTheDocument();
+    });
+});
+
+describe('military tab', () => {
+    test('arming and disarming soldiers', () => {
+        renderSettlement(player);
+        openTab('Military');
+        fireEvent.click(button('+1'));
+        expect(player.soldiers.currentValue).toBe(1);
+        expect(screen.getByText('1 armed')).toBeInTheDocument();
+        expect(button('+5')).toBeDisabled(); // Not enough weapons
+        fireEvent.click(button('-1'));
+        expect(player.soldiers.currentValue).toBe(0);
+    });
+
+    test('the army of an NPC can be seen, but not changed', () => {
+        renderSettlement(npc);
+        openTab('Military');
+        expect(screen.getByText('Weapon stockpiles')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '+1' })).toBeNull();
+    });
+});
