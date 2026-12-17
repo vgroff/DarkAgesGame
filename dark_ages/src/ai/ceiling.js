@@ -2,8 +2,8 @@
 
 import { DEFAULT_AI_PARAMS } from './aiParams.js';
 import { formatTable, readOptions } from './commandLine.js';
-import { HeadlessRunner } from './headlessRunner.js';
-import { createRandomJobs, getJobs, getTotalJobs, improveJobs, setJobsFromHealthyStart } from './localSearch.js';
+import { HeadlessRunner, fromHealthyStart } from './headlessRunner.js';
+import { createRandomJobs, getJobs, getTotalJobs, improveJobs, setJobs } from './localSearch.js';
 import { seededRandom } from './random.js';
 import { loadResults, saveResult } from './resultFiles.js';
 import { simulate } from './simulation.js';
@@ -38,12 +38,11 @@ function analyse(scenario) {
     const { settlement } = runner;
     const buildings = settlement.resourceBuildings.map(building => building.name);
     const auto = getJobs(settlement); // Every scenario starts with the in-game auto-assign
-    runner.allocateJobs(DEFAULT_AI_PARAMS);
+    fromHealthyStart(settlement, () => runner.allocateJobs(DEFAULT_AI_PARAMS));
     const ai = getJobs(settlement);
-    const aiInTraining = Object.fromEntries(rewardNames.map(name => [name, runner.evaluate(name)]));
 
     const scoreOnDay0 = (jobs, rewardName) => {
-        setJobsFromHealthyStart(settlement, jobs);
+        fromHealthyStart(settlement, () => setJobs(settlement, jobs));
         return runner.evaluate(rewardName);
     };
     const starts = [ai, auto, ...Array.from({ length: options['random-starts'] }, () => createRandomJobs(settlement, random))];
@@ -53,7 +52,6 @@ function analyse(scenario) {
             improveJobs(jobs, getTotalJobs(settlement), candidate => scoreOnDay0(candidate, rewardName), random));
         const best = results.reduce((a, b) => b.score > a.score ? b : a);
         day0[rewardName] = {
-            aiInTraining: aiInTraining[rewardName],
             ai: scoreInNewGame(scenario, ai, rewardName),
             auto: scoreInNewGame(scenario, auto, rewardName),
             best: scoreInNewGame(scenario, best.jobs, rewardName),
@@ -63,8 +61,7 @@ function analyse(scenario) {
     }
     runner.destroy();
 
-    const play = settings => Array.from({ length: options.seeds }, (_, i) =>
-        {
+    const play = settings => Array.from({ length: options.seeds }, (_, i) => {
         const { history, ...summary } = simulate(scenario, { days: options.days, seed: i + 1, ...settings });
         return summary;
     });
@@ -90,7 +87,7 @@ function analyse(scenario) {
 function scoreInNewGame(scenario, jobs, rewardName) {
     const runner = new HeadlessRunner(scenario);
     try {
-        setJobsFromHealthyStart(runner.settlement, jobs);
+        fromHealthyStart(runner.settlement, () => setJobs(runner.settlement, jobs));
         return runner.evaluate(rewardName);
     } finally {
         runner.destroy();
@@ -105,11 +102,11 @@ function printSummary(results) {
     for (const rewardName of rewardNames) {
         console.log(`\nDay 0, ${rewardName}`);
         const rows = results.map(({ id, day0 }) => {
-            const { aiInTraining, ai, auto, best } = day0[rewardName];
-            return [id.replace('ai_training_', ''), aiInTraining, ai, auto, best, best - ai];
+            const { ai, auto, best } = day0[rewardName];
+            return [id.replace('ai_training_', ''), ai, auto, best, best - ai];
         });
         const averages = ['average', ...rows[0].slice(1).map((_, i) => average(rows.map(row => row[i + 1])))];
-        console.log(formatTable([['scenario', 'AI in training', 'AI', 'auto', 'best found', 'gap'], ...rows, averages]));
+        console.log(formatTable([['scenario', 'AI', 'auto', 'best found', 'gap'], ...rows, averages]));
     }
     console.log(`\nAverage over ${options.days} days, all scenarios and seeds`);
     console.log(formatTable([

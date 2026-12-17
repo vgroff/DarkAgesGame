@@ -6,7 +6,6 @@
  * order of settlement.resourceBuildings.
  */
 
-import { VariableModifier, max } from '../game_logic/UIUtils.js';
 import { shuffle } from './random.js';
 
 const MIN_GAIN = 1e-6; // Smaller differences are rounding
@@ -16,25 +15,12 @@ export function getJobs(settlement) {
     return settlement.resourceBuildings.map(building => building.filledJobs.currentValue);
 }
 
-export function getTotalJobs(settlement) {
-    return settlement.resourceBuildings.map(building => building.totalJobs.currentValue);
+export function setJobs(settlement, jobs) {
+    settlement.resourceBuildings.forEach((building, i) => building.setNewFilledJobs(jobs[i]));
 }
 
-/**
- * Set the jobs on day 0, starting from perfect health and happiness.
- *
- * Healthy people produce more food and coal, which keeps them healthy. So one allocation can have several stable
- * outcomes, from healthy to starving, and which one we get depends on where we came from. Coming from the top
- * gives the best outcome that the allocation can sustain.
- */
-export function setJobsFromHealthyStart(settlement, jobs) {
-    const perfect = [settlement.health, settlement.happiness].map(variable => {
-        const modifier = new VariableModifier({ name: 'healthy start', startingValue: 1, type: max, customPriority: 1000 });
-        variable.addModifier(modifier);
-        return { variable, modifier };
-    });
-    settlement.resourceBuildings.forEach((building, i) => building.setNewFilledJobs(jobs[i]));
-    perfect.forEach(({ variable, modifier }) => variable.removeModifier(modifier));
+export function getTotalJobs(settlement) {
+    return settlement.resourceBuildings.map(building => building.totalJobs.currentValue);
 }
 
 /** Give everyone a random job */

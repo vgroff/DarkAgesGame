@@ -9,6 +9,7 @@
 
 import Game from '../game_logic/game.js';
 import { Logger } from '../game_logic/logger.js';
+import { VariableModifier, max } from '../game_logic/UIUtils.js';
 import { allocateJobs } from './jobAllocator.js';
 import { REWARD_FUNCTIONS, DEFAULT_REWARD_FUNCTION, readMetrics, readRawValues } from './rewardFunctions.js';
 
@@ -46,6 +47,23 @@ export class HeadlessRunner {
 }
 
 /**
+ * Change the jobs on day 0, starting from perfect health and happiness.
+ *
+ * Healthy people produce more food and coal, which keeps them healthy. So one allocation can have several stable
+ * outcomes, from healthy to starving, and which one we get depends on where we came from. Coming from the top
+ * gives the best outcome that the allocation can sustain, whatever happened before.
+ */
+export function fromHealthyStart(settlement, changeJobs) {
+    const perfect = [settlement.health, settlement.happiness].map(variable => {
+        const modifier = new VariableModifier({ name: 'healthy start', startingValue: 1, type: max, customPriority: 1000 });
+        variable.addModifier(modifier);
+        return { variable, modifier };
+    });
+    changeJobs();
+    perfect.forEach(({ variable, modifier }) => variable.removeModifier(modifier));
+}
+
+/**
  * Let the AI assign the workers of one scenario, and score the result on day 0.
  *
  * @returns {{ scenarioId, fitness, metrics, rawMetrics, jobs: { name, workers, totalJobs, output }[] }}
@@ -53,7 +71,7 @@ export class HeadlessRunner {
 export function evaluateScenario(params, scenario, rewardName = DEFAULT_REWARD_FUNCTION, trace = null) {
     const runner = new HeadlessRunner(scenario);
     try {
-        runner.allocateJobs(params, trace);
+        fromHealthyStart(runner.settlement, () => runner.allocateJobs(params, trace));
         return {
             scenarioId: scenario.id,
             fitness: runner.evaluate(rewardName),

@@ -9,8 +9,9 @@
 
 import { arrayToParams, DEFAULT_AI_PARAMS, paramsToArray } from './aiParams.js';
 import { runGA } from './geneticAlgorithm.js';
-import { HeadlessRunner } from './headlessRunner.js';
-import { inputSatisfactionWithOneMore, scoreProduction } from './jobAllocator.js';
+import { evaluateScenario, fromHealthyStart, HeadlessRunner } from './headlessRunner.js';
+import { planJobs, scoreResource } from './jobAllocator.js';
+import { getJobs, setJobs } from './localSearch.js';
 import { seededRandom } from './random.js';
 import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenarios.js';
 
@@ -18,84 +19,116 @@ import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenario
 global.URL.createObjectURL = () => 'blob:mock';
 global.URL.revokeObjectURL = () => {};
 
-/** Build a game, let the AI assign the workers, and run check(settlement, runner) on the result. */
-function withAllocation(scenario, params, check) {
-    const runner = new HeadlessRunner(scenario);
-    try {
-        runner.allocateJobs(params);
-        return check(runner.settlement, runner);
-    } finally {
-        runner.destroy();
-    }
+const FOOD = { name: 'food' };
+const COAL = { name: 'coal' };
+const WOOD = { name: 'wood' };
+const PARAMS = {
+    idealProductionPerCapita: { ...DEFAULT_AI_PARAMS.idealProductionPerCapita, food: 1, coal: 1, wood: 0.001 },
+    resourceImportance: { ...DEFAULT_AI_PARAMS.resourceImportance, food: 1, coal: 1, wood: 0.01 },
+};
+
+/** A settlement with only what the allocator uses. A worker makes 1 food or 1 wood, or 2 coal from 1 wood. */
+function createSimpleSettlement({ population = 12, efficiency = 1, stock = {}, jobs = { farm: 20, kiln: 20, lumberjack: 20 } }) {
+    const variable = value => ({ currentValue: value, baseValue: value });
+    const createBuilding = (name, output, productionRatio, inputResources = []) => ({
+        name,
+        outputResource: Object.assign(output, { productionRatio, cumulates: true }),
+        inputResources,
+        productivity: variable(1),
+        efficiency: variable(efficiency),
+        totalJobs: variable(jobs[name]),
+        filledJobs: variable(0),
+        totalProduction: variable(0),
+        setNewFilledJobs(workers) { this.filledJobs = variable(workers); },
+    });
+    return {
+        populationSizeExternal: variable(population),
+        popDemands: { food: { resource: FOOD, idealAmount: variable(1) }, coal: { resource: COAL, idealAmount: variable(1) } },
+        resourceBuildings: [
+            createBuilding('farm', FOOD, 1),
+            createBuilding('kiln', COAL, 2, [{ resource: WOOD, multiplier: 0.5 }]),
+            createBuilding('lumberjack', WOOD, 1),
+        ],
+        resourceStorages: [FOOD, COAL, WOOD].map(resource => ({
+            resource, supply: { variable: variable(0) }, amount: variable(stock[resource.name] ?? 0),
+        })),
+    };
 }
 
-function describeJobs(settlement) {
-    return settlement.resourceBuildings
-        .filter(building => building.filledJobs.currentValue > 0)
-        .map(building => `${building.name} ${building.filledJobs.currentValue}`)
-        .join(', ');
-}
+describe('planJobs', () => {
+    test('sends just enough people to cut wood for the kiln', () => {
+        expect(planJobs(createSimpleSettlement({}), PARAMS)).toEqual([6, 3, 3]);
+    });
 
-describe('allocateJobs', () => {
-    test.each(['standard', 'cost', 'delta'])('%s allocator: allocations on the training scenarios', allocator => {
-        const params = { ...DEFAULT_AI_PARAMS, allocator };
-        const allocations = Object.fromEntries(TRAINING_SCENARIOS.map(scenario =>
-            [scenario.id, withAllocation(scenario, params, describeJobs)]
-        ));
+    test('a more efficient kiln needs fewer lumberjacks', () => {
+        expect(planJobs(createSimpleSettlement({ population: 28, efficiency: 2 }), PARAMS)).toEqual([16, 8, 4]);
+    });
+
+    test('wood in stock is used up over a year before anyone cuts more', () => {
+        expect(planJobs(createSimpleSettlement({ stock: { wood: 1000 } }), PARAMS)).toEqual([8, 4, 0]);
+    });
+
+    test('food in stock counts as production, spread over a year', () => {
+        const [farm] = planJobs(createSimpleSettlement({ stock: { food: 72 } }), PARAMS); // 6 a day
+        expect(farm).toBeLessThan(6);
+    });
+
+    test('nobody makes coal if nobody can make wood', () => {
+        const settlement = createSimpleSettlement({ jobs: { farm: 20, kiln: 20, lumberjack: 0 } });
+        expect(planJobs(settlement, PARAMS)).toEqual([12, 0, 0]);
+    });
+
+    test('never plans more workers than jobs or people', () => {
+        expect(planJobs(createSimpleSettlement({ population: 30, jobs: { farm: 4, kiln: 3, lumberjack: 5 } }), PARAMS)).toEqual([4, 3, 5]);
+        expect(planJobs(createSimpleSettlement({ population: 0 }), PARAMS)).toEqual([0, 0, 0]);
+    });
+});
+
+test('scoreResource', () => {
+    const params = { idealProductionPerCapita: { coal: 0.8 }, resourceImportance: { coal: 2 } }; // With ration 0.5 we want 0.4
+    expect(scoreResource('coal', 0, 0.5, params)).toBeCloseTo(2); // Nothing: the importance
+    expect(scoreResource('coal', 0.3, 0.5, params)).toBeCloseTo(0.5); // A quarter short, times 2
+    expect(scoreResource('coal', 0.4, 0.5, params)).toBeCloseTo(0);
+    expect(scoreResource('coal', 0.6, 0.5, params)).toBeCloseTo(-0.25); // Half too much, divided by 2
+});
+
+describe('in a real game', () => {
+    test('allocations on the training scenarios', () => {
+        const allocations = Object.fromEntries(TRAINING_SCENARIOS.map(scenario => {
+            const { jobs } = evaluateScenario(DEFAULT_AI_PARAMS, scenario);
+            return [scenario.id, jobs.filter(job => job.workers > 0).map(job => `${job.name} ${job.workers}`).join(', ')];
+        }));
         expect(allocations).toMatchSnapshot();
     });
 
-    test('does not depend on who was working where before', () => {
-        const runner = new HeadlessRunner(TRAINING_SCENARIOS[4]);
-        runner.allocateJobs(DEFAULT_AI_PARAMS);
-        const first = describeJobs(runner.settlement);
-        runner.allocateJobs(DEFAULT_AI_PARAMS);
-        expect(describeJobs(runner.settlement)).toBe(first);
-        runner.destroy();
-    });
-
-    test('employs everyone, within the jobs that there are', () => {
+    test('allocateJobs does what planJobs says, employs everyone, and planning changes nothing', () => {
         for (const scenario of TRAINING_SCENARIOS) {
-            withAllocation(scenario, DEFAULT_AI_PARAMS, settlement => {
-                expect(settlement.unemployed.currentValue).toBe(0);
-                for (const building of settlement.resourceBuildings) {
-                    expect(building.filledJobs.currentValue).toBeLessThanOrEqual(building.totalJobs.currentValue);
-                }
-            });
+            const runner = new HeadlessRunner(scenario);
+            const { settlement } = runner;
+            const readState = () => [...getJobs(settlement), settlement.health.currentValue, settlement.generalProductivity.currentValue];
+            const before = readState();
+            const plan = planJobs(settlement);
+            expect(readState()).toEqual(before);
+            runner.allocateJobs(DEFAULT_AI_PARAMS);
+            expect(getJobs(settlement)).toEqual(plan);
+            expect(settlement.unemployed.currentValue).toBe(0);
+            runner.destroy();
         }
     });
-});
 
-test('scoreProduction', () => {
-    const coal = { name: 'coal' };
-    const wood = { name: 'wood' };
-    const settlement = {
-        populationSizeExternal: { currentValue: 10 },
-        popDemands: { coal: { resource: coal, idealAmount: { currentValue: 0.5 } } },
-    };
-    const params = {
-        idealProductionPerCapita: { coal: 0.8, wood: 0.4 }, // So both want 4 per day for 10 people
-        resourceImportance: { coal: 2, wood: 2 },
-    };
-    for (const resource of [coal, wood]) {
-        expect(scoreProduction(0, resource, settlement, params)).toBeCloseTo(2); // Nothing: the importance
-        expect(scoreProduction(3, resource, settlement, params)).toBeCloseTo(0.5); // A quarter short, times 2
-        expect(scoreProduction(4, resource, settlement, params)).toBeCloseTo(0);
-        expect(scoreProduction(6, resource, settlement, params)).toBeCloseTo(-0.25); // Half too much, divided by 2
-    }
-});
-
-test('a more efficient building needs less input', () => {
-    const runner = new HeadlessRunner({ ...TRAINING_SCENARIOS[0], preResearched: ['Using the shavings'] }); // 10% less wood
-    const { settlement } = runner;
-    const kiln = settlement.getBuildingByName('charcoal kiln');
-    const lumberjack = settlement.getBuildingByName("lumberjack's hut");
-    settlement.resourceBuildings.forEach(building => building.setNewFilledJobs(0));
-    lumberjack.setNewFilledJobs(1);
-    kiln.setNewFilledJobs(9);
-    const woodNeeded = 10 * kiln.productivity.currentValue * 3 * 0.3 / 1.1; // 10 workers, 3 coal each, 0.3 wood per coal
-    expect(inputSatisfactionWithOneMore(kiln, settlement)).toBeCloseTo(lumberjack.totalProduction.currentValue / woodNeeded);
-    runner.destroy();
+    test('the score does not depend on what people did before', () => {
+        const runner = new HeadlessRunner(TRAINING_SCENARIOS[6]); // This one can get stuck in starvation
+        const { settlement } = runner;
+        const jobs = getJobs(settlement);
+        const getScore = () => {
+            fromHealthyStart(settlement, () => setJobs(settlement, jobs));
+            return runner.evaluate();
+        };
+        const score = getScore();
+        setJobs(settlement, jobs.map(() => 0));
+        expect(getScore()).toBeCloseTo(score, 6);
+        runner.destroy();
+    });
 });
 
 test('params survive the conversion to an array and back', () => {

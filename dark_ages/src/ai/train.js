@@ -14,7 +14,6 @@ const USAGE = `Train the settlement AI. From dark_ages/: npm run ai:train -- [op
   --population 20
   --sample 0                  Score each generation on this many random scenarios (0 = all)
   --workers 2                 Processor cores to use. Each needs a few hundred MB
-  --allocator standard        standard, cost or delta, see jobAllocator.js
   --start-from <which>        Start from earlier results too: latest, all, or the name of a file in ga_results/
   --seed-perturbation 1       Chance that such a start is changed a bit
   --seed-sigma 0.1            Size of that change
@@ -28,7 +27,6 @@ const options = readOptions(USAGE, {
     'population': 20,
     'sample': 0,
     'workers': 2,
-    'allocator': 'standard',
     'start-from': '',
     'seed-perturbation': 1,
     'seed-sigma': 0.1,
@@ -58,8 +56,7 @@ async function train() {
             options,
             seconds: getSeconds(),
             ...result,
-            scenarios: scenarios.map(scenario =>
-                evaluateScenario({ ...result.bestParams, allocator: options.allocator }, scenario, options.reward)),
+            scenarios: scenarios.map(scenario => evaluateScenario(result.bestParams, scenario, options.reward)),
         });
         console.log(`Saved ${file}`);
     }
@@ -75,7 +72,6 @@ async function train() {
         seedParams: getSeedParams(),
         seedPerturbation: options['seed-perturbation'],
         seedSigma: options['seed-sigma'],
-        allocator: options.allocator,
         numWorkers: options.workers,
         random: options['random-seed'] ? seededRandom(options['random-seed']) : Math.random,
         checkpointEvery: options['checkpoint-every'],

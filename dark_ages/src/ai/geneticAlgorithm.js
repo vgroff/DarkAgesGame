@@ -30,7 +30,6 @@ const DEFAULT_OPTIONS = {
     seedParams: [],               // Params to start from, next to DEFAULT_AI_PARAMS
     seedPerturbation: 1,          // Chance that a seed is changed a bit
     seedSigma: 0.1,               // Size of that change, like mutationSigma
-    allocator: 'standard',        // See jobAllocator.js
     numWorkers: 1,
     random: Math.random,
     checkpointEvery: 0,           // Call onCheckpoint every this many generations (0 = never)
@@ -49,8 +48,7 @@ export async function runGA(options = {}) {
 
     /** Adds fitness, metrics and rawMetrics to each individual, and puts the best first */
     async function score(genesList, scenarios) {
-        const paramsList = genesList.map(genes => ({ ...arrayToParams(genes), allocator: cfg.allocator }));
-        const results = await pool.evaluate(paramsList, scenarios, cfg.rewardName);
+        const results = await pool.evaluate(genesList.map(arrayToParams), scenarios, cfg.rewardName);
         return results.map((result, i) => ({ genes: genesList[i], ...result })).sort((a, b) => b.fitness - a.fitness);
     }
 

@@ -11,14 +11,12 @@ const USAGE = `Show what the settlement AI does. From dark_ages/: npm run ai:dia
   --params default            default, latest (training result), or the name of a file in ga_results/
   --reward balanced           What to score it on, see rewardFunctions.js
   --scenario ""               Only scenarios with this in their id, e.g. Marshlands_basic
-  --allocator standard        standard, cost or delta, see jobAllocator.js
   --trace                     Save why each worker went where, as JSON in ga_results/`;
 
 const options = readOptions(USAGE, {
     'params': 'default',
     'reward': 'balanced',
     'scenario': '',
-    'allocator': 'standard',
     'trace': false,
 });
 
@@ -30,7 +28,7 @@ const results = TRAINING_SCENARIOS
     .filter(scenario => scenario.id.includes(options.scenario))
     .map(scenario => {
         const trace = options.trace ? [] : null;
-        return { ...evaluateScenario({ ...params, allocator: options.allocator }, scenario, options.reward, trace), trace };
+        return { ...evaluateScenario(params, scenario, options.reward, trace), trace };
     });
 if (results.length === 0) throw Error(`No scenario has "${options.scenario}" in its id`);
 

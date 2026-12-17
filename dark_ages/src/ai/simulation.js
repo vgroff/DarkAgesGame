@@ -4,8 +4,8 @@
  * Plays a scenario for a number of days, to score an allocation on what happens over time instead of on day 0.
  */
 
-import { HeadlessRunner } from './headlessRunner.js';
-import { setJobsFromHealthyStart } from './localSearch.js';
+import { HeadlessRunner, fromHealthyStart } from './headlessRunner.js';
+import { setJobs } from './localSearch.js';
 import { seededRandom } from './random.js';
 import { REWARD_FUNCTIONS } from './rewardFunctions.js';
 
@@ -25,7 +25,7 @@ export function simulate(scenario, { jobs = null, beforeEachDay = () => {}, days
     const runner = new HeadlessRunner(scenario);
     const { settlement, game } = runner;
     try {
-        if (jobs) setJobsFromHealthyStart(settlement, jobs);
+        if (jobs) fromHealthyStart(settlement, () => setJobs(settlement, jobs));
         const history = [];
         for (let day = 1; day <= days && !game.isGameOver; day++) {
             beforeEachDay(runner);
