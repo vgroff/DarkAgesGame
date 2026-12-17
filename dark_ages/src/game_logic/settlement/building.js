@@ -288,9 +288,12 @@ export class ResourceBuilding extends Building {
         this.theoreticalProduction = new Variable({owner: this, name:"theoretical total production",
             modifiers: this.productionModifiers
         });
-        this.totalProduction = new Variable({owner: this, name:"total production",
-            modifiers: []
-        });
+        // The scarcest input limits the production, and the building takes no more of the others than it can use
+        this.minPropDemandSatisfied = new Variable({owner: this, name: "proportion of demand satisfied", startingValue: 1});
+        this.totalProduction = new Variable({owner: this, name:"total production", modifiers: [
+            new VariableModifier({variable: this.theoreticalProduction, type: addition}),
+            new VariableModifier({variable: this.minPropDemandSatisfied, type: multiplication})
+        ]});
         this.efficiency = new Variable({owner: this, name:"efficiency", startingValue: 1,
             modifiers: []
         });
@@ -362,12 +365,6 @@ export class ResourceBuilding extends Building {
         if (this.resourceUser) {
             allocator.removeUser(this.resourceUser);
         }
-        // The scarcest input limits the production, and the building takes no more of the others than it can use
-        this.minPropDemandSatisfied = new Variable({owner: this, name: "proportion of demand satisfied", startingValue: 1});
-        this.totalProduction.setModifiers([
-            new VariableModifier({variable: this.theoreticalProduction, type: addition}),
-            new VariableModifier({variable: this.minPropDemandSatisfied, type: multiplication})
-        ]);
         this.resourceUser = allocator.addUser({
             name: this.name,
             priority: usePriority.buildings,

@@ -278,8 +278,7 @@ describe('3. other bugs', () => {
         expectNumbers([village.storage(ironWeaponry).amount.baseValue, market.actualSellAmount.currentValue], [5, 4]);
     });
 
-    describe('after an upgrade the "insufficient input" alert no longer follows the inputs', () => {
-        // Why: the constructor of ResourceBuilding subscribes to minPropDemandSatisfied, but changeInputResources() replaces it
+    describe('(fixed) after an upgrade the "insufficient input" alert follows the new inputs', () => {
         function runOutAfterUpgrade() {
             const { buildings: [smith], storages, storage } = makeWorkshop({
                 buildings: [[Toolmaker, 4]], stock: { stone: 100, wood: 100, iron: 100, coal: 100 },
@@ -288,14 +287,7 @@ describe('3. other bugs', () => {
             takeAll(storage(iron));
             return smith;
         }
-        test('today: no alert when the iron runs out, until the number of workers changes', () => {
-            const smith = runOutAfterUpgrade();
-            expect(made(smith)).toBe(0);
-            expect(smith.alerts).toHaveLength(0);
-            smith.setNewFilledJobs(3);
-            expect(smith.alerts).toHaveLength(1);
-        });
-        knownBug('an alert as soon as the iron runs out', () => {
+        test('an alert as soon as the iron runs out', () => {
             expect(runOutAfterUpgrade().alerts).toHaveLength(1);
         });
     });
@@ -324,6 +316,16 @@ describe('3. other bugs', () => {
             const { before, after } = upgradeAndDowngrade();
             expectNumbers(after, before);
         });
+    });
+
+    test('(fixed) the starting resources of a scenario are shared out at once', () => {
+        const { settlement } = makeVillage({ population: 40, stock: { food: 10, coal: 5 } });
+        const { allocator } = settlement.resourceStorages[0];
+        const shown = () => allocator.users.map(user => user.proportion.currentValue);
+        const before = shown();
+        allocator.lastInputs = null;
+        allocator.update();
+        expectNumbers(shown(), before);
     });
 
     describe('changes of less than 0.002% of a large stock are lost', () => {
