@@ -118,7 +118,11 @@ export function shareOut(available, rounds) {
 
 // ─── Connecting it to the Variables of a settlement ───────────────────────────
 
-const maxPasses = 30; // Normally 1-5 are needed. Only stops a feedback loop that never settles
+// Normally 1-5 passes are needed, but a feedback loop doesn't have to settle: when food is short, 41 people can be fed so
+// badly that one leaves, and 40 so well that one comes. After `cautiousAfter` passes we plan for the worst that we have
+// seen (most needed, least made), so that nothing is used that isn't there. The next day starts afresh.
+const cautiousAfter = 10;
+const maxPasses = 20;
 
 const explain = (text, variable) => ({ text, variable, type: 'allocation', textPriority: true });
 const isNotZero = ({ variable }) => variable.currentValue !== 0;
@@ -220,7 +224,7 @@ export class ResourceAllocator {
         this.isSharing = true;
         try {
             if (!this.rounds) this.makeRounds();
-            for (let pass = 0; pass < maxPasses && this.readInputs(); pass++) {
+            for (let pass = 0; pass < maxPasses && this.readInputs(pass >= cautiousAfter); pass++) {
                 this.writeShares(shareOut(this.available, this.rounds), indent);
             }
         } finally {
@@ -241,22 +245,33 @@ export class ResourceAllocator {
         this.storages.forEach(storage => storage.demands.sort((a, b) => a.user.round - b.user.round));
         this.users.forEach(user => user.needs.forEach(need => this.prepareExplanations(need)));
     }
-    /** @returns {boolean} whether anything changed since the last time */
-    readInputs() {
-        this.available = new Map(this.storages.map(storage => [storage.resource, storage.stockAndOutsideSupply()]));
-        const inputs = [...this.available.values()];
-        const read = ({ currentValue }) => {
-            inputs.push(currentValue);
-            return currentValue;
+    /**
+     * @param {boolean} isCautious only look at changes for the worse, see `cautiousAfter`
+     * @returns {boolean} whether the results must be worked out again
+     */
+    readInputs(isCautious) {
+        const inputs = [];
+        let gotWorse = false;
+        const read = (value, planned, worst) => {
+            inputs.push(value);
+            if (!isCautious) return value;
+            const result = worst(value, planned);
+            if (result !== planned) gotWorse = true;
+            return result;
         };
+        const before = this.available;
+        this.available = new Map(this.storages.map(storage => {
+            const { resource } = storage;
+            return [resource, read(storage.stockAndOutsideSupply(), before && before.get(resource), Math.min)];
+        }));
         this.rounds.forEach(round => round.forEach(({ user, needs, makes }) => {
-            needs.forEach((need, i) => { need.amount = read(user.needs[i].amount); });
-            if (makes) makes.amount = read(user.makes.amount);
+            needs.forEach((need, i) => { need.amount = read(user.needs[i].amount.currentValue, need.amount, Math.max); });
+            if (makes) makes.amount = read(user.makes.amount.currentValue, makes.amount, Math.min);
         }));
         if (inputs.some(Number.isNaN)) throw Error('nans');
         const changed = !this.lastInputs || inputs.some((value, i) => value !== this.lastInputs[i]);
         this.lastInputs = inputs;
-        return changed;
+        return isCautious ? gotWorse : changed;
     }
     writeShares(shares, indent) {
         shares.forEach((share, { user }) => share.needs.forEach(({ available, wanted, proportion }, i) => {

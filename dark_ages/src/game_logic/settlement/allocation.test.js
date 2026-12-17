@@ -7,7 +7,8 @@
 import { Bowyer, Brewery, CharcoalKiln, Farm, Housing, LumberjacksHut, Stonecutters, Tavern, Toolmaker } from './building';
 import { groupIntoRounds, shareOut } from './allocation';
 import { Resources } from './resource';
-import { demandFrom, makeVillage, makeWorkshop, nextDay, seededRandom, setUpEnvironment, setValue, supplyTo } from './resourceTestHelpers';
+import { Variable } from '../variable/variable';
+import { demandFrom, makeStorage, makeVillage, makeWorkshop, nextDay, seededRandom, setUpEnvironment, setValue, supplyTo } from './resourceTestHelpers';
 
 setUpEnvironment();
 
@@ -183,6 +184,23 @@ describe('in a settlement', () => {
         kiln.totalProduction.subscribe(() => setValue(kiln.efficiency, kiln.efficiency.currentValue === 1 ? 2 : 1));
         expect(() => kiln.setNewFilledJobs(4)).not.toThrow();
         expect(Number.isFinite(storage(wood).amount.currentValue)).toBe(true);
+    });
+
+    test.each([10, 11])('a need that never settles (starting at %d) does not use more than there is', start => {
+        const { storage, clock } = makeStorage({ startingAmount: 8 });
+        const wanted = new Variable({ name: 'wanted', startingValue: start });
+        const { proportion, taken } = storage.addDemand('test', wanted);
+        // Like people who leave when there is too little food for 11, and come when there is enough for 10
+        const react = () => setValue(wanted, proportion.currentValue < 0.75 ? 10 : 11);
+        proportion.subscribe(react);
+        react();
+        storage.updateDemands();
+        expect(taken.currentValue).toBeGreaterThan(7);
+        expect(taken.currentValue).toBeLessThanOrEqual(8);
+        const left = 8 - taken.currentValue;
+        clock.forceTick();
+        expect(storage.amount.baseValue).toBeCloseTo(left);
+        expect(taken.currentValue).toBeLessThanOrEqual(left);
     });
 
     test('setting a stock directly shares it out', () => {
