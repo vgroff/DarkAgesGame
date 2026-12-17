@@ -1158,7 +1158,6 @@ export class NomadsArrive extends RegularSettlementEvent {
             ...props
         });
         this.nomadGroupSize = 0;
-        this.addToTreasury = props.addToTreasury || null;
         this._robGold = 0;
     }
     eventShouldFire_() { return successToTruthy(rollSuccess(0.25)); }
@@ -1213,9 +1212,7 @@ export class NomadsArrive extends RegularSettlementEvent {
         super.applyChoice(eventChoice);
         if (eventChoice.name.startsWith("Rob them")) {
             Logger.info(`Nomads robbed: gained ${this._robGold} gold`, { day: this.timer.currentValue, gold: this._robGold });
-            if (this.addToTreasury && this._robGold > 0) {
-                this.addToTreasury(this._robGold, 'robbed nomads');
-            }
+            this.settlements[0].addToTreasury(this._robGold, 'robbed nomads');
             this.setEventBan(daysInYear * 2);
         } else if (eventChoice.name.startsWith("Take them in")) {
             Logger.info(`Nomads taken in: +${this.nomadGroupSize} population`, { day: this.timer.currentValue, groupSize: this.nomadGroupSize });
@@ -1239,7 +1236,6 @@ export class BanditRaid extends RegularSettlementEvent {
         });
         // Don't fire for first 2 years
         this.bannedUntil = daysInYear * 2;
-        this.addToTreasury = props.addToTreasury || null;
         this.addGameMessage = props.addGameMessage || null;
         // Fraction of battle casualties that are permanent deaths (rest recover as injured).
         // Default 0.4 (40% die). Set by difficulty slider via scenario → settlement → here.
@@ -1273,9 +1269,7 @@ export class BanditRaid extends RegularSettlementEvent {
             const pop = settlement.populationSizeExternal.currentValue;
             const tributeCost = Math.round(pop * 0.8);
             Logger.info(`Bandit raid: tribute paid`, { cost: tributeCost, day: this.timer.currentValue });
-            if (this.addToTreasury) {
-                this.addToTreasury(-tributeCost, 'paid tribute to bandits');
-            }
+            settlement.addToTreasury(-tributeCost, 'paid tribute to bandits');
             this._tributePaid = tributeCost;
             // Apply legitimacy malus via super
             super.applyChoice(eventChoice);

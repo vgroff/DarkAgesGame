@@ -158,8 +158,7 @@ There are two timers:
 `Game` is the top-level orchestrator:
 - Constructor now accepts an optional `scenario` plain config object (from `scenarios.js`)
 - Creates `gameClock`, `playerCharacter`, two `Settlement` instances
-- Creates `treasury` as a `Cumulator` with `totalMarketIncome` as a modifier
-- Monitors treasury for bankruptcy (`bankrupt` Variable, 0 or 1)
+- `game.treasury` and `game.bankrupt` (0 or 1) are those of the player's faction: each `Faction` has its own (see `src/game_logic/knowledge.md`)
 - Holds `globalEvents` (currently only `HarvestEvent`)
 - `triggerChecks()` is called each tick to fire eligible events
 - `handleRebellion()` handles settlement loss; game-over if all settlements lost
@@ -275,7 +274,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)
 - Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier
-- `netMarketIncome` feeds into `treasury` via `SumAggModifier`
+- `netMarketIncome` feeds into the `treasury` of the settlement leader's faction via `SumAggModifier`
 
 #### Research
 - Research tree with 11 categories: agriculture, housing, woodcutting, charcoal, brewing, services, health, roads, mining, tools, military, productivity
@@ -384,7 +383,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - **Move to character screen on first day**: ✅ **Implemented**. `Character` constructor calls `gameClock.forceStopTimer(reason)` when `isPlayer=true`. `checkTraitsComplete()` is called after every `addTrait`/`removeTrait`; releases the stop once all 5 trait groups are filled, re-applies if a trait is removed leaving a group empty.
 - **Nomad events for population growth**: Add events where nomads arrive and can be taken in to boost immigration. (See Events section below for detail.)
 - **Permanent game message log**: ✅ **Implemented**. `game.messageLog` is a permanent array of `{text, day}` entries. All messages go through `game.addGameMessage()`. A collapsible `MessageLogPanel` is shown below the 3-column layout in `GameUI`, toggled by a button.
-- **Auto-sell excess goods to market**: ✅ **Implemented, bug-fixed, and fully reactive**. When storage is full and production overflows, excess is automatically sold at market sell price for **all** tradeable resources (no opt-in). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. Visible in treasury tooltip and per-resource in the Trading tab **immediately** (no tick lag). **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used the already-clamped `expectedChange`. Fix: `aggregate()` now applies modifiers to `baseValue` directly without clamping. **Bug 2 fixed**: `autoSellIncome` was set imperatively once per tick (after treasury banked), causing a one-tick display lag. Fix: `autoSellIncome` is now a reactive Variable chain (`ResourceStorage.expectedExcess × marketSellPrice`). `expectedExcess` subscribes to `amount`/`supply`/`demand`/`totalStorage` and updates immediately. `Settlement.autoSellExcessGoods()` has been removed.
+- **Auto-sell excess goods to market**: ✅ **Implemented, bug-fixed, and fully reactive**. When storage is full and production overflows, excess is automatically sold at market sell price for **all** tradeable resources (no opt-in). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. Visible in treasury tooltip and per-resource in the Trading tab **immediately** (no tick lag). **Bug 1 fixed**: `Cumulator.excessAmount` was always 0 because `aggregate()` used the already-clamped `expectedChange`. Fix: `aggregate()` now applies modifiers to `baseValue` directly without clamping. **Bug 2 fixed**: `autoSellIncome` was set imperatively once per tick (after treasury banked), causing a one-tick display lag. Fix: `autoSellIncome` is now a reactive Variable chain (`ResourceStorage.expectedExcess × marketSellPrice`). `expectedExcess` subscribes to `amount`/`supply`/`demand`/`totalStorage` and updates immediately. `Settlement.autoSellExcessGoods()` has been removed.
 - **UIBase subscription bug**: ✅ **Fixed**. `UIBase` now supports a `addVariableGetters([{key, get}])` dynamic subscription mechanism. Getters are re-evaluated on every `componentDidUpdate`; if any variable identity changes, subscriptions are re-wired. `CharacterComponent` updated to use this pattern.
 
 ### Optimisation Notes
@@ -518,12 +517,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 ### Moderate
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
-
-
-- **NPC overflow sales are paid into the player's treasury**: income sums over all settlements. **ask**
-
-### Minor
-- `Faction.joinFaction` uses `in` on an array, so the leader is in `members` twice.
 
 ## Unit Testing Ideas
 

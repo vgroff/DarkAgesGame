@@ -17,7 +17,7 @@ export class Cumulator extends Variable {
         this.timer.subscribe(() => {
             // console.log("aggregated on timer");
             self.aggregate();
-        });
+        }, props.timerPriority || 0);
         this.subscribe(() => {
             this.recalculateLastChange();
         }, 1);

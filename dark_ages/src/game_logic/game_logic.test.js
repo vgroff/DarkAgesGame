@@ -23,6 +23,7 @@
 
 import Game from './game';
 import { Logger, LOG_LEVELS } from './logger';
+import { Timer } from './timer';
 import { SCENARIOS } from './scenarios';
 import { saveGame, loadGame } from './save_load';
 import {
@@ -44,6 +45,9 @@ afterAll(() => {
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** For characters that aren't part of a game */
+const makeClock = () => new Timer({ name: 'test clock', startingValue: 0, every: 800 });
 
 function freshGame(scenario = SCENARIOS.default) {
     Logger.constructLogger();
@@ -252,13 +256,13 @@ describe('Variable system', () => {
 
 describe('Character skills and administrativeEfficiency', () => {
     test('administrativeEfficiency = 0.9 when administration = 0', () => {
-        const c = new Character({ name: 'Test', culture: new Celtic(), gameClock: null });
+        const c = new Character({ name: 'Test', culture: new Celtic(), gameClock: makeClock() });
         // administration starts at undefined → 0
         expect(c.administrativeEfficiency.currentValue).toBeCloseTo(0.9);
     });
 
     test('Byzantine state bureaucracy adds +0.15 to administration', () => {
-        const c = new Character({ name: 'Konstantinos', culture: new Byzantine(), gameClock: null });
+        const c = new Character({ name: 'Konstantinos', culture: new Byzantine(), gameClock: makeClock() });
         // administration base is 0, +0.15 from state bureaucracy
         expect(c.administration.currentValue).toBeCloseTo(0.15);
     });
@@ -266,22 +270,22 @@ describe('Character skills and administrativeEfficiency', () => {
     test('Germanic bane of the empire adds +0.05 legitimacy modifier', () => {
         // Check the modifier exists and has the right value
         // VariableModifier wraps an inner Variable; the value is in modifier.variable.currentValue
-        const germanic = new Character({ name: 'Aldric', culture: new Germanic(), gameClock: null });
+        const germanic = new Character({ name: 'Aldric', culture: new Germanic(), gameClock: makeClock() });
         const mods = findModifiers(germanic.legitimacy, 'bane of the empire');
         expect(mods).toHaveLength(1);
         expect(mods[0].variable.currentValue).toBeCloseTo(0.05);
     });
 
     test('Viking legitimacy through blood adds -0.08 legitimacy modifier', () => {
-        const viking = new Character({ name: 'Bjorn', culture: new Viking(), gameClock: null });
+        const viking = new Character({ name: 'Bjorn', culture: new Viking(), gameClock: makeClock() });
         const mods = findModifiers(viking.legitimacy, 'legitimacy through blood');
         expect(mods).toHaveLength(1);
         expect(mods[0].variable.currentValue).toBeCloseTo(-0.08);
     });
 
     test('Christianity render unto caesar adds +0.05 to legitimacy (relative to NorsePagan)', () => {
-        const norsePagan = new Character({ name: 'Bjorn', culture: new Viking(), religion: new NorsePagan(), gameClock: null });
-        const christian = new Character({ name: 'Marcus', culture: new Viking(), religion: new Christianity(), gameClock: null });
+        const norsePagan = new Character({ name: 'Bjorn', culture: new Viking(), religion: new NorsePagan(), gameClock: makeClock() });
+        const christian = new Character({ name: 'Marcus', culture: new Viking(), religion: new Christianity(), gameClock: makeClock() });
         // Christianity adds +0.05 legitimacy; NorsePagan adds nothing to legitimacy
         expect(christian.legitimacy.currentValue - norsePagan.legitimacy.currentValue).toBeCloseTo(0.05);
     });

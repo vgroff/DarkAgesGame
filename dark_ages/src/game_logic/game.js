@@ -1,8 +1,7 @@
 import {Settlement} from "./settlement/settlement";
-import {Variable, VariableModifier, Cumulator, addition, multiplication, max, min} from './UIUtils';
+import {Variable, VariableModifier, addition, multiplication, max, min} from './UIUtils';
 import { titleCase } from "./utils";
 import {Timer} from './timer'
-import { SumAggModifier } from "./variable/sumAgg";
 import {daysInYear, seasons} from './seasons'
 import { Farmlands, Marshlands, Woodlands, Mountains, NoTerrain } from "./settlement/terrain";
 import { HarvestEvent, BanditRaid, CropBlight, Pestilence, WarmSpell, Blizzard, NomadsArrive, MerchantBoom, CourtIntrigue } from "./events";
@@ -51,7 +50,6 @@ class Game {
         this.messageLog = []; // Permanent log — messages are never removed from here
         this.warningsShown = new Set(); // Tracks which first-time warnings have been shown
         this.isGameOver = false;
-        this.bankrupt = new Variable({name: 'bankruptcy (binary)', startingValue: 0})
 
         // Determine starting population from scenario (default 37)
         const startingPop = scenario?.startingPopulation ?? 37;
@@ -80,48 +78,12 @@ class Game {
         this.battleCasualtyDeathRate = scenario?.battleCasualtyDeathRate ?? 0.4;
 
         this.settlements = [
-            new Settlement({name: 'Village 1', gameClock: this.gameClock, leader: this.playerCharacter, startingPopulation: startingPop, terrain: new TerrainClass(), bankrupt: this.bankrupt, handleRebellion: this.handleRebellion.bind(this), addToTreasury: this.addToTreasury.bind(this), addGameMessage: this.addGameMessage.bind(this), battleCasualtyDeathRate: this.battleCasualtyDeathRate}),
-            new Settlement({name: 'Village 2', gameClock: this.gameClock, leader: this.npcCharacter, startingPopulation: 35, terrain: new Farmlands(), bankrupt: this.bankrupt, handleRebellion: () => {}})
+            new Settlement({name: 'Village 1', gameClock: this.gameClock, leader: this.playerCharacter, startingPopulation: startingPop, terrain: new TerrainClass(), handleRebellion: this.handleRebellion.bind(this), addGameMessage: this.addGameMessage.bind(this), battleCasualtyDeathRate: this.battleCasualtyDeathRate}),
+            new Settlement({name: 'Village 2', gameClock: this.gameClock, leader: this.npcCharacter, startingPopulation: 35, terrain: new Farmlands(), handleRebellion: () => {}})
         ];
-        this.totalMarketIncome = new SumAggModifier(
-            {
-                name: "Total market income",
-                aggregate: this,
-                keys: [
-                    ["settlements"],
-                    [ "market", "netMarketIncome"],
-                ],
-                type: addition
-            }
-        );
-        // Auto-sell overflow income: sum of all settlements' market.totalAutoSellIncome.
-        // autoSellIncome per resource is now a reactive Variable (expectedExcess × marketSellPrice),
-        // updated whenever supply/demand/storage changes — no imperative per-tick update needed.
-        // This makes auto-sell income visible in the treasury expectedChange tooltip immediately.
-        this.totalAutoSellIncome = new SumAggModifier(
-            {
-                name: "Total auto-sell overflow income",
-                aggregate: this,
-                keys: [
-                    ["settlements"],
-                    ["market", "totalAutoSellIncome"],
-                ],
-                type: addition
-            }
-        );
-
         const startingTreasury = scenario?.startingTreasury ?? 10;
         Logger.debug('Starting treasury', { amount: startingTreasury });
-        this.treasury = new Cumulator({name: 'Treasury', startingValue: startingTreasury, timer:this.gameClock, modifiers:[this.totalMarketIncome, this.totalAutoSellIncome]});
-        this.treasury.subscribe(() => {
-            if (this.treasury.baseValue < 0 && this.bankrupt.currentValue === 0) {
-                Logger.warn('Player went bankrupt', { treasury: this.treasury.baseValue });
-                this.bankrupt.setNewBaseValue(1, 'user bankrupt');
-            } else if (this.treasury.baseValue > 0 && this.bankrupt.currentValue !== 0){
-                Logger.info('Player recovered from bankruptcy', { treasury: this.treasury.baseValue });
-                this.bankrupt.setNewBaseValue(0, 'user liquid');
-            }
-        });
+        this.treasury.setNewBaseValue(startingTreasury, 'starting treasury');
 
         // §1 NPC AI: prevent death spiral and offset lack of management
         const npcSettlement = this.settlements[1];
@@ -319,6 +281,14 @@ class Game {
         this.gameClock.subscribe(restoreOnDayTwo, 999, 'day 2: remove snap subs and pop freeze');
     }
 
+    // Each faction has its own treasury. These are the ones the player sees.
+    get treasury() {
+        return this.playerCharacter?.faction?.treasury;
+    }
+    get bankrupt() {
+        return this.playerCharacter?.faction?.bankrupt;
+    }
+
     /**
      * Apply a scenario config to the freshly-constructed game.
      *
@@ -407,7 +377,7 @@ class Game {
                         // Bypass cost check — just activate directly
                         item.researched = true;
                         // Apply bonuses to all member settlements
-                        for (const settlement of faction.getPlayerSettlements()) {
+                        for (const settlement of faction.settlements) {
                             for (const [, researchList] of Object.entries(settlement.research)) {
                                 const match = researchList.find(r => r.name === researchName);
                                 if (match && !match.researched) {
@@ -719,13 +689,7 @@ class Game {
         
         // Restore treasury subscriptions
         if (this.treasury) {
-            this.treasury.subscribe(() => {
-                if (this.treasury.baseValue < 0 && this.bankrupt.currentValue === 0) {
-                    this.bankrupt.setNewBaseValue(1, 'user bankrupt');
-                } else if (this.treasury.baseValue > 0 && this.bankrupt.currentValue !== 0){
-                    this.bankrupt.setNewBaseValue(0, 'user liquid');
-                }
-            });
+            this.treasury.subscribe(() => this.playerCharacter.faction.updateBankruptcy());
         }
         
         // Initialize events after everything else is ready
@@ -768,18 +732,6 @@ class Game {
         }
     }
 
-    /**
-     * Add an amount directly to the treasury base value, for one-off income and costs.
-     * @param {number} amount can be negative, and can leave the treasury negative (bankrupt)
-     * @param {string} reason
-     */
-    addToTreasury(amount, reason) {
-        Logger.debug('Treasury: one-off change', { amount, reason, day: this.gameClock?.currentValue });
-        this.treasury.setNewBaseValue(
-            this.treasury.baseValue + amount,
-            reason || 'treasury addition'
-        );
-    }
 
     messageRead() {
         this.gameMessages.shift();

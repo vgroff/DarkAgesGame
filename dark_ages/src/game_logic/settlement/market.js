@@ -110,7 +110,7 @@ export class Market {
             return new VariableModifier({variable: marketResource.netIncome, type:addition});
         }));
         // Sum of all per-resource auto-sell overflow income this tick.
-        // Wired into totalMarketIncome in game.js so it appears in treasury expectedChange.
+        // Faction.totalAutoSellIncome sums it, so that it appears in the treasury's expectedChange.
         this.totalAutoSellIncome = new Variable({name: `total auto-sell overflow income`, startingValue: 0, modifiers:
             this.marketResources.map(mr => new VariableModifier({variable: mr.autoSellIncome, type: addition}))
         });

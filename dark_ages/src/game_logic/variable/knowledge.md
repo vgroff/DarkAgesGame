@@ -388,6 +388,8 @@ The modifier approach is preferred as it maintains reactivity — the target Var
 
 ## `cumulator.js` — Cumulator
 
+Optional prop `timerPriority` (default 0): the priority of its subscription to the timer. Lower means that it banks its value later in the tick.
+
 Extends `Variable`. Represents a value that accumulates over time (e.g. resources, population, treasury).
 
 ### Constructor Props

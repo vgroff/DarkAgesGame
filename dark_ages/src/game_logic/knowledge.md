@@ -66,15 +66,11 @@ Constructor signature: `constructor(scenario)` — `scenario` is an optional pla
 3. Creates `playerCharacter` (Celtic culture, `isPlayer: true`)
 4. Creates NPC character with randomized traits
 5. Creates two `Settlement` instances (Village 1 = Marshlands, Village 2 = Farmlands)
-   - Village 1 (player) receives `addToTreasury` callback for one-off irregular income (bandit tribute, nomad robbery)
-6. Creates `totalMarketIncome` as a `SumAggModifier` over all settlements' `market.netMarketIncome`
-6b. Creates `totalAutoSellIncome` as a `SumAggModifier` over all settlements' `market.totalAutoSellIncome` — auto-sell overflow income flows through the Variable system, not via `addToTreasury()`
-7. Creates `treasury` as a `Cumulator` with `totalMarketIncome` and `totalAutoSellIncome` as modifiers; starting value from scenario
-8. Subscribes to treasury to set `bankrupt` Variable (0 or 1) when `baseValue` crosses zero
-9. Creates `HarvestEvent` as the only global event
-10. Calls `initEvents()` to fire any events that should fire immediately
-11. If `scenario` provided, calls `_applyScenario(scenario)`
-12. Sets up day-1 behaviour (see below)
+6. Sets the starting value of `game.treasury` from the scenario. `game.treasury` and `game.bankrupt` are getters for the player's faction (see "`Faction` — Treasury")
+7. Creates `HarvestEvent` as the only global event
+8. Calls `initEvents()` to fire any events that should fire immediately
+9. If `scenario` provided, calls `_applyScenario(scenario)`
+10. Sets up day-1 behaviour (see below)
 
 ### Day-1 Behaviour
 Several subscriptions and modifiers are added unconditionally at construction time (regardless of scenario):
@@ -125,10 +121,7 @@ Called every tick. Iterates `globalEvents` and calls `event.fire()` if `eventSho
 ### `addGameMessage(message)`
 Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
 
-### `addToTreasury(amount, reason)`
-Adds `amount` directly to `treasury.baseValue`. Intended for **one-off, irregular income or costs** that cannot be modelled as a standing Variable modifier, e.g. nomad robbery gold, or bandit tribute (negative `amount`, which can leave the treasury negative, i.e. bankrupt). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
 
-Auto-sell overflow income no longer uses `addToTreasury()` — it flows through `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` → `treasury` modifier chain.
 
 ### `handleRebellion(settlement)`
 Calls `addGameMessage()` with rebellion text. If `playerCharacter.settlements.length === 0`, calls `addGameMessage()` with game-over text, calls `gameClock.forceStopTimer("game over")`, and sets `isGameOver = true`.
@@ -421,9 +414,18 @@ Maps culture key → `{ allowed: Religion[], default: Religion }`:
 - If not all filled: calls `gameClock.forceStopTimer(reason)` (only if not already held)
 - No-op for NPC characters (`isPlayer=false`) or characters without a `gameClock`
 
+### `Faction` — Treasury
+Each faction has its own gold, the player's just happens to be shown in the HUD.
+- `settlements`: getter, all settlements of all members. `settlementsChanged()` has to be called when that list changes; `Character.addSettlement()`/`removeSettlement()` do
+- `treasury`: `Cumulator` with two `SumAggModifier`s, `totalMarketIncome` and `totalAutoSellIncome`, which sum the `market` of each settlement. It has `timerPriority: -1`, so that it banks the income after the settlements have updated
+- `bankrupt`: Variable, 1 while the treasury is negative, back to 0 once it is above 0. Each settlement has its own `bankrupt` Variable that follows the one of its leader's faction, and stops market purchases
+- NPC factions start with 0 gold. After a rebellion the settlement belongs to a new faction with 0 gold: the player keeps the treasury
+- `addToTreasury(amount, reason)` (also on `Settlement`, for the faction it belongs to): adds `amount` directly to `treasury.baseValue`. For **one-off income or costs** only, e.g. nomad robbery gold, or bandit tribute (negative `amount`, which can leave the treasury negative, i.e. bankrupt). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
+
+Tested in `faction.test.js`.
+
 ### `Faction` — Research System
 - `researchTree`: one `createResearchTree()` call per faction; this is the canonical tree the player interacts with
-- `getPlayerSettlements()`: returns all settlements belonging to any faction member
 - `getTotalResearch()`: sums `resourceStorage.amount.baseValue` for `Resources.research` across all member settlements
 - `canResearch(research)`: checks `research.researched`, sequential unlock (previous item in category must be researched), and `getTotalResearch() >= researchCost`
 - `activateResearch(research)`: drains cost proportionally from each settlement's research storage via `oneOffDemand`; marks faction item `researched = true`; applies bonuses to all member settlements by finding matching item in each settlement's internal `research` tree by name and calling `settlement.activateBonus()` on each bonus

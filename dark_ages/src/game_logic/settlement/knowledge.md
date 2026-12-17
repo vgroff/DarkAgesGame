@@ -59,9 +59,9 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 20. **Coal demand adjustment** subscription
 21. **Auto-sell excess goods** subscription (calls `autoSellExcessGoods()` each tick)
 
-### Constructor Props
+### One-off Income
 
-- `addToTreasury`: optional callback `(amount, reason) => void`. Used for one-off irregular income/costs (bandit tribute, nomad robbery). Pass `game.addToTreasury.bind(game)` for player settlements; omit for NPC settlements. **Not used by `autoSellExcessGoods()`** — auto-sell income flows through the Variable modifier chain instead.
+`addToTreasury(amount, reason)` is a method, for one-off income/costs (bandit tribute, nomad robbery). It uses the treasury of the leader's faction. Auto-sell income doesn't use it, that flows through the Variable modifier chain.
 
 ### Population System
 
@@ -751,7 +751,7 @@ Per resource (only resources with `storageMultiplier` are tradeable):
 
 After all per-resource objects are built:
 - `netMarketIncome`: Variable summing all `netIncome` Variables via addition modifiers
-- `totalAutoSellIncome`: Variable summing all `autoSellIncome` Variables via addition modifiers. Wired into `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier so auto-sell income appears in the treasury tooltip breakdown.
+- `totalAutoSellIncome`: Variable summing all `autoSellIncome` Variables via addition modifiers. Wired into `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier so auto-sell income appears in the treasury tooltip breakdown.
 
 ### Price Factors
 
@@ -764,7 +764,7 @@ All three use `scaledAddition` with `exponent: 0.75` on `tradeFactor` — dimini
 
 ### Bankruptcy
 
-`buyProp` has a `scaledMultiplication` modifier: `bias=1, scale=-1` on `bankrupt` Variable.
+`buyProp` has a `scaledMultiplication` modifier: `bias=1, scale=-1` on the settlement's `bankrupt` Variable, which `setLeader()` connects to the leader's faction.
 - When `bankrupt=0`: multiplier = 1 (no effect)
 - When `bankrupt=1`: multiplier = 0 (zeroes out buy proportion)
 
@@ -801,7 +801,7 @@ Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
 
 > From `handwritten_notes.md`. Do not implement without confirmation.
 
-- **Auto-sell excess goods**: ✅ **Implemented and fully reactive**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price for **all** tradeable resources (no opt-in required). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` Variable → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. This makes auto-sell income visible in the treasury tooltip breakdown immediately — no timer tick required. The `autoSellIncome` Variable is also shown per-resource in the Trading tab when non-zero.
+- **Auto-sell excess goods**: ✅ **Implemented and fully reactive**. When storage is full and production overflows, the excess is automatically sold to the market at the current sell price for **all** tradeable resources (no opt-in required). Income flows through the Variable system: per-resource `marketResource.autoSellIncome` Variable → `market.totalAutoSellIncome` → `faction.totalAutoSellIncome` (SumAggModifier) → `treasury` modifier. This makes auto-sell income visible in the treasury tooltip breakdown immediately — no timer tick required. The `autoSellIncome` Variable is also shown per-resource in the Trading tab when non-zero.
 
   **Architecture**: `autoSellIncome = expectedExcess × marketSellPrice`. `expectedExcess` is a reactive Variable on `ResourceStorage` that subscribes to `amount`, `supply`, `demand`, and `totalStorage` — it updates immediately whenever any of these change. There is no imperative per-tick update; `Settlement.autoSellExcessGoods()` has been removed.
 

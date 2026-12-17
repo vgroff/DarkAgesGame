@@ -31,7 +31,7 @@ export class Settlement {
         this.autoManageUnemployed = false;
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
-        this.addToTreasury = props.addToTreasury || null; // Optional callback: (amount, reason) => void
+
         this.addGameMessage = props.addGameMessage || null; // Optional callback: (message) => void
         if (!this.handleRebellion || !this.gameClock) {
             throw Error("Settlement needs gameClock and handleRebellion");
@@ -255,7 +255,8 @@ export class Settlement {
         getDefaultBuildings().forEach(building => {
             this.idealPrices[building.outputResource.name] = building.getIdealisedPrice(this.localPriceModifiers)
         });
-        this.market = new Market({population: this.populationSizeExternal, idealPrices: this.idealPrices, resourceStorages: this.resourceStorages, tradeFactor: this.tradeFactor, bankrupt: props.bankrupt});
+        this.bankrupt = new Variable({name: 'bankruptcy of the faction (binary)', startingValue: 0}); // setLeader() connects it to the faction
+        this.market = new Market({population: this.populationSizeExternal, idealPrices: this.idealPrices, resourceStorages: this.resourceStorages, tradeFactor: this.tradeFactor, bankrupt: this.bankrupt});
 
         // Only player settlements get events — NPC settlements have no events for now
         // to avoid invisible forcePause events softlocking the game.
@@ -273,8 +274,8 @@ export class Settlement {
             new DryHuntingLands({settlements: [this], timer: this.gameClock}),
             new Blizzard({settlements: [this], timer: this.gameClock}),
             new RatsInStorage({settlements: [this], timer: this.gameClock}),
-            new NomadsArrive({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury}),
-            new BanditRaid({settlements: [this], timer: this.gameClock, addToTreasury: this.addToTreasury, addGameMessage: this.addGameMessage, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
+            new NomadsArrive({settlements: [this], timer: this.gameClock}),
+            new BanditRaid({settlements: [this], timer: this.gameClock, addGameMessage: this.addGameMessage, battleCasualtyDeathRate: props.battleCasualtyDeathRate ?? 0.4}),
         ] : [];
         this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
 
@@ -325,6 +326,7 @@ export class Settlement {
             this.removeLeader()
         }
         this.leader = leader;
+        this.bankrupt.setModifiers([new VariableModifier({variable: leader.faction.bankrupt, type: addition})]);
         this.localLegitimacy = new Variable({name: "Local legitimacy", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.leader.legitimacy, type: addition})
         ]});
@@ -358,6 +360,10 @@ export class Settlement {
         // trait bonuses targeting rebellionSupport (a settlement variable) are applied to the
         // correct (newly created) Variable instance.
         this.leader.addSettlement(this);
+    }
+    /** One-off income or cost, for the faction that this settlement belongs to */
+    addToTreasury(amount, reason) {
+        this.leader.faction.addToTreasury(amount, reason);
     }
     rebel() {
         if (this.rebellionOngoing) {

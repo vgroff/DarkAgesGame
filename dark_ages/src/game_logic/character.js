@@ -7,7 +7,8 @@ import { daysInYear } from "./seasons";
 import { ActiveBonuses, AdministrationBonus, CharacterBonus, HealthBonus, DiplomacyBonus, GeneralProductivityBonus, LegitimacyBonus, SettlementBonus, SpecificBuildingProductivityBonus, StrategyBonus, HappinessBonus, TemporaryLegitimacyBonus, SimpleSettlementModifier } from "./settlement/bonus";
 import { Apothecary, Brewery, Church, HuntingCabin, Library, LumberjacksHut, WeaponMaker } from "./settlement/building";
 import UIBase from "./UIBase";
-import { addition, multiplication, Variable, VariableComponent, VariableModifier } from "./UIUtils";
+import { addition, Cumulator, multiplication, Variable, VariableComponent, VariableModifier } from "./UIUtils";
+import { SumAggModifier } from "./variable/sumAgg";
 import { CustomTooltip, HTMLTooltip, titleCase } from "./utils";
 import { createResearchTree, ResearchComponent } from "./settlement/research";
 import { Resources } from "./settlement/resource";
@@ -70,6 +71,45 @@ export class Faction {
             }
         ];
         this.timerMessage = "Need to confirm changes to faction privileges";
+        this.totalMarketIncome = new SumAggModifier({
+            name: "Total market income", aggregate: this, keys: [["settlements"], ["market", "netMarketIncome"]], type: addition
+        });
+        this.totalAutoSellIncome = new SumAggModifier({
+            name: "Total auto-sell overflow income", aggregate: this, keys: [["settlements"], ["market", "totalAutoSellIncome"]], type: addition
+        });
+        this.treasury = new Cumulator({name: 'Treasury', startingValue: 0, timer: this.gameClock,
+            timerPriority: -1, // Bank the income after the settlements have updated their storages
+            modifiers: [this.totalMarketIncome, this.totalAutoSellIncome]
+        });
+        this.bankrupt = new Variable({name: 'bankruptcy (binary)', startingValue: 0});
+        this.treasury.subscribe(() => this.updateBankruptcy());
+    }
+    /** All settlements of all members */
+    get settlements() {
+        return this.members.flatMap(member => member.settlements);
+    }
+    /** Has to be called when a member gains or loses a settlement */
+    settlementsChanged() {
+        this.totalMarketIncome.resubscribeToVariables();
+        this.totalAutoSellIncome.resubscribeToVariables();
+    }
+    updateBankruptcy() {
+        if (this.treasury.baseValue < 0 && this.bankrupt.currentValue === 0) {
+            Logger.warn('Faction went bankrupt', { faction: this.name, treasury: this.treasury.baseValue });
+            this.bankrupt.setNewBaseValue(1, 'treasury is negative');
+        } else if (this.treasury.baseValue > 0 && this.bankrupt.currentValue !== 0) {
+            Logger.info('Faction recovered from bankruptcy', { faction: this.name, treasury: this.treasury.baseValue });
+            this.bankrupt.setNewBaseValue(0, 'treasury is positive');
+        }
+    }
+    /**
+     * For one-off income and costs. Regular income should be a modifier of the treasury, so that its tooltip shows it.
+     * @param {number} amount can be negative, and can leave the treasury negative (bankrupt)
+     * @param {string} reason
+     */
+    addToTreasury(amount, reason) {
+        Logger.debug('Treasury: one-off change', { faction: this.name, amount, reason, day: this.gameClock.currentValue });
+        this.treasury.setNewBaseValue(this.treasury.baseValue + amount, reason);
     }
     changePrivilegeTentatively(privilegeIndex, change) {
         let numExistingPrivileges = this.getNumPrivileges();
@@ -106,7 +146,7 @@ export class Faction {
         return this.privileges.reduce((prev, curr) => prev + curr.num, 0);
     }
     joinFaction(member) {
-        if (member in this.members) {
+        if (this.members.includes(member)) {
             return;
         }
         this.members.push(member);
@@ -131,27 +171,13 @@ export class Faction {
         return text;
     }
 
-    /**
-     * Returns all member settlements that belong to the player (isPlayer leader).
-     * Used to determine which settlements receive research bonuses.
-     */
-    getPlayerSettlements() {
-        const settlements = [];
-        this.members.forEach(member => {
-            member.settlements.forEach(s => {
-                if (!settlements.includes(s)) settlements.push(s);
-            });
-        });
-        return settlements;
-    }
 
     /**
      * Get the total pooled research points across all member settlements.
      * Returns the sum of each settlement's research resource storage baseValue.
      */
     getTotalResearch() {
-        const settlements = this.getPlayerSettlements();
-        return settlements.reduce((total, settlement) => {
+        return this.settlements.reduce((total, settlement) => {
             const rs = settlement.resourceStorages.find(r => r.resource === Resources.research);
             return total + (rs ? rs.amount.baseValue : 0);
         }, 0);
@@ -180,7 +206,7 @@ export class Faction {
      */
     activateResearch(research) {
         if (!this.canResearch(research)) return;
-        const settlements = this.getPlayerSettlements();
+        const settlements = this.settlements;
         const totalResearch = this.getTotalResearch();
         const cost = research.researchCost;
 
@@ -904,6 +930,7 @@ export class Character {
     }
     addSettlement(settlement) {
         this.settlements.push(settlement);
+        this.faction.settlementsChanged();
         this.traits.forEach(trait => {
             let effects = trait.pastEffects ? trait.pastEffects : trait.getEffects()
             effects.forEach(effect => {
@@ -923,6 +950,7 @@ export class Character {
         if (index > -1) { // only splice array when item is found
             this.settlements.splice(index, 1); // 2nd parameter means remove one item only
         }
+        this.faction.settlementsChanged();
         this.traits.forEach(trait => {
             let effects = trait.pastEffects ? trait.pastEffects : trait.getEffects()
             effects.forEach(effect => {

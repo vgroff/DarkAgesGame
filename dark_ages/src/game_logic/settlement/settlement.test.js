@@ -763,9 +763,9 @@ describe('Settlement — auto-sell excess goods', () => {
         expect(s.market.totalAutoSellIncome.currentValue).toBe(0);
     });
 
-    test('game.totalAutoSellIncome SumAggModifier exists', () => {
-        const game = freshGame(AUTO_SELL_TEST_SCENARIO);
-        expect(game.totalAutoSellIncome).toBeDefined();
+    test("the faction's treasury includes the auto-sell income", () => {
+        const { faction } = freshGame(AUTO_SELL_TEST_SCENARIO).playerCharacter;
+        expect(faction.treasury.modifiers.includes(faction.totalAutoSellIncome)).toBe(true);
     });
 
     test('each ResourceStorage has an expectedExcess Variable starting at 0', () => {
@@ -970,7 +970,7 @@ describe('Settlement — auto-sell excess goods', () => {
         // shows a breakdown and the income is visible before the tick.
         const game = freshGame(AUTO_SELL_TEST_SCENARIO);
         const s = playerSettlement(game);
-        const spy = jest.spyOn(game, 'addToTreasury');
+        const spy = jest.spyOn(game.playerCharacter.faction, 'addToTreasury');
 
         const woodRs = s.resourceStorages.find(r => r.resource === Resources.wood);
         const maxWood = woodRs.totalStorage.currentValue;

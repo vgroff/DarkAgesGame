@@ -18,6 +18,7 @@
 
 import Game from './game';
 import { Logger, LOG_LEVELS } from './logger';
+import { Timer } from './timer';
 import { SCENARIOS } from './scenarios';
 import {
     Character,
@@ -41,6 +42,9 @@ afterAll(() => {
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** For characters that aren't part of a game */
+const makeClock = () => new Timer({ name: 'test clock', startingValue: 0, every: 800 });
 
 /** Build a minimal Game with the default scenario so we have a real Settlement + gameClock. */
 function makeGame() {
@@ -280,7 +284,7 @@ describe('changeCulture() on a character controlling a settlement', () => {
             name: 'Bjorn',
             culture: new Viking(),
             religion: new NorsePagan(),
-            gameClock: null,
+            gameClock: makeClock(),
         });
         expect(leader.religion).toBeInstanceOf(NorsePagan);
 
@@ -295,7 +299,7 @@ describe('changeCulture() on a character controlling a settlement', () => {
             name: 'Marcus',
             culture: new Celtic(),
             religion: new Christianity(),
-            gameClock: null,
+            gameClock: makeClock(),
         });
         expect(leader.religion).toBeInstanceOf(Christianity);
 
@@ -336,7 +340,7 @@ describe('changeCulture/changeReligion with freshly constructed culture (no last
         const leader = new Character({
             name: 'Test',
             culture: new Celtic(),
-            gameClock: null,
+            gameClock: makeClock(),
         });
         // Forcibly replace culture with a fresh instance that has no lastTraits
         // (simulates a deserialized state where getTraits() was never called)
@@ -353,7 +357,7 @@ describe('changeCulture/changeReligion with freshly constructed culture (no last
             name: 'Test',
             culture: new Viking(),
             religion: new NorsePagan(),
-            gameClock: null,
+            gameClock: makeClock(),
         });
         // Forcibly replace religion with a fresh instance that has no lastTraits
         const freshReligion = new Christianity();
@@ -411,15 +415,15 @@ describe('getDefaultReligion()', () => {
 
 describe('copyReligion()', () => {
     test('copies NorsePagan correctly', () => {
-        const leader = new Character({ name: 'Bjorn', culture: new Viking(), religion: new NorsePagan(), gameClock: null });
+        const leader = new Character({ name: 'Bjorn', culture: new Viking(), religion: new NorsePagan(), gameClock: makeClock() });
         expect(copyReligion(leader)).toBeInstanceOf(NorsePagan);
     });
     test('copies Christianity correctly', () => {
-        const leader = new Character({ name: 'Marcus', culture: new Byzantine(), religion: new Christianity(), gameClock: null });
+        const leader = new Character({ name: 'Marcus', culture: new Byzantine(), religion: new Christianity(), gameClock: makeClock() });
         expect(copyReligion(leader)).toBeInstanceOf(Christianity);
     });
     test('falls back to CelticPagan when no religion set', () => {
-        const leader = new Character({ name: 'Test', culture: new Celtic(), gameClock: null });
+        const leader = new Character({ name: 'Test', culture: new Celtic(), gameClock: makeClock() });
         leader.religion = null;
         expect(copyReligion(leader)).toBeInstanceOf(CelticPagan);
     });
@@ -427,11 +431,11 @@ describe('copyReligion()', () => {
 
 describe('copyCulture()', () => {
     test('copies Byzantine correctly', () => {
-        const leader = new Character({ name: 'Konstantinos', culture: new Byzantine(), gameClock: null });
+        const leader = new Character({ name: 'Konstantinos', culture: new Byzantine(), gameClock: makeClock() });
         expect(copyCulture(leader)).toBeInstanceOf(Byzantine);
     });
     test('copies Viking correctly', () => {
-        const leader = new Character({ name: 'Bjorn', culture: new Viking(), gameClock: null });
+        const leader = new Character({ name: 'Bjorn', culture: new Viking(), gameClock: makeClock() });
         expect(copyCulture(leader)).toBeInstanceOf(Viking);
     });
 });
