@@ -1112,7 +1112,6 @@ export class FactionComponent extends UIBase {
         this.faction = this.props.faction;
         let privileges = this.faction.privileges;
         let hasMaxPrivileges = this.faction.getNumPrivileges() >= this.faction.numPrivilegesAllowed;
-        let hasMinPrivileges = this.faction.getNumPrivileges() <= 0;
         return <div>
             <div onClick = {() => !this.state.editName ? this.setState({editName: !this.state.editName}) : null}>
                 {this.state.editName ? 
@@ -1128,11 +1127,11 @@ export class FactionComponent extends UIBase {
                         <span>{titleCase(privilege.traits[privilege.num - 1].name)} ({privilege.num}/{privilege.traits.length})</span>
                     </CustomTooltip>
                     : <span>None ({privilege.num}/{privilege.traits.length})</span>} 
-                <Button variant={!hasMaxPrivileges ? "outlined" : "disabled"} onClick={(e) => this.faction.changePrivilegeTentatively(i, 1)} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>+</Button>
-                <Button variant={!hasMinPrivileges && this.faction.privileges[i].num ? "outlined" : "disabled"} onClick={(e) => this.faction.changePrivilegeTentatively(i, -1)} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>-</Button>    
+                <Button variant="outlined" disabled={hasMaxPrivileges || privilege.num >= privilege.traits.length} onClick={(e) => this.faction.changePrivilegeTentatively(i, 1)} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>+</Button>
+                <Button variant="outlined" disabled={!privilege.num} onClick={(e) => this.faction.changePrivilegeTentatively(i, -1)} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>-</Button>    
                 <br /> </span>
             })}
-            <Button variant={this.faction.tentativelyChanged ? "outlined" : "disabled"} onClick={(e) => this.faction.confirmPrivilegeChanges()}>
+            <Button variant="outlined" disabled={!this.faction.tentativelyChanged} onClick={(e) => this.faction.confirmPrivilegeChanges()}>
                 Confirm Privilege Changes
             </Button>
         </div>

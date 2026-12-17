@@ -207,7 +207,7 @@ Methods:
 - `build(resourceStorages)`: deducts resources via `oneOffDemand`, increments size
 - `demolish()`: decrements size
 - `forceNewSize(newSize)`: used by events to change size directly
-- `upgrade(resourceStorages, force)` / `downgrade(resourceStorages)`: delegates to `BuildingUpgrade`
+- `upgrade(resourceStorages, force)` / `downgrade(resourceStorages)`: do nothing if `canUpgrade()` / `canDowngrade()` is false, otherwise delegate to `BuildingUpgrade`. `force` (used by scenarios) ignores research and missing resources
 
 ### `ResourceBuilding` (extends `Building`)
 
@@ -245,8 +245,8 @@ Input resource demand system:
 ### `BuildingUpgrade`
 
 - `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit)
-- `upgrade(resourceStorages, building, force)`: deducts resources, activates all `changes`, saves old `buildInputs`
-- `downgrade(resourceStorages, building)`: deactivates all `changes`, restores old `buildInputs`
+- `upgrade(resourceStorages, building)`: deducts resources, activates all `changes`, saves the old `buildInputs` and `displayName`
+- `downgrade(resourceStorages, building)`: deactivates all `changes`, restores the old `buildInputs` and `displayName`
 
 ### `BuildingUpgradeChange` subclasses
 
@@ -287,7 +287,7 @@ Input resource demand system:
 - Shows building name with filled/total jobs or passive production or size
 - Tooltip shows output resource, production per worker, input requirements, alerts
 - Buttons: +/- workers (ResourceBuilding only), Build, Demolish, Upgrade, Downgrade
-- All buttons disabled for non-player settlements (`isPlayerOwned` prop)
+- No buttons for non-player settlements (`isPlayerOwned` prop). Use the `disabled` prop to disable a button: `variant="disabled"` only changes how it looks
 - **Resource change rate**: `SettlementComponent` passes `outputStorage` prop (the `ResourceStorage` for the building's output resource) to `BuildingComponent`. `childRender()` reads `outputStorage.cumulates` to decide display mode:
   - **Accumulating resources** (`cumulates: true`): shows `CumulatorComponent` in `deltaOnly` mode with a `deltaLabel` of `"{icon} daily change: "` — e.g. `🌾 daily change: +2.4`. Green for positive, red for negative.
   - **Flow/non-accumulating resources** (`cumulates: false`, e.g. housing, roads, religion, entertainment, tools): shows `"{icon} excess: "` label (styled span) followed by `VariableComponent` for the excess value. Both the label and value are colored green if > 0 (surplus), red if = 0 (none).

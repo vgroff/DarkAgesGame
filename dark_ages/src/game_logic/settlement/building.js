@@ -97,16 +97,20 @@ export class Building {
         }
         return this.upgrades[this.currentUpgradeIndex].upgradeText(resourceStorages, this);
     }
+    /** `force` ignores research and missing resources, but there still has to be another upgrade */
     upgrade(resourceStorages, force=false) {
-        this.upgrades[this.currentUpgradeIndex].upgrade(resourceStorages, this, force);
-        this.oldDisplayName = this.displayName;
-        this.displayName = this.upgrades[this.currentUpgradeIndex] ? this.upgrades[this.currentUpgradeIndex].newDisplayName || this.displayName : this.displayName;
+        if (!force && !this.canUpgrade(resourceStorages)) {
+            return;
+        }
+        this.upgrades[this.currentUpgradeIndex].upgrade(resourceStorages, this);
         this.currentUpgradeIndex += 1;
     }
     downgrade(resourceStorages) {
+        if (!this.canDowngrade(resourceStorages)) {
+            return;
+        }
         this.currentUpgradeIndex -= 1;
         this.upgrades[this.currentUpgradeIndex].downgrade(resourceStorages, this);
-        this.displayName = this.oldDisplayName;
     }
 }
 
@@ -135,8 +139,7 @@ export class NewOutputResource extends BuildingUpgradeChange {
         building.changeOutputResource(this.oldResource, resourceStorages, true); // Destroy the old resource in case the effect conflict (e.g. tools)
     }
     getText(building, resourceStorages) {
-        this.oldResource = building.outputResource;
-        return `${building.name} will now produce ${this.newResource.name} instead of ${this.oldResource.name}`;
+        return `${building.name} will now produce ${this.newResource.name} instead of ${building.outputResource.name}`;
     }
 }
 
@@ -146,15 +149,14 @@ export class NewInputResources extends BuildingUpgradeChange {
         this.newResources = props.newResources;
     }
     activate(building, resourceStorages) {
-        this.outputResources = building.inputResources;
+        this.oldResources = building.inputResources;
         building.changeInputResources(this.newResources, resourceStorages);
     }
     deactivate(building, resourceStorages) {
         building.changeInputResources(this.oldResources, resourceStorages);
     }
     getText(building, resourceStorages) {
-        this.oldResources = building.inputResources;
-        return `${building.name} will now need ${this.newResources.map(resource => resource.resource.name).join(", ")} instead of ${this.oldResources.map(resource => resource.resource.name).join(", ")}`;
+        return `${building.name} will now need ${this.newResources.map(resource => resource.resource.name).join(", ")} instead of ${building.inputResources.map(resource => resource.resource.name).join(", ")}`;
     }
 }
 
@@ -200,10 +202,8 @@ export class BuildingUpgrade {
         }
         return upgradeText;
     }
-    upgrade(resourceStorages, building, force=false) {
-        if (!force && !this.canUpgrade(resourceStorages, building)) {
-            return;
-        }
+    /** Called by Building.upgrade(), which checks if it is allowed. Resources that are missing (if forced) are not paid. */
+    upgrade(resourceStorages, building) {
         for (const buildCost of this.newBuildCost) {
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
@@ -214,14 +214,14 @@ export class BuildingUpgrade {
         this.changes.forEach(change => change.activate(building, resourceStorages));
         this.oldBuildCost = building.buildInputs;
         building.buildInputs = this.newBuildCost || building.buildInputs;
+        this.oldDisplayName = building.displayName;
+        building.displayName = this.newDisplayName || building.displayName;
         this.upgraded = true;
     }
     downgrade(resourceStorages, building) {
-        if (!this.canDowngrade(resourceStorages, building)) { 
-            return;
-        }
         this.changes.forEach(change => change.deactivate(building, resourceStorages));
         building.buildInputs = this.oldBuildCost;
+        building.displayName = this.oldDisplayName;
         this.upgraded = false;
     }
 }
@@ -445,34 +445,14 @@ export class BuildingComponent extends UIBase {
             backgroundColor: c ? c.contentBgAlt : 'transparent',
         };
 
-        // Themed button sx — active and disabled states
-        const activeBtnSx = c ? {
-            fontSize: 12,
-            minWidth: '100%', maxWidth: '100%', minHeight: '100%', maxHeight: '100%',
+        const themedBtnSx = c ? {
             borderColor: c.btnBorder,
             color: c.btnText,
             '&:hover': { borderColor: c.accentHover, backgroundColor: c.contentBgHover },
-        } : { fontSize: 12, minWidth: '100%', maxWidth: '100%', minHeight: '100%', maxHeight: '100%' };
-
-        const disabledBtnSx = c ? {
-            fontSize: 12,
-            minWidth: '100%', maxWidth: '100%', minHeight: '100%', maxHeight: '100%',
-            borderColor: c.borderLight,
-            color: c.textMuted,
-        } : { fontSize: 12, minWidth: '100%', maxWidth: '100%', minHeight: '100%', maxHeight: '100%' };
-
-        const workerBtnSx = c ? {
-            minHeight: '100%', maxHeight: '100%', minWidth: '6px', maxWidth: '6px',
-            borderColor: c.btnBorder,
-            color: c.btnText,
-            '&:hover': { borderColor: c.accentHover, backgroundColor: c.contentBgHover },
-        } : { minHeight: '100%', maxHeight: '100%', minWidth: '6px', maxWidth: '6px' };
-
-        const workerDisabledBtnSx = c ? {
-            minHeight: '100%', maxHeight: '100%', minWidth: '6px', maxWidth: '6px',
-            borderColor: c.borderLight,
-            color: c.textMuted,
-        } : { minHeight: '100%', maxHeight: '100%', minWidth: '6px', maxWidth: '6px' };
+            '&.Mui-disabled': { borderColor: c.borderLight, color: c.textMuted },
+        } : {};
+        const btnSx = { ...themedBtnSx, fontSize: 12, minWidth: '100%', maxWidth: '100%', minHeight: '100%', maxHeight: '100%' };
+        const workerBtnSx = { ...themedBtnSx, minHeight: '100%', maxHeight: '100%', minWidth: '6px', maxWidth: '6px' };
 
         const nameStyle = c ? { color: c.textPrimary, ...extraStyle } : extraStyle;
 
@@ -583,30 +563,30 @@ export class BuildingComponent extends UIBase {
             </Grid>
             {this.props.addWorkers && this.props.isPlayerOwned ?
             <Grid item xs={3} style={{textAlign:"center", alignItems: "center", justifyContent: "center"}}>
-                <Button variant={this.props.canAddWorkers ? "outlined" : "disabled"} onClick={(e) => this.props.addWorkers(e, 1)} sx={this.props.canAddWorkers ? workerBtnSx : workerDisabledBtnSx}>+</Button>
-                <Button variant={this.props.canRemoveWorkers ? "outlined" : "disabled"} onClick={(e) => this.props.addWorkers(e, -1)} sx={this.props.canRemoveWorkers ? workerBtnSx : workerDisabledBtnSx}>-</Button>
+                <Button variant="outlined" disabled={!this.props.canAddWorkers} onClick={(e) => this.props.addWorkers(e, 1)} sx={workerBtnSx}>+</Button>
+                <Button variant="outlined" disabled={!this.props.canRemoveWorkers} onClick={(e) => this.props.addWorkers(e, -1)} sx={workerBtnSx}>-</Button>
             </Grid> : null}
             {this.props.isPlayerOwned ?
             <CustomTooltip items={this.props.buildText} style={{textAlign: "left"}}>
             <Grid item xs={6} style={{textAlign:"center", padding: "2px",alignItems: "center", justifyContent: "center"}}>
-                    <Button variant={this.props.canBuild ? "outlined" : "disabled"} onClick={(e) => this.props.addToBuildingSize(e, 1)} sx={this.props.canBuild ? activeBtnSx : disabledBtnSx}>Build</Button>
+                    <Button variant="outlined" disabled={!this.props.canBuild} onClick={(e) => this.props.addToBuildingSize(e, 1)} sx={btnSx}>Build</Button>
             </Grid>
             </CustomTooltip> : null}
             {this.props.isPlayerOwned ?
             <CustomTooltip items={["reduce size by 1"]} style={{textAlign: "left"}}>
             <Grid item xs={6} style={{textAlign:"center", padding: "2px",alignItems: "center", justifyContent: "center"}}>
-                <Button variant={this.props.canDemolish ? "outlined" : "disabled"} onClick={(e) => this.props.addToBuildingSize(e, -1)} sx={this.props.canDemolish ? activeBtnSx : disabledBtnSx}>Demolish</Button>
+                <Button variant="outlined" disabled={!this.props.canDemolish} onClick={(e) => this.props.addToBuildingSize(e, -1)} sx={btnSx}>Demolish</Button>
             </Grid>
             </CustomTooltip>  : null}
             {this.props.isPlayerOwned ?
             <CustomTooltip items={this.props.upgradeText} style={{textAlign: "left"}}>
             <Grid item xs={6} style={{textAlign:"center",  padding: "2px",alignItems: "center", justifyContent: "center"}}>
-                <Button variant={this.props.canUpgrade ? "outlined" : "disabled"} onClick={(e) => this.props.upgradeBuilding(e, 1)} sx={this.props.canUpgrade ? activeBtnSx : disabledBtnSx}>Upgrade</Button>
+                <Button variant="outlined" disabled={!this.props.canUpgrade} onClick={(e) => this.props.upgradeBuilding(e, 1)} sx={btnSx}>Upgrade</Button>
             </Grid>
             </CustomTooltip>  : null}
             {this.props.isPlayerOwned ?
             <Grid item xs={6} style={{textAlign:"center",  padding: "2px",alignItems: "center", justifyContent: "center"}}>
-                <Button variant={this.props.canDowngrade ? "outlined" : "disabled"} onClick={(e) => this.props.upgradeBuilding(e, -1)} sx={this.props.canDowngrade ? activeBtnSx : disabledBtnSx}>Downgrade</Button>
+                <Button variant="outlined" disabled={!this.props.canDowngrade} onClick={(e) => this.props.upgradeBuilding(e, -1)} sx={btnSx}>Downgrade</Button>
             </Grid>  : null}
         </Grid>
     }

@@ -469,9 +469,9 @@ export class Settlement {
     }
     upgradeBuilding(building, direction) {
         if (direction === 1) {
-            building.upgrade(this.resourceStorages, direction);
+            building.upgrade(this.resourceStorages);
         } else if (direction === -1 ) {
-            building.downgrade(this.resourceStorages, direction);
+            building.downgrade(this.resourceStorages);
         } else {
             throw Error("dont know what do");
         }
