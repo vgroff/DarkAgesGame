@@ -4,7 +4,6 @@ import { DraggableModal } from "../DraggableModal";
 import { Logger } from "../logger";
 import UIBase from "../UIBase";
 import { CustomTooltip, titleCase } from "../utils";
-import { BanditRaid } from "./banditRaid";
 import { BattleUI } from "./BattleUI";
 import { RaidReport, TributeReport } from "./RaidReport";
 
@@ -29,8 +28,9 @@ export class EventComponent extends UIBase {
             this.lastAutoOpened = event.lastTriggered;
             setTimeout(() => this.setModalOpen(true), 0); // Not allowed to change the state during a render
         }
-        if (event instanceof BanditRaid && event._battleState) {
-            return <BattleUI event={event} />; // Until the player closes the battle report
+        const { battle, tributePaid, raidSummary } = event.occurrence; // Only a bandit raid has these
+        if (battle) {
+            return <BattleUI event={event} onChange={() => this.forceUpdate()} />; // Until the player closes the battle report
         }
         const tooltipStyle = { textAlign: 'center', alignItems: "center", justifyContent: "center" };
         return <div>
@@ -41,15 +41,15 @@ export class EventComponent extends UIBase {
                 onClose={() => this.setModalOpen(false)}>
                 <div><Lines lines={event.getText()} /></div>
                 <br />
-                {!event.appliedChoice && event.getEventChoices().map((choice, i) =>
+                {event.getEventChoices().map((choice, i) =>
                     <div key={i}><CustomTooltip items={choice.getText()} style={tooltipStyle}>
                         <Button variant='outlined' onClick={() => event.applyChoice(choice)}>{choice.name}</Button>
                     </CustomTooltip></div>
                 )}
                 <br />
                 {event.appliedChoice && <div>You chose to: <Lines lines={event.appliedChoice.getText()} /></div>}
-                {event._tributePaid != null && <TributeReport gold={event._tributePaid} />}
-                {event._raidSummary && <RaidReport raid={event._raidSummary} />}
+                {tributePaid !== undefined && <TributeReport gold={tributePaid} />}
+                {raidSummary && <RaidReport raid={raidSummary} />}
                 <Button variant='outlined' onClick={() => this.setModalOpen(false)}>Close</Button>
             </DraggableModal>}
         </div>;

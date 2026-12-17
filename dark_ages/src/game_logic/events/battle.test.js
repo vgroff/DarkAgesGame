@@ -43,15 +43,15 @@ function startBattle(soldiers, seed) {
     return { game, event, settlement };
 }
 
-const getBattle = event => event._battleState;
+const getBattle = event => event.occurrence.battle;
 const getUnits = settlement => MilitaryUnits.allUnitNames.map(name => [name, settlement.resourceStorages.find(({ resource }) => resource.name === name).amount.baseValue])
     .filter(([, count]) => count > 0);
 
 /** The log as the player sees it, with the numbers filled in. */
 const readLog = event => getBattle(event).log.map(({ text, vars }) => text.replace(/\{(\w+)\}/g, (_, key) => roundNumber(vars[key].currentValue, vars[key].displayRound)));
 
-const readArmy = ({ bowStrength, meleeStrength, totalStrength, bowCount, meleeCount }) =>
-    ({ bow: [bowCount, roundNumber(bowStrength.currentValue, 2)], melee: [meleeCount, roundNumber(meleeStrength.currentValue, 2)], total: roundNumber(totalStrength.currentValue, 2) });
+const readArmy = ({ bows, melee, totalStrength }) =>
+    ({ bow: [bows.count, roundNumber(bows.strength.currentValue, 2)], melee: [melee.count, roundNumber(melee.strength.currentValue, 2)], total: roundNumber(totalStrength.currentValue, 2) });
 
 const repeat = (action, times) => Array(times).fill(action);
 
@@ -70,10 +70,10 @@ test('the armies: the weapons of the player, against bandits who are adapted to 
     expect(enemyArmy.strategySkill.currentValue).toBeCloseTo(0.1);
     expect(groundAdvantage.currentValue).toBe(0);
     const getUnitNames = variable => variable.modifiers.map(modifier => modifier.name).filter(name => name.includes('each'));
-    expect(getUnitNames(playerArmy.bowStrength)).toEqual(['4 war bows (×2.5 each)', '2 long bows (×4 each)']);
-    expect(getUnitNames(playerArmy.meleeStrength)).toEqual(['3 iron swords (×1.8 each)', '4 steel long swords (×10 each)']);
-    expect(getUnitNames(enemyArmy.bowStrength)).toEqual(['3 bandit shortbowmen (×1.2 each)']);
-    expect(getUnitNames(enemyArmy.meleeStrength)).toEqual(['6 bandit spearmen (×1.0 each)', '1 bandit swordsmen (×2.0 each)']);
+    expect(getUnitNames(playerArmy.bows.strength)).toEqual(['4 war bows (×2.5 each)', '2 long bows (×4 each)']);
+    expect(getUnitNames(playerArmy.melee.strength)).toEqual(['3 iron swords (×1.8 each)', '4 steel long swords (×10 each)']);
+    expect(getUnitNames(enemyArmy.bows.strength)).toEqual(['3 bandit shortbowmen (×1.2 each)']);
+    expect(getUnitNames(enemyArmy.melee.strength)).toEqual(['6 bandit spearmen (×1 each)', '1 bandit swordsmen (×2 each)']);
 });
 
 test('a victory', () => {
@@ -91,7 +91,7 @@ test('a victory', () => {
         'Melee round 5: Your forces have the upper hand. GA +45%. Attack: yours 10.9 vs enemy 4.8. 1 of your soldiers fell, 3 enemy soldiers fell.',
         '⚔ The bandits flee! Victory!',
     ]);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, totalCasualties: 7, totalDead: 3, totalInjured: 4, round: 6 });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, round: 6, report: { casualties: 7, dead: 3, injured: 4, raidSummary: null } });
     expect(readArmy(getBattle(event).playerArmy)).toEqual({ bow: [7, 8.4], melee: [4, 4.8], total: 13.2 });
     expect(readArmy(getBattle(event).enemyArmy)).toEqual({ bow: [0, 0], melee: [1, 1.2], total: 1.2 });
     expect(getUnits(settlement)).toEqual([['iron spears', 7], ['short bows', 8]]);
@@ -114,8 +114,8 @@ test('a defeat with only melee soldiers', () => {
         'Melee round 8: The enemy is pressing hard. GA -45%. Attack: yours 1.8 vs enemy 3.3. 1 of your soldiers fell, 0 enemy soldiers fell.',
         '💀 The battle drags on — your forces are exhausted and retreat.',
     ]);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: false, totalCasualties: 12, totalDead: 5, totalInjured: 7,
-        raidSummary: { buildingsDestroyed: ["lumberjack's hut", 'hunting cabin', 'farm'], civilianDeaths: 3 } });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: false,
+        report: { casualties: 12, dead: 5, injured: 7, raidSummary: { buildingsDestroyed: ["lumberjack's hut", 'hunting cabin', 'farm'], civilianDeaths: 3 } } });
     expect(getUnits(settlement)).toEqual([['stone spears', 9]]);
     expect(settlement.populationSizeInternal.baseValue).toBeCloseTo(population - 5 - 3);
 });
@@ -133,7 +133,7 @@ test('only archers: they can win the melee without any losses', () => {
         'Melee round 6: Your forces have the upper hand. Attack: yours 5.8 vs enemy 2.2. 0 of your soldiers fell, 1 enemy soldiers fell.',
         '⚔ The bandits flee! Victory!',
     ]);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, totalCasualties: 0, totalDead: 0, totalInjured: 0 });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: true, report: { casualties: 0, dead: 0, injured: 0 } });
 });
 
 test('manoeuvres', () => {
@@ -158,13 +158,13 @@ test('without soldiers the battle is lost at once', () => {
     const { event } = startBattle({}, 1);
     fight(event, ['move_in']);
     expect(readLog(event).slice(-1)).toEqual(['💀 Your forces are overwhelmed!']);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: false, raidSummary: { civilianDeaths: 4 } });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: false, report: { raidSummary: { civilianDeaths: 4 } } });
 });
 
 test('fleeing', () => {
     const { game, event, settlement } = startBattle({ 'iron spears': 5 }, 1);
     fight(event, ['flee']);
-    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: true, totalCasualties: 0, raidSummary: { civilianDeaths: 7 } });
+    expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: true, report: { casualties: 0, raidSummary: { civilianDeaths: 7 } } });
     expect(readLog(event)).toEqual([]);
     expect(getUnits(settlement)).toEqual([['iron spears', 5]]);
     const getModifiers = variable => variable.modifiers.filter(modifier => /battle|victory/.test(modifier.name)).map(modifier => modifier.name);
@@ -172,5 +172,5 @@ test('fleeing', () => {
         .toEqual(['mourning battle losses', 'injuries from battle', 'fled from battle']);
     expect(game.gameClock.currentValue).toBe(0);
     event.advanceBattle('flee'); // Nothing happens, it is over
-    expect(getBattle(event).raidSummary.civilianDeaths).toBe(7);
+    expect(getBattle(event).report.raidSummary.civilianDeaths).toBe(7);
 });

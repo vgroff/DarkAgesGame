@@ -247,9 +247,9 @@ describe('BanditRaid', () => {
     function fight(game, strength) {
         const event = fireEvent(game, 'bandit raid');
         choose(event, 'Fight them off');
-        event._battleState.enemyArmy.meleeStrength.addModifier(new VariableModifier({ startingValue: 1/strength, type: multiplication }));
+        event.occurrence.battle.enemyArmy.melee.strength.addModifier(new VariableModifier({ startingValue: 1/strength, type: multiplication }));
         event.advanceBattle('move_in');
-        for (let i = 0; i < 20 && !event._battleState.ended; i++) event.advanceBattle('clash');
+        for (let i = 0; i < 20 && !event.occurrence.battle.ended; i++) event.advanceBattle('clash');
         return event;
     }
 
@@ -274,8 +274,8 @@ describe('BanditRaid', () => {
         const before = settlement.populationSizeInternal.currentValue;
         const event = fireEvent(game, 'bandit raid');
         choose(event, 'Do nothing');
-        expect(event._raidSummary.civilianDeaths).toBeGreaterThan(0);
-        expect(settlement.populationSizeInternal.baseValue).toBeCloseTo(before - event._raidSummary.civilianDeaths);
+        expect(event.occurrence.raidSummary.civilianDeaths).toBeGreaterThan(0);
+        expect(settlement.populationSizeInternal.baseValue).toBeCloseTo(before - event.occurrence.raidSummary.civilianDeaths);
     });
 
     test.each([
@@ -284,24 +284,24 @@ describe('BanditRaid', () => {
         const { game, settlement } = makeRaidGame(deathRate);
         const [soldiers, population] = [countSoldiers(settlement), settlement.populationSizeInternal.baseValue];
         const event = fight(game, strength);
-        const { playerWon, totalCasualties, totalDead, totalInjured, raidSummary } = event._battleState;
+        const { playerWon, report: { casualties, dead, injured, raidSummary } } = event.occurrence.battle;
         expect(playerWon).toBe(result === 'won');
-        expect(totalCasualties).toBeGreaterThan(0);
-        expect(totalDead).toBe(Math.round(totalCasualties*deathRate));
-        expect(totalDead + totalInjured).toBe(totalCasualties);
-        expect(countSoldiers(settlement)).toBe(soldiers - totalDead);
+        expect(casualties).toBeGreaterThan(0);
+        expect(dead).toBe(Math.round(casualties*deathRate));
+        expect(dead + injured).toBe(casualties);
+        expect(countSoldiers(settlement)).toBe(soldiers - dead);
         expectStrengthToMatchUnits(settlement);
         const civilianDeaths = raidSummary ? raidSummary.civilianDeaths : 0;
         // A day's growth is less than 0.5
-        expect(Math.abs(settlement.populationSizeInternal.baseValue - (population - totalDead - civilianDeaths))).toBeLessThan(0.5);
+        expect(Math.abs(settlement.populationSizeInternal.baseValue - (population - dead - civilianDeaths))).toBeLessThan(0.5);
     });
 
     test('only melee soldiers die if there were no archers among the casualties', () => {
         const { game, settlement } = makeRaidGame(1);
         const event = fight(game, 1.5);
-        expect(event._battleState.totalPlayerBowDead).toBe(0);
+        expect(event.occurrence.battle.playerArmy.bows.fallen).toBe(0);
         expect(getAmount(settlement, Resources.shortbowmen)).toBe(4);
-        expect(getAmount(settlement, Resources.ironSpears)).toBe(6 - event._battleState.totalDead);
+        expect(getAmount(settlement, Resources.ironSpears)).toBe(6 - event.occurrence.battle.report.dead);
     });
 
     test('fleeing shows the report, and the clock runs again once it is closed', () => {
@@ -310,8 +310,8 @@ describe('BanditRaid', () => {
         choose(event, 'Fight them off');
         render(<EventComponent event={event} />);
         fireClick.click(screen.getByText('Flee'));
-        expect(event._battleState.playerFled).toBe(true);
-        expect(event._battleState.raidSummary.civilianDeaths).toBeGreaterThan(0);
+        expect(event.occurrence.battle.playerFled).toBe(true);
+        expect(event.occurrence.battle.report.raidSummary.civilianDeaths).toBeGreaterThan(0);
         expect(game.gameClock.isForceStopped()).toBe(true);
         fireClick.click(screen.getByText('Close battle report'));
         expect(game.gameClock.isForceStopped()).toBe(false);
@@ -322,10 +322,11 @@ describe('BanditRaid', () => {
         const { game } = makeRaidGame();
         const event = fireEvent(game, 'bandit raid');
         choose(event, choice);
-        expect(event._tributePaid !== null || event._raidSummary !== null).toBe(true);
+        expect(event.occurrence.tributePaid || event.occurrence.raidSummary).toBeTruthy();
         tick(game, 2);
         fireEvent(game, 'bandit raid');
-        expect([event._tributePaid, event._raidSummary, event._battleState]).toEqual([null, null, null]);
+        const { tributePaid, raidSummary, battle } = event.occurrence;
+        expect([tributePaid, raidSummary, battle]).toEqual([undefined, undefined, undefined]);
     });
 });
 
