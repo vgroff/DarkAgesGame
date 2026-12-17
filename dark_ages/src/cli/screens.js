@@ -5,6 +5,7 @@
 import React from 'react';
 import { BattleUI } from '../game_logic/events/BattleUI';
 import { RaidReport, TributeReport } from '../game_logic/events/RaidReport';
+import { LEADER_PRESETS } from '../game_logic/character';
 import { CharacterComponent } from '../game_logic/characterUI';
 import HUD from '../game_logic/hud';
 import { canMake, getEventChoices, getTradeGoods, playerActions } from '../game_logic/playerActions';
@@ -159,24 +160,34 @@ export function showNeighbours(game) {
     ].join('\n')).join('\n\n');
 }
 
+/** A trait with its tooltip on one line. The first line of the tooltip is only the name. */
+const showTrait = trait => `${titleCase(trait.name)}: ${trait.getText().slice(1).map(line => String(line).trim()).join('; ')}`;
+const splitCamelCase = text => text.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+
+/** The character screen, with the tooltips of the traits, which the screen only shows on hovering */
 export function showCharacter(game) {
     const character = game.playerCharacter;
+    const { faction } = character;
     const { text } = readScreen(CharacterComponent, { character, game, setSelected: () => {} });
-    const traits = Object.entries(character.traitGroups).map(([group, { choices, trait }]) => {
-        const options = choices.map(Trait => {
-            const option = new Trait();
-            const isChosen = trait instanceof Trait;
-            return `    ${isChosen ? '[x]' : '[ ]'} ${titleCase(option.name)}: ${option.getText().slice(1).map(line => line.trim()).join('; ')}`;
-        });
-        return `  ${titleCase(splitCamelCase(group))}:\n${options.join('\n')}`;
-    });
+    const skills = tidy(text).match(/\nSkills\n[\s\S]*?\nFaction\n/); // Skills and attributes, as the screen shows them
+    const personal = Object.entries(character.traitGroups).map(([group, { choices, trait }]) => [
+        `  ${titleCase(splitCamelCase(group))}:`,
+        ...choices.map(Trait => `    ${trait instanceof Trait ? '[x]' : '[ ]'} ${showTrait(new Trait())}`),
+    ].join('\n'));
+    const privileges = faction.privileges.map(({ name, num, traits }) =>
+        `  ${titleCase(name)}: ${num}/${traits.length}${num > 0 ? `, now ${showTrait(traits[num - 1])}` : ''}`);
     return [
-        tidy(text).replace(/\nPersonal Traits[\s\S]*?\nSkills/, '\nSkills'), // The lists of traits are shown below, with what they do
-        'Personal traits (choose with: trait <name>, or all five at once with: preset <name>)',
-        ...traits,
-    ].join('\n');
+        `Name: ${character.name} · Culture: ${titleCase(character.culture.name)} · Religion: ${titleCase(character.religion.name)}`,
+        `Cultural traits:\n${(character.culture.lastTraits || []).map(trait => `  ${showTrait(trait)}`).join('\n')}`,
+        `Religious traits:\n${(character.religion.lastTraits || []).map(trait => `  ${showTrait(trait)}`).join('\n')}`,
+        skills ? skills[0].replace(/\nFaction\n$/, '').trim() : '',
+        `Faction: ${faction.name}. Privileges (at most ${faction.numPrivilegesAllowed}; change with: privilege <noble|citizen|clergy> <+1|-1>, then privilege confirm):`,
+        ...privileges,
+        'Personal traits (choose with: trait <name>, or all five at once with: preset <name>):',
+        ...personal,
+        `Presets: ${LEADER_PRESETS.map(({ name, description }) => `\n  ${name}: ${description}`).join('')}`,
+    ].filter(Boolean).join('\n');
 }
-const splitCamelCase = text => text.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 
 export function showResearch(game) {
     const { faction } = game.playerCharacter;
@@ -212,15 +223,17 @@ export function showEvent(game, event) {
 export const getActiveEvents = game => getPlayerSettlement(game).settlementEvents.filter(event => event.isActive() || event.occurrence.battle);
 
 /** Messages that haven't been closed yet, and events that haven't been read */
-export function showUnread(game) {
+export function showUnread(game, alreadyShown = []) {
     const lines = game.gameMessages.map(message => `Message: ${message}`);
-    getActiveEvents(game).filter(event => !event.read || getEventChoices(event).length > 0 || event.occurrence.battle)
+    getActiveEvents(game).filter(event => !alreadyShown.includes(event))
+        .filter(event => !event.read || getEventChoices(event).length > 0 || event.occurrence.battle)
         .forEach(event => lines.push(showEvent(game, event)));
     return lines.join('\n');
 }
 
 export function showMessageLog(game, count) {
-    return game.messageLog.slice(-count).map(({ text, day }) => `Day ${day}: ${text}`).join('\n') || 'No messages yet.';
+    // The day as the top bar shows it
+    return game.messageLog.slice(-count).map(({ text, day }) => `${game.gameClock.timeTranslator(day).text}: ${text}`).join('\n') || 'No messages yet.';
 }
 
 // ─── Everything at once ───────────────────────────────────────────────────────

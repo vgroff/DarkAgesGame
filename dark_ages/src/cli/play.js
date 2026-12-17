@@ -11,6 +11,8 @@ console.log = console.info = console.debug = () => {};
 const { main } = require('./main');
 
 const { output, exitCode, timing } = main(process.argv.slice(2));
+// "play.js ... | head" closes the pipe early. The game file is saved already, so that is fine.
+process.stdout.on('error', error => { if (error.code !== 'EPIPE') throw error; });
 process.stdout.write(output + '\n');
 if (process.argv.includes('--timing')) {
     process.stderr.write(`Played ${timing.moves} moves and ${timing.days} days again in ${Math.round(timing.replay)} ms; `

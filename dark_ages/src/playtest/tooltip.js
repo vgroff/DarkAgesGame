@@ -54,7 +54,8 @@ export function elementToText(node, visitor = {}) {
     const fontSize = props.style && props.style.fontSize;
     const inner = fontSize === undefined ? visitor : { ...visitor, isHidden: fontSize === 0 };
     const text = elementToText(props.label, inner) + elementToText(props.children, inner);
-    if (!BLOCK_ELEMENTS.has(type)) return text;
+    const isBlock = BLOCK_ELEMENTS.has(type) || (props.style && props.style.display === 'block');
+    if (!isBlock) return text;
     return (visitor.blocksOnOwnLines ? '\n' : '') + text + '\n';
 }
 

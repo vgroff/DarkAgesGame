@@ -7,10 +7,10 @@ import path from 'path';
 import { execSync } from 'child_process';
 import { formatProblem } from '../playtest/problem';
 import {
-    ACTIONS, GAME_COMMANDS, MAX_DAYS_UNTIL_EVENT, SCREENS, TUTORIAL_INTRO, showHelp, showSettlementHeader, showTopBar, showUnread,
+    ACTIONS, GAME_COMMANDS, MAX_DAYS_UNTIL_EVENT, SCREENS, TUTORIAL_INTRO, showEvent, showHelp, showSettlementHeader, showTopBar, showUnread,
 } from './commands';
 import { readNumber } from './names';
-import { getPlayerSettlement, showStatus, showTutorial } from './screens';
+import { getActiveEvents, getPlayerSettlement, showStatus, showTutorial } from './screens';
 import { CliError, Session, createGameFile } from './session';
 
 const OPTIONS_WITH_VALUE = ['game', 'seed', 'scenario', 'terrain', 'difficulty', 'depth'];
@@ -64,8 +64,8 @@ function showProblems(problems) {
 }
 
 /** The output after an action or a day: the pop-ups that are open now */
-function showAfterwards(session) {
-    const unread = showUnread(session.game);
+function showAfterwards(session, alreadyShown) {
+    const unread = showUnread(session.game, alreadyShown);
     return unread ? `\n${unread}` : '';
 }
 
@@ -105,8 +105,12 @@ function doAction(session, command, words, typed) {
             break;
         }
     }
-    if (lines.length === 0) lines.push('Done.');
-    return lines.join('\n') + showAfterwards(session);
+    if (lines.length === 0) lines.push('Done.', showTopBar(session.game), showSettlementHeader(getPlayerSettlement(session.game))); // What most actions change
+    // What came of a choice or a move in a battle, as the pop-up shows it then
+    const eventNames = new Set(moves.filter(({ type }) => ['chooseForEvent', 'battleMove', 'closeBattleReport'].includes(type)).map(({ event }) => event));
+    const events = getActiveEvents(session.game).filter(event => eventNames.has(event.name));
+    const shown = events.map(event => `\n${showEvent(session.game, event)}`).join('');
+    return lines.join('\n') + shown + showAfterwards(session, events);
 }
 
 /**

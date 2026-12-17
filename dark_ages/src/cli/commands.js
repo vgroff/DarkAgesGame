@@ -9,7 +9,7 @@ import { Resources } from '../game_logic/settlement/resource';
 import { titleCase } from '../game_logic/utils';
 import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
-import { inspectVariable } from '../playtest/tooltip';
+import { elementToText, inspectVariable } from '../playtest/tooltip';
 import { findVariable, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
 import { findOption, readNumber, simplify, splitNumber } from './names';
 import {
@@ -254,14 +254,26 @@ function inspect(game, text, { depth = 1, list = false }) {
         const others = game.settlements.slice(1).map(({ name }) => `${name.toLowerCase()}/`);
         const allPaths = searchPaths(game, text);
         const ownPaths = allPaths.filter(path => !others.some(prefix => path.startsWith(prefix)));
-        const paths = ownPaths.length > 0 ? ownPaths : allPaths;
-        if (paths.length === 0) throw new CliError(`Nothing is called "${text}". Try one word, or: inspect --list`);
+        const preferred = ownPaths.length > 0 ? ownPaths : allPaths;
+        // "food/amount": the paths that end with what was typed
+        const typedEnd = text.split('/').map(simplify).join('/');
+        const ending = preferred.filter(path => path.split('/').map(simplify).join('/').endsWith(typedEnd));
+        const paths = ending.length > 0 ? ending : preferred;
+        if (paths.length === 0) return inspectEvent(game, text);
         if (paths.length > 1 && !paths.some(path => simplify(path.split('/').pop()) === simplify(text))) {
             return `"${text}" could be:\n${paths.slice(0, 30).map(path => `  ${path}`).join('\n')}${paths.length > 30 ? `\n  ... and ${paths.length - 30} more` : ''}`;
         }
         found = findVariable(game, paths.find(path => simplify(path.split('/').pop()) === simplify(text)) || paths[0]);
     }
     return `${found.path}\n${inspectVariable(found.variable, { depth: Number(depth) })}`;
+}
+
+/** Events aren't Variables, but some have a tooltip on screen, like "Harvest this year" in the top bar */
+function inspectEvent(game, text) {
+    const events = [game.harvestEvent, ...getPlayerSettlement(game).settlementEvents];
+    const event = events.find(({ name }) => simplify(name).includes(simplify(text)));
+    if (!event) throw new CliError(`Nothing is called "${text}". Try one word, or: inspect --list`);
+    return event.getText().map(line => elementToText(line).trim()).join('\n');
 }
 
 /** The moves as they are saved in the game file, by day as the game shows it */
@@ -360,7 +372,8 @@ export function showHelp(topic) {
         if (!command) throw new CliError(`There is no command "${topic}". Type: help`);
         return `${command.usage || topic}\n  ${command.help}`;
     }
-    const list = commands => Object.entries(commands).map(([name, { usage, help }]) => `  ${(usage || name).padEnd(44)} ${help}`).join('\n');
+    // The help under the usage, because some usages are long
+    const list = commands => Object.entries(commands).map(([name, { usage, help }]) => `  ${usage || name}\n      ${help}`).join('\n');
     return [
         'Dark Ages on the command line. Every command is: node <path to dark_ages>/src/cli/play.js <command> [--game <file>]',
         'The game is kept in game.json in the folder you are in, unless you give --game <file>.',
