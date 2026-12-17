@@ -810,6 +810,9 @@ Uppercases first character only. Does not handle multi-word strings.
 ### `percentagize(amount)`
 `roundNumber((amount - 1) * 100, 1)` — converts a multiplier (e.g. 1.05) to a percentage string ("5").
 
+### `describeChange(what, amount, isFactor = true)`
+The text of every effect (bonuses, traits, events, research): "Increase productivity of farm by 15%", or "Decrease ... by 15%" when it is negative. `isFactor` false for amounts that are added ("Decrease size of farm by 1").
+
 ### `randomRange(low, high)`
 `low + (high - low) * Math.random()`
 

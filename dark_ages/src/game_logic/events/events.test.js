@@ -194,7 +194,7 @@ describe('MineShaftCollapse', () => {
     test('never destroys more shafts than there are', () => {
         const { game, mine } = makeGameWithMine(1, 0);
         const event = fireEvent(game, 'iron mine shaft collapse');
-        expect(event.getEventChoices()[0].getText()).toContain('Change size of iron mine by -1');
+        expect(event.getEventChoices()[0].getText()).toContain('Decrease size of iron mine by 1');
         choose(event, 'Destroy the dangerous shafts');
         expect(mine.size.currentValue).toBe(0);
     });
@@ -469,27 +469,27 @@ const header = (name, days) => `Event ${name} will last for ${days} days and has
 describe('what an event does', () => {
     // [event, roll, days, what it says (apart from the header), effects, what is left after the last day]
     test.each([
-        ['crop blight', 0.5, 6, ['Increase productivity of farm by -20%'], ['farm: effect of crop blight = 0.8'], []],
-        ['local miracle', 0.5, 18, ['Happiness changed by 0.2 for up to 18 days'], ['happiness: effect of local miracle = 0.2'], []],
+        ['crop blight', 0.5, 6, ['Decrease productivity of farm by 20%'], ['farm: effect of crop blight = 0.8'], []],
+        ['local miracle', 0.5, 18, ['Increase happiness by 0.2 for up to 18 days'], ['happiness: effect of local miracle = 0.2'], []],
         ['iron mine shaft collapse', 0.5, 1,
-            ['Change population of settlement by -2', 'Happiness changed by -0.03 for up to 12 days'],
+            ['Decrease population of the settlement by 2', 'Decrease happiness by 0.03 for up to 12 days'],
             ['happiness: grieving death from mine collapse = -0.03', 'population -2'], ['happiness: grieving death from mine collapse = -0.027']],
-        ['fire!', 0.01, 1, ['Change size of farm by -1'], ['buildings -1'], []],
-        ['fire!', 0.1, 1, ['Change size of farm by -1'], ['buildings -1'], []],
+        ['fire!', 0.01, 1, ['Decrease size of farm by 1'], ['buildings -1'], []],
+        ['fire!', 0.1, 1, ['Decrease size of farm by 1'], ['buildings -1'], []],
         ['fire!', 0.9, 1,
-            ['Change size of library by -1', 'Change population of settlement by -2', 'Happiness changed by -0.04 for up to 18 days'],
+            ['Decrease size of library by 1', 'Decrease population of the settlement by 2', 'Decrease happiness by 0.04 for up to 18 days'],
             ['happiness: grieving death from fire = -0.04', 'population -2', 'buildings -1'], ['happiness: grieving death from fire = -0.038']],
         ['fire!', 0.2, 1,
-            ['Change size of Mud Huts by -3', 'Change population of settlement by -10', 'Happiness changed by -0.08 for up to 18 days'],
+            ['Decrease size of Mud Huts by 3', 'Decrease population of the settlement by 10', 'Decrease happiness by 0.08 for up to 18 days'],
             ['happiness: grieving death from fire = -0.08', 'population -10', 'buildings -3'], ['happiness: grieving death from fire = -0.076']],
         ['warm spell', 0.5, 6,
-            ['Happiness changed by 0.08 for up to 6 days', 'Coal demand changed by -30% '],
+            ['Increase happiness by 0.08 for up to 6 days', 'Decrease coal demand by 30%'],
             ['happiness: warm spell happiness = 0.08', 'coal demand: warm spell coal reduction = 0.7'], []],
-        ['merchant boom', 0.5, 4, ['Trade factor changed by 0.3 '], ['trade factor: merchant boom trade factor = 0.3'], []],
+        ['merchant boom', 0.5, 4, ['Increase trade factor by 0.3'], ['trade factor: merchant boom trade factor = 0.3'], []],
         ['hunting game surplus', 0.5, 6, ['Increase productivity of hunting cabin by 30%'], ['hunting cabin: hunting game surplus = 1.3'], []],
-        ['dry hunting lands', 0.5, 8, ['Increase productivity of hunting cabin by -50%'], ['hunting cabin: dry hunting lands = 0.5'], []],
+        ['dry hunting lands', 0.5, 8, ['Decrease productivity of hunting cabin by 50%'], ['hunting cabin: dry hunting lands = 0.5'], []],
         ['blizzard', 0.5, 3,
-            ['Increase productivity of farm by -25%', 'Productivity changed by -15% ', 'Coal demand changed by 1 ', 'Trade factor changed by -0.5 '],
+            ['Decrease productivity of farm by 25%', 'Decrease productivity by 15%', 'Increase coal demand by 1', 'Decrease trade factor by 0.5'],
             ['productivity: blizzard productivity penalty = 0.85', 'trade factor: blizzard trade penalty = -0.5',
                 'coal demand: blizzard coal demand = 1', 'farm: blizzard farm penalty = 0.75'], []],
         ['nomads arrive', 0.5, 1, [], [], []],
@@ -506,21 +506,21 @@ describe('what an event does', () => {
     // The flavour text comes before the header
     test.each([
         ['pestilence', 0.01, 5, ['A mild illness is spreading through the settlement. Severity: mild (1/3) — health reduced to 82% for 5 days.',
-            'Health changed by -18% '], ['health: pestilence = 0.82']],
+            'Decrease health by 18%'], ['health: pestilence = 0.82']],
         ['pestilence', 0.4, 6, ['A serious pestilence has broken out. Severity: moderate (2/3) — health reduced to 64% for 6 days.',
-            'Health changed by -36% '], ['health: pestilence = 0.64']],
+            'Decrease health by 36%'], ['health: pestilence = 0.64']],
         ['pestilence', 0.5, 6, ['A serious pestilence has broken out. Severity: moderate (2/3) — health reduced to 14% for 6 days.',
-            'Health changed by -86.1% '], ['health: pestilence = 0.139']],
+            'Decrease health by 86.1%'], ['health: pestilence = 0.139']],
         ['pestilence', 0.99, 7, ['A devastating plague has struck the settlement. Severity: severe (3/3) — health reduced to 9% for 7 days.',
-            'Health changed by -90.7% '], ['health: pestilence = 0.093']],
+            'Decrease health by 90.7%'], ['health: pestilence = 0.093']],
         ['wolf attack', 0.1, 1, ['Some wolves attacked and we got lucky, no one was hurt'], []],
-        ['wolf attack', 0.3, 1, ['Some wolves attacked and they killed some villagers', 'Change population of settlement by -1',
-            'Happiness changed by -5% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.95', 'population -1']],
-        ['wolf attack', 0.99, 1, ['Some wolves attacked and they killed some villagers', 'Change population of settlement by -4',
-            'Happiness changed by -15% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.85', 'population -4']],
-        ['wolf attack', 0.5, 1, ['Some wolves attacked and they killed some villagers', 'Change population of settlement by -6',
-            'Happiness changed by -25% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.75', 'population -6']],
-        ['court intrigue', 0.5, 1, ['Some nobles are plotting to acquire more power', 'Local legitimacy changed by -5% for up to 60 days'],
+        ['wolf attack', 0.3, 1, ['Some wolves attacked and they killed some villagers', 'Decrease population of the settlement by 1',
+            'Decrease happiness by 5% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.95', 'population -1']],
+        ['wolf attack', 0.99, 1, ['Some wolves attacked and they killed some villagers', 'Decrease population of the settlement by 4',
+            'Decrease happiness by 15% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.85', 'population -4']],
+        ['wolf attack', 0.5, 1, ['Some wolves attacked and they killed some villagers', 'Decrease population of the settlement by 6',
+            'Decrease happiness by 25% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.75', 'population -6']],
+        ['court intrigue', 0.5, 1, ['Some nobles are plotting to acquire more power', 'Decrease local legitimacy by 5% for up to 60 days'],
             ['legitimacy: plotting nobles = 0.95']],
         ['rats in storage', 0.5, 1, ['Rats got into the food stores and ate 15 units of food.'], ['food -15']],
     ])('%s, rolling %d', (name, roll, days, [flavour, ...text], effects) => {
@@ -539,50 +539,50 @@ describe('what a choice does', () => {
     test.each([
         ['crop blight', 'Wait it out', NO_ROLL, [], [], 6],
         ['crop blight', 'Destroy some fields to limit the damage', NO_ROLL,
-            ['Change size of farm by -1', 'Change event duration by -50%'], ['buildings -1'], 3],
-        ['iron mine shaft collapse', 'Destroy the dangerous shafts', NO_ROLL, ['Change size of iron mine by -4'], ['buildings -4'], 1],
-        ['iron mine shaft collapse', 'Do nothing', NO_ROLL, ['Happiness changed by -0.05 for up to 18 days'],
+            ['Decrease size of farm by 1', 'Decrease event duration by 50%'], ['buildings -1'], 3],
+        ['iron mine shaft collapse', 'Destroy the dangerous shafts', NO_ROLL, ['Decrease size of iron mine by 4'], ['buildings -4'], 1],
+        ['iron mine shaft collapse', 'Do nothing', NO_ROLL, ['Decrease happiness by 0.05 for up to 18 days'],
             ['happiness: dissapointed at response to mine collapse = -0.05'], 1],
-        ['pestilence', 'Do nothing', NO_ROLL, ['Health changed by -30% '], ['health: pestilence spreading = 0.7'], 6],
+        ['pestilence', 'Do nothing', NO_ROLL, ['Decrease health by 30%'], ['health: pestilence spreading = 0.7'], 6],
         ['pestilence', 'Quarantine the sick', NO_ROLL,
-            ['Productivity changed by -10% ', 'Health changed by -15% ', 'Change event duration by -15%'],
+            ['Decrease productivity by 10%', 'Decrease health by 15%', 'Decrease event duration by 15%'],
             ['health: pestilence slightly spreading = 0.85', 'productivity: the sick are quarantined = 0.9'], 6],
-        ['pestilence', 'Quarantine the sick and their families', NO_ROLL, ['Productivity changed by -30% ', 'Change event duration by -50%'],
+        ['pestilence', 'Quarantine the sick and their families', NO_ROLL, ['Decrease productivity by 30%', 'Decrease event duration by 50%'],
             ['productivity: the sick & their family quarantined = 0.7'], 3],
-        ['wolf attack', 'Do nothing', NO_ROLL, ['Happiness changed by -0.05 for up to 12 days'],
+        ['wolf attack', 'Do nothing', NO_ROLL, ['Decrease happiness by 0.05 for up to 12 days'],
             ['happiness: did nothing about wolf attack = -0.05'], 1],
         ['wolf attack', 'Hunt the wolves down', 0.1, ['Rolled major success', WOLVES_BANNED], [], 1],
         ['wolf attack', 'Hunt the wolves down', 0.5, ['Rolled success', WOLVES_BANNED], [], 1],
         ['wolf attack', 'Hunt the wolves down', 0.99, ['Rolled failure'], [], 1],
-        ['wolf attack', 'Hunt the wolves down', 0.65, ['Rolled major failure', 'Change population of settlement by -1'], ['population -1'], 1],
-        ['court intrigue', 'Do nothing', NO_ROLL, ['Productivity changed by -2% for up to 240 days'],
+        ['wolf attack', 'Hunt the wolves down', 0.65, ['Rolled major failure', 'Decrease population of the settlement by 1'], ['population -1'], 1],
+        ['court intrigue', 'Do nothing', NO_ROLL, ['Decrease productivity by 2% for up to 240 days'],
             ['productivity: nobles acquired more power during court intrigue = 0.98'], 1],
-        ['court intrigue', 'Negotiate with them', 0.05, ['Rolled major success', 'Local legitimacy changed by 0.1 for up to 180 days'],
+        ['court intrigue', 'Negotiate with them', 0.05, ['Rolled major success', 'Increase local legitimacy by 0.1 for up to 180 days'],
             ['legitimacy: consolidated power during court intrigue = 0.1'], 1],
         ['court intrigue', 'Negotiate with them', 0.25,
-            ['Rolled success', 'This event cannot fire for another 84 days', 'Local legitimacy changed by 0.05 for up to 180 days'],
+            ['Rolled success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.05 for up to 180 days'],
             ['legitimacy: negotiated with nobles during court intrigue = 0.05'], 1],
         ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure'], [], 1],
         ['court intrigue', 'Negotiate with them', 0.56,
-            ['Rolled major failure', 'Local legitimacy changed by -0.05 for up to 180 days', 'Productivity changed by -4% for up to 120 days'],
+            ['Rolled major failure', 'Decrease local legitimacy by 0.05 for up to 180 days', 'Decrease productivity by 4% for up to 120 days'],
             ['legitimacy: nobles acquire a lot more power during court intrigue = -0.05',
                 'productivity: nobles acquire a lot more power during court intrigue = 0.96'], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.05,
-            ['Rolled major success', 'This event cannot fire for another 210 days', 'Local legitimacy changed by 0.1 for up to 180 days'],
+            ['Rolled major success', 'This event cannot fire for another 210 days', 'Increase local legitimacy by 0.1 for up to 180 days'],
             ['legitimacy: majorly outmaneouvered the nobles during court intrigue = 0.1'], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.25,
-            ['Rolled success', 'This event cannot fire for another 126 days', 'Local legitimacy changed by 0.05 for up to 180 days'],
+            ['Rolled success', 'This event cannot fire for another 126 days', 'Increase local legitimacy by 0.05 for up to 180 days'],
             ['legitimacy: outmaneouvered the nobles during court intrigue = 0.05'], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.99, ['Rolled failure'], [], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.4,
-            ['Rolled major failure', 'Local legitimacy changed by -0.02 for up to 180 days'],
+            ['Rolled major failure', 'Decrease local legitimacy by 0.02 for up to 180 days'],
             ['legitimacy: outmaneouvered by the nobles during court intrigue = -0.02'], 1],
         ['rats in storage', 'Acknowledge', NO_ROLL, [], [], 1],
         ['nomads arrive', 'Take them in (+6 population)', NO_ROLL,
-            ['Change population of settlement by 6', 'Happiness changed by -0.05 for up to 3 days', 'Local legitimacy changed by -0.03 for up to 2 days'],
+            ['Increase population of the settlement by 6', 'Decrease happiness by 0.05 for up to 3 days', 'Decrease local legitimacy by 0.03 for up to 2 days'],
             ['happiness: disruption from nomads = -0.05', 'legitimacy: nobles unhappy about nomads = -0.03', 'population 6'], 1],
         ['nomads arrive', 'Send them away', NO_ROLL, [], [], 1],
-        ['bandit raid', 'Pay tribute (costs 48 gold)', NO_ROLL, ['Local legitimacy changed by -0.05 for up to 48 days'],
+        ['bandit raid', 'Pay tribute (costs 48 gold)', NO_ROLL, ['Decrease local legitimacy by 0.05 for up to 48 days'],
             ['legitimacy: seen as weak for paying tribute = -0.05', 'gold -48'], 1],
         ['bandit raid', 'Do nothing (they will raid)', NO_ROLL, [],
             ['happiness: mourning battle losses = -0.133', 'health: injuries from battle = -0.07', 'population -4', 'food -100', 'buildings -2'], 1],
@@ -597,7 +597,7 @@ describe('what a choice does', () => {
         const game = makeFixedGame(0.1);
         game.settlements[0].armyStrength.setNewBaseValue(100, 'test');
         const result = play(game, 'nomads arrive', 'Rob them (gain ~12 gold');
-        expect(result.chosen).toEqual(['Rob them (gain ~12 gold, reduces future nomad visits)', 'Local legitimacy changed by -0.04 for up to 24 days']);
+        expect(result.chosen).toEqual(['Rob them (gain ~12 gold, reduces future nomad visits)', 'Decrease local legitimacy by 0.04 for up to 24 days']);
         expect(result.choiceEffects).toEqual(['legitimacy: reputation for robbing nomads = -0.04', 'gold 12']);
     });
 
@@ -734,7 +734,7 @@ describe('what the player does before choosing counts', () => {
         const hunt = event.getEventChoices()[1];
         expect(hunt.getText()).toEqual(['Hunt the wolves down', 'There is a 60% of success which gives the following effects:',
             'This event cannot fire for another 144 days', '', 'There is also a 13.2% chance of major failure, which gives the following effects:',
-            'Change population of settlement by -1']);
+            'Decrease population of the settlement by 1']);
         strategy.setNewBaseValue(0.6, 'test');
         expect(hunt.getText()[1]).toContain('80%');
         Math.random.mockReturnValue(0.79);

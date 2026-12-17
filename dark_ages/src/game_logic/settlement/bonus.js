@@ -1,5 +1,5 @@
 import { VariableModifier, Variable, multiplication, addition, division, subtraction } from "../UIUtils";
-import { percentagize, roundNumber, titleCase } from "../utils";
+import { describeChange } from "../utils";
 
 /** Add a new modifier to a variable. Returns a function that removes it again. */
 export function addModifier(variable, modifierProps) {
@@ -136,15 +136,8 @@ export class SimpleSettlementModifier extends SettlementBonus {
         return addModifier(this.getVariable(settlement), {...amountProps, name: this.name, type: this.type});
     }
     getEffectText() {
-        let amount = this.amount instanceof Variable ? this.amount.currentValue : this.amount;
-        let name = this.variableHumanReadable || this.variableAccessor;
-        let numberText;
-        if (this.type === multiplication) {
-            numberText = percentagize(amount) + "%";
-        } else if (this.type === addition) {
-            numberText = roundNumber(amount, 2);
-        }
-        return `${titleCase(name)} changed by ${numberText} `;
+        const amount = this.amount instanceof Variable ? this.amount.currentValue : this.amount;
+        return describeChange(this.variableHumanReadable || this.variableAccessor, amount, this.type === multiplication);
     }
 };
 
@@ -196,8 +189,7 @@ export class SpecificBuildingProductivityBonus extends SettlementBonus {
         );
     }
     getEffectText() {
-        let percentage = percentagize(this.amount)
-        return `Increase productivity of ${this.buildingName} by ${percentage}%`;
+        return describeChange(`productivity of ${this.buildingName}`, this.amount);
     }
 };
 
@@ -215,8 +207,7 @@ export class SpecificBuildingEfficiencyBonus extends SettlementBonus {
         );
     }
     getEffectText() {
-        let percentage = percentagize(this.amount)
-        return `Increase efficiency of ${this.buildingName} by ${percentage}%`;
+        return describeChange(`efficiency of ${this.buildingName}`, this.amount);
     }
 };
 
@@ -236,7 +227,7 @@ export class SpecificBuildingMaxSizeBonus extends SettlementBonus {
         });
     }
     getEffectText() {
-        return `Increase maximum size of ${this.buildingName} by ${this.amount}`;
+        return describeChange(`maximum size of ${this.buildingName}`, this.amount, false);
     }
 };
 
@@ -253,7 +244,7 @@ export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
         building.forceNewSize(Math.max(0, building.size.currentValue + this.amount));
     }
     getEffectText() {
-        return `Change size of ${this.buildingName} by ${this.amount}`;
+        return describeChange(`size of ${this.buildingName}`, this.amount, false);
     }
 };
 
@@ -312,8 +303,7 @@ export class ChangePriceBonus extends SettlementBonus {
         return () => settlement.removeLocalPriceModifier(this.resource, modifier);
     }
     getEffectText() {
-        let percentage = percentagize(this.amount)
-        return `Change price of ${this.resource.name} by ${percentage}%`;
+        return describeChange(`price of ${this.resource.name}`, this.amount);
     }
 };
 
@@ -354,14 +344,8 @@ export class TemporaryModifierBonus extends SettlementBonus {
         // No undo function: an event often only lasts a day, but its effect should last the full duration
     }
     getEffectText() {
-        let name = this.variableHumanReadable || this.variableAccessor;
-        let numberText;
-        if (this.type === multiplication) {
-            numberText = percentagize(this.amount) + '%';
-        } else if (this.type === addition) {
-            numberText = roundNumber(this.amount, 2);
-        }
-        return `${titleCase(name)} changed by ${numberText} for up to ${this.duration} days`;
+        const name = this.variableHumanReadable || this.variableAccessor;
+        return `${describeChange(name, this.amount, this.type === multiplication)} for up to ${this.duration} days`;
     }
 };
 
@@ -401,7 +385,7 @@ export class ChangePopulationBonus extends SettlementBonus {
         settlement.populationSizeInternal.setNewBaseValue(settlement.populationSizeInternal.currentValue + this.amount, this.name);
     }
     getEffectText() {
-        return `Change population of settlement by ${this.amount}`;
+        return describeChange('population of the settlement', this.amount, false);
     }
 };
 
@@ -429,14 +413,7 @@ export class SimpleCharacterModifier extends CharacterBonus {
         return addModifier(character[this.variableAccessor], {startingValue: this.amount, name: this.name, type: this.type});
     }
     getEffectText() {
-        let name = this.variableHumanReadable || this.variableAccessor;
-        let numberText;
-        if (this.type === multiplication) {
-            numberText = percentagize(this.amount) + "%";
-        } else if (this.type === addition) {
-            numberText = roundNumber(this.amount, 2);
-        }
-        return `${titleCase(name)} changed by ${numberText} `;
+        return describeChange(this.variableHumanReadable || this.variableAccessor, this.amount, this.type === multiplication);
     }
 };
 
@@ -482,14 +459,7 @@ export class TemporaryCharacterBonus extends CharacterBonus {
         // No undo function, it removes itself after the full duration
     }
     getEffectText() {
-        let name = this.variableAccessor;
-        let numberText;
-        if (this.type === multiplication) {
-            numberText = percentagize(this.amount) + '%';
-        } else if (this.type === addition) {
-            numberText = roundNumber(this.amount, 2);
-        }
-        return `${titleCase(name)} changed by ${numberText} for up to ${this.duration} days`;
+        return `${describeChange(this.variableAccessor, this.amount, this.type === multiplication)} for up to ${this.duration} days`;
     }
 };
 

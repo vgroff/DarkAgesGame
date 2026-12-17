@@ -62,7 +62,9 @@ function checkEffects(leader, effects) {
         const text = effect.getEffectText();
         // [text] is only there to see which one failed
         expect([text, Math.sign(variable.currentValue - before)]).toEqual([text, isImprovement ? 1 : -1]);
-        const [, number] = text.match(/(-?[\d.]+)%? *$/);
+        const [, word, size] = text.match(/^(Increase|Decrease) .* by ([\d.]+)%?$/);
+        expect([text, word]).toEqual([text, isImprovement ? 'Increase' : 'Decrease']);
+        const number = (word === 'Decrease' ? -1 : 1) * size;
         const change = type === addition ? variable.currentValue - before : (variable.currentValue / before - 1) * 100;
         // The text, happiness etc. are rounded, and a percentage of another trait also applies to what is added
         expect([text, Math.abs(change - number) < (type === addition ? 0.006 + 0.06 * Math.abs(number) : 0.8)]).toEqual([text, true]);
