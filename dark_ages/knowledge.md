@@ -568,9 +568,7 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - A `VariableComponent` that gets another Variable keeps showing the old one until it is rendered again, e.g. after choosing another settlement.
 - On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day. In `game.test.js`.
 - In a Custom Scenario, buildings that the preset doesn't mention (library, hunting cabin) are shown as "None" but have size 1, and the slider of the hunting cabin goes to 6 where the maximum is 3. In `ScenarioSelectUI.test.js`.
-- The description of the Marshlands says "good for lumber", but that bonus was removed. In `settlement/terrain.test.js`.
 - `Timer.unforceStopTimer()` with a reason that isn't there makes a running clock tick twice as fast. Nothing does this now. In `timer.test.js`.
-- **In a production build, forcing one event on day 1 forces all of them, and the chosen terrain is ignored** (`npm start` is fine). `forceEventsOnDayOne` and `TERRAIN_OPTIONS` use the names of the classes, and the build shortens those to the same letter. No terrain is recognised then, so the player always gets Marshlands. Use something other than the name of a class there, e.g. a static id.
 - If two things force the clock to stop at the same time, it doesn't start again by itself after both are done: the player has to press play.
 - A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members. Changing to another faction later throws too, as the traits of the old one are removed twice (in `character_traits.test.js`).
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.

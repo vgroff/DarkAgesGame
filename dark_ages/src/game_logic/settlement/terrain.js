@@ -38,12 +38,14 @@ TerrainComponent.defaultProps = {
 }
 
 export class NoTerrain extends Terrain {
+    static name = "NoTerrain";
     constructor() {
         super({name: "No Terrain", bonuses: []})
     }
 }
 
 export class Farmlands extends Terrain {
+    static name = "Farmlands";
     constructor() {
         super({name: "Farmlands", bonuses: [
             new AddNewBuildingBonus({buildingType: CoalPit, size: 0}),
@@ -55,6 +57,7 @@ export class Farmlands extends Terrain {
 }
 
 export class Woodlands extends Terrain {
+    static name = "Woodlands";
     constructor() {
         super({name: "Woodlands", bonuses: [
             new SpecificBuildingProductivityBonus({building: Farm.name, amount: 0.85}),
@@ -68,6 +71,7 @@ export class Woodlands extends Terrain {
 }
 
 export class Marshlands extends Terrain {
+    static name = "Marshlands";
     constructor() {
         super({name: "Marshlands", bonuses: [
             new AddNewBuildingBonus({buildingType: BogIronPit}),
@@ -81,6 +85,7 @@ export class Marshlands extends Terrain {
 }
 
 export class Mountains extends Terrain {
+    static name = "Mountains";
     constructor() {
         super({name: "Mountains", bonuses: [
             new AddNewBuildingBonus({buildingType: CoalMine, size: 1, unlocked: true}),

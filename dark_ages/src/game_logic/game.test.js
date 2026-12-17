@@ -11,6 +11,7 @@ import Game from './game';
 import { DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, SCENARIO_LIST, SCENARIOS, TERRAIN_OPTIONS } from './scenarios';
 import { Farm, Housing, Library, Quarry } from './settlement/building';
 import { Resources } from './settlement/resource';
+import * as terrains from './settlement/terrain';
 import { knownBug, setUpEnvironment, setValue, withSeededRandom } from './settlement/resourceTestHelpers';
 
 setUpEnvironment();
@@ -327,4 +328,12 @@ describe('The scenarios and difficulties that the player can choose', () => {
             expect(steps).toBeCloseTo(Math.round(steps)); // Otherwise the slider cannot reach its end
         });
     });
+});
+
+// Jest can't check a production build itself. That shortens the names of classes, except for those with a static name.
+test('the classes that scenarios find by their name have a static name', () => {
+    const classes = [...Object.entries(terrains).filter(([key]) => key !== 'TerrainComponent').map(([, type]) => type),
+        ...new Game().settlements[0].settlementEvents.map(event => event.constructor)];
+    expect(classes.length).toBeGreaterThan(15);
+    expect(classes.filter(type => !Object.keys(type).includes('name'))).toEqual([]);
 });

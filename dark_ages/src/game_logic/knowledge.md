@@ -509,6 +509,7 @@ Extend `Event`, pass the numbers to the constructor, and say in `occur()` what h
 
 ```js
 export class GoodOmen extends Event {
+    static name = "GoodOmen"; // So that scenarios can find it in a production build too
     constructor(props) {
         super({ name: "good omen", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
     }
