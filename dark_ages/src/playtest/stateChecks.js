@@ -15,6 +15,7 @@ import { describeVariable } from './variablePaths';
  * proportion (or 1, for small numbers), until it is right again.
  */
 const MAX_UNSETTLED = 0.1;
+export const NOT_SETTLED = 'Variables that change each other in a circle had not settled';
 
 /** Whether it is as expected, or only a bit off because a circle didn't settle. Remembers that for `key` in `unsettled`. */
 function isSettling(key, actual, expected, proportion, absolute, { isSettled, unsettled }) {
@@ -62,7 +63,8 @@ export function checkVariables(game, { variables }, report, progress) {
         }
         const tolerance = variable instanceof TrendingVariable ? 2e-3 : 1e-3; // Trending ones are rounded to 3 decimals
         if (!isSettling(variable, value, expected, 1e-3, tolerance, progress)) {
-            report({ check: 'outdated value', severity: 'error', about: describeVariable(game, variable), actual: value, expected, explanation: 'It does not match its own base value and modifiers.' });
+            report({ check: 'outdated value', severity: 'error', about: describeVariable(game, variable), actual: value, expected,
+                explanation: `It does not match its own base value and modifiers.${progress.isSettled ? '' : ` ${NOT_SETTLED}.`}` });
         }
         const { min, max } = variable;
         if (min && max && min.currentValue > max.currentValue + 1e-6) {

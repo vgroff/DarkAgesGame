@@ -21,12 +21,12 @@ Severities: `error` should never happen, `warning` probably shouldn't, `text` me
 - `stateChecks.js`: the game as it is now
   - numbers: NaN or infinite, outside their limits, different from their own base value and modifiers
   - people, workers, jobs, homes, soldiers, army strength
-  - stock: negative, more than fits, used without being there, not shared out by priority
+  - stock: negative, more than fits, used without being there, not shared out as `settlement/allocation.js` says (in rounds, the same part for everyone in a round, nothing left if someone gets less)
   - buildings: where the output goes, inputs that don't match the output
   - prices, tooltips with old lines, a clock that is stopped by nothing
 - `changeChecks.js`: what a day or an action changed
   - the new day starts with what the evening before promised
-  - goods and money only change by what is produced, used, traded, or one-off
+  - goods and money only change by what is produced, used, traded, or one-off; overflow is sold up to the trade limit and the rest is lost
   - an action costs what its text says. If refused it changes nothing, if allowed it changes something.
 - `effectChecks.js`: effects of traits, research and events are as big and last as long as their text says, and are mentioned at all
 - `textChecks.js`: every screen, tooltip and event text, for `undefined`, `NaN`, `[object Object]` and impossible chances
@@ -50,8 +50,9 @@ The same seed always gives the same game, until the code of the game changes.
 
 ## Good to know
 
-- **Variables that don't settle are fine.** Food, happiness, productivity and population change each other in a circle, and the game stops calculating after 10 rounds. Values up to 10% off are accepted when that happens, until they match again. Only an action or day of more than 2 seconds is reported.
+- **Variables that don't settle are fine.** Food, happiness, productivity and population change each other in a circle, and the game stops calculating after 10 rounds. Values up to 10% off are accepted when that happens, until they match again. When the allocation gives up and plans for the worst (`cautiousAfter` in `allocation.js`), it may share out less than there is, so the shares are not checked then. Only an action or day of more than 2 seconds is reported.
 - The numbers that the checks compare have a small tolerance (usually 0.1%), because `Variable` ignores changes below 0.002%.
 - `GameChecker` wraps a few methods of the game's objects (`aggregate`, `oneOffDemand`, `activate`...) to see what happens in the middle of a day. `detach()` puts them back.
+- The population goes to the next day before the storages (quirk 4.1). So on most days the stock, the treasury and the rebellion support start the new day a little differently from what was shown the evening before. That is reported as known, with the population change in the explanation; the check `day change` only stands out on days when the population stays the same.
 - The screens are read once a day, as that is the slowest part. Use `new GameChecker(game, { checkScreens: false })` to leave them out.
 - `checks.test.js` breaks the game on purpose, once for every check. Do that for a new check as well.

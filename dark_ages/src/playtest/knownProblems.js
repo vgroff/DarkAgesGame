@@ -6,8 +6,24 @@
  * "Known Bugs" is in the knowledge.md of dark_ages, and "here" means that these checks found it.
  */
 import { GROWTH_TOO, NEW_NUMBERS, NO_SPACE, POPULATION_FIRST } from './changeChecks';
+import { NOT_SETTLED } from './stateChecks';
 
 export const KNOWN_PROBLEMS = [
+    {
+        id: 'loop did not settle', where: 'Known Bugs, "the game can freeze"',
+        description: 'When Variables change each other in a circle, the game stops calculating after some rounds. Up to 10% off is accepted without a report, this is more.',
+        matches: ({ check, explanation }) => check === 'outdated value' && explanation.includes(NOT_SETTLED),
+    },
+    {
+        id: 'ration a hair below full', where: 'here',
+        description: 'Adding up steps of 0.1 can leave a ration at 0.9999999999999999. Then "more" is allowed, but the change to 1 is too small for Variable to notice, so nothing happens.',
+        matches: ({ check, about }) => check === 'action without effect' && /^"changeRation [\w ]+ 0\.\d+"$/.test(about),
+    },
+    {
+        id: 'soldiers disarmed when people die', where: 'here',
+        description: 'If an event kills people, and then there are more soldiers than people, soldiers are disarmed and their weapons go back to the storage. The text of the event only mentions the deaths.',
+        matches: ({ check, about }) => check === 'promised cost' && /^change of ([\w ]+ weaponry|[\w ]*(bows|spears|swords)) by "chooseForEvent /.test(about),
+    },
     {
         id: 'slow day', where: 'Known Bugs, "the game can freeze"',
         description: 'Population, rations, happiness and production can change each other for seconds before the game goes on.',
@@ -48,6 +64,11 @@ export const KNOWN_PROBLEMS = [
         id: 'old change of a stock', where: 'Known Bugs, Cumulator',
         description: 'The change behind a stock, e.g. "(+5)", is only calculated again when the stock at the end of the day changes. After paying for something it can stay the same (full, or 0), and then the old change is still there.',
         matches: ({ check }) => check === 'expected change',
+    },
+    {
+        id: 'upgrades destroy goods', where: 'quirks 4.8 and 4.9, here for the missing text',
+        description: 'An upgrade destroys the stock of the old product, a downgrade that of the new one. No text says so.',
+        matches: ({ check, about, actual, expected }) => check === 'promised cost' && /by "(upgrade|downgrade) /.test(about) && expected === 0 && actual < 0,
     },
     {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
