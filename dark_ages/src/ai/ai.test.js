@@ -7,19 +7,16 @@
  *   CI=true npx react-scripts test --watchAll=false --maxWorkers=2 --testPathPattern src/ai -u
  */
 
-import { DEFAULT_AI_PARAMS } from './aiParams.js';
+import { arrayToParams, DEFAULT_AI_PARAMS, paramsToArray } from './aiParams.js';
+import { runGA } from './geneticAlgorithm.js';
 import { HeadlessRunner } from './headlessRunner.js';
-import { TRAINING_SCENARIOS } from './trainingScenarios.js';
+import { scoreProduction } from './jobAllocator.js';
+import { seededRandom } from './random.js';
+import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenarios.js';
 
 // jsdom doesn't have these, and variable.js uses them
 global.URL.createObjectURL = () => 'blob:mock';
 global.URL.revokeObjectURL = () => {};
-
-const ALLOCATORS = {
-    standard: {},
-    cost: { useCostAdjustedAllocation: true, costAdjustedMode: 'cost' },
-    delta: { useCostAdjustedAllocation: true, costAdjustedMode: 'delta' },
-};
 
 /** Build a game, let the AI assign the workers, and run check(settlement, runner) on the result. */
 function withAllocation(scenario, params, check) {
@@ -40,8 +37,8 @@ function describeJobs(settlement) {
 }
 
 describe('allocateJobs', () => {
-    test.each(Object.keys(ALLOCATORS))('%s allocator: allocations on the training scenarios', name => {
-        const params = { ...DEFAULT_AI_PARAMS, ...ALLOCATORS[name] };
+    test.each(['standard', 'cost', 'delta'])('%s allocator: allocations on the training scenarios', allocator => {
+        const params = { ...DEFAULT_AI_PARAMS, allocator };
         const allocations = Object.fromEntries(TRAINING_SCENARIOS.map(scenario =>
             [scenario.id, withAllocation(scenario, params, describeJobs)]
         ));
@@ -67,4 +64,39 @@ describe('allocateJobs', () => {
             });
         }
     });
+});
+
+test('scoreProduction', () => {
+    const coal = { name: 'coal' };
+    const wood = { name: 'wood' };
+    const settlement = {
+        populationSizeExternal: { currentValue: 10 },
+        popDemands: { coal: { resource: coal, idealAmount: { currentValue: 0.5 } } },
+    };
+    const params = {
+        idealProductionPerCapita: { coal: 0.8, wood: 0.4 }, // So both want 4 per day for 10 people
+        resourceImportance: { coal: 2, wood: 2 },
+    };
+    for (const resource of [coal, wood]) {
+        expect(scoreProduction(0, resource, settlement, params)).toBeCloseTo(2); // Nothing: the importance
+        expect(scoreProduction(3, resource, settlement, params)).toBeCloseTo(0.5); // A quarter short, times 2
+        expect(scoreProduction(4, resource, settlement, params)).toBeCloseTo(0);
+        expect(scoreProduction(6, resource, settlement, params)).toBeCloseTo(-0.25); // Half too much, divided by 2
+    }
+});
+
+test('params survive the conversion to an array and back', () => {
+    expect(arrayToParams(paramsToArray(DEFAULT_AI_PARAMS))).toEqual(DEFAULT_AI_PARAMS);
+});
+
+test('training is reproducible, and never ends up worse than the best individual of any generation', async () => {
+    const train = () => runGA({
+        generations: 3, populationSize: 5, eliteCount: 1, scenariosPerGeneration: 1, scenarios: QUICK_TRAINING_SCENARIOS,
+        random: seededRandom(1),
+    });
+    const result = await train();
+    expect(result.history).toHaveLength(3);
+    expect(result.finalPopulation).toHaveLength(5);
+    expect(result.bestFitness).toBeGreaterThanOrEqual(-10);
+    expect(await train()).toEqual(result);
 });
