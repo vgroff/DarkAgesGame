@@ -48,7 +48,16 @@ cd dark_ages/simulations && uv run pytest tests/ -v
 
 ### JavaScript (Jest via react-scripts)
 
-Tests use Jest via `react-scripts`. The commands below are from the old Linux machine (nvm). On the current Windows machine, Node and `node_modules` were not installed as of 2026-12-17, so the Jest suite could not be run there; once Node is installed, `npm install` then `npm test -- --watchAll=false` from `dark_ages/` should be all that is needed.
+Tests use Jest via `react-scripts`. On Windows, from `dark_ages/` in Git Bash:
+
+```sh
+export PATH="/c/Program Files/nodejs:$PATH"
+CI=true npx --no-install react-scripts test --watchAll=false --maxWorkers=2 --testPathIgnorePatterns ga_runner --testPathIgnorePatterns ai_diagnostic
+```
+
+- **Always pass `--maxWorkers=2`.** By default Jest starts about one process per core, and several agents testing at once can use up all the memory.
+- `ga_runner` and `ai_diagnostic` are slow training/diagnostic scripts, not tests.
+- In a git worktree under `.claude/`, Jest may find no tests. Add `--testMatch '**/*.test.js'`.
 
 On Linux, `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, so use the nvm dot-source form (works in both `sh` and `zsh`):
 
@@ -73,6 +82,7 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `settlement/building.test.js` — upgrades, downgrades and the buttons of buildings
 - `settlement/bonus.test.js` — applies every bonus class to two targets at once, and undoes it on each of them separately
 - `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
+- `settlement/job_priority_experiment.test.js` — not a test but an experiment, skipped by default; see `settlement/knowledge.md`
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
 - `settlement/resource.test.js` — `ResourceStorage` by itself: sharing by priority, limits, overflow, one-off changes
 - `settlement/production.test.js` — real buildings on shared storages: chains, scarce inputs, upgrades
@@ -532,6 +542,7 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
+- `Settlement.adjustJobs()` can loop forever near starvation, when hiring or firing one person changes the population. Only seen when reassigning everyone from scratch, which the game never does. See `plans/playtesting/job_priority_experiment.md`.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 
 ## Unit Testing Ideas
