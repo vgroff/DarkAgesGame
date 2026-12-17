@@ -5,6 +5,9 @@
  */
 import { daysInYear } from './seasons';
 
+/** Housing and the like can't be stored, so there is never a stock to deliver from. */
+export const canBeTraded = resource => resource.cumulates;
+
 /**
  * A yearly resource exchange between two settlements: `fromSettlement` gives `fromAmount` of `fromResource`, and gets
  * `toAmount` of `toResource` from `toSettlement`. If either side doesn't have its goods, nothing is exchanged and the
@@ -14,6 +17,9 @@ import { daysInYear } from './seasons';
  */
 export class TradeAgreement {
     constructor({ fromSettlement, toSettlement, fromResource, fromAmount, toResource, toAmount, gameClock, onCancel }) {
+        [fromResource, toResource].forEach(resource => {
+            if (!canBeTraded(resource)) throw Error(`${resource.name} can't be traded`);
+        });
         this.fromSettlement = fromSettlement;
         this.toSettlement   = toSettlement;
         this.fromResource   = fromResource;
@@ -55,6 +61,7 @@ export class TradeAgreement {
  * "Productivity" = building totalProduction / population.
  */
 export function npcWillAcceptTrade(npcSettlement, offeredResource, requestedResource) {
+    if (!canBeTraded(offeredResource) || !canBeTraded(requestedResource)) return false;
     const offeredBuilding   = npcSettlement.resourceBuildings.find(b => b.outputResource === offeredResource);
     const requestedBuilding = npcSettlement.resourceBuildings.find(b => b.outputResource === requestedResource);
     if (!offeredBuilding || !requestedBuilding) return false;

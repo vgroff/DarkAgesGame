@@ -485,7 +485,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 9. A downgrade is free, gives nothing back and destroys the new goods.
 10. ~~Demands of equal priority are served in the order of adding, not shared.~~ Decided: shared, everyone gets the same proportion.
 11. `adjustJobs()` prefers buildings without input over those with input.
-12. Housing and other flow resources can be offered in a trade agreement, which then always fails.
+12. ~~Housing and other flow resources can be offered in a trade agreement, which then always fails.~~ Decided: they can't be offered or requested (`canBeTraded()` in `diplomacy.js`).
 13. `oneOffSupply()` of a flow resource shows as excess forever, but can't be used. Nothing does this now.
 14. `setNewFilledJobs()` can give more jobs than there are people, until `adjustJobs()` runs.
 15. Fractions of workers work.

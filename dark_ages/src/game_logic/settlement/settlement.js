@@ -20,7 +20,7 @@ import { TerrainComponent } from './terrain.js';
 import { CourtIntrigue, CropBlight, EventComponent, Fire, LocalMiracle, MineShaftCollapse, Pestilence, WolfAttack, WarmSpell, MerchantBoom, HuntingGameSurplus, DryHuntingLands, Blizzard, RatsInStorage, NomadsArrive, BanditRaid } from '../events.js';
 import { getDefaultBuildings } from './default_buildings.js';
 import { Character, copyCulture, copyReligion, getRandomCharacterName } from '../character.js';
-import { TradeAgreement, npcWillAcceptTrade } from '../diplomacy.js';
+import { TradeAgreement, canBeTraded, npcWillAcceptTrade } from '../diplomacy.js';
 
 
 export class Settlement {
@@ -953,10 +953,10 @@ export class SettlementComponent extends UIBase {
         // Build list of tradeable resources (player produces them)
         const playerResources = playerSettlement.resourceBuildings
             .filter(b => b.unlocked && b.size.currentValue > 0)
-            .map(b => b.outputResource);
+            .map(b => b.outputResource).filter(canBeTraded);
         const npcResources = npcSettlement.resourceBuildings
             .filter(b => b.unlocked && b.size.currentValue > 0)
-            .map(b => b.outputResource);
+            .map(b => b.outputResource).filter(canBeTraded);
 
         const tradeModalOpen = this.state.tradeModalOpen || false;
         const tradeOffer = this.state.tradeOffer || { offerResource: null, offerAmount: 5, requestResource: null, requestAmount: 5 };

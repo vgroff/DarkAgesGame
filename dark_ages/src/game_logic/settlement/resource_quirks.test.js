@@ -22,7 +22,6 @@ import {
 } from './building';
 import { Resources } from './resource';
 import { SettlementComponent } from './settlement';
-import { TradeAgreement } from '../diplomacy';
 import {
     demandFrom, inputsTaken, knownBug, makeStorage, makeVillage, makeWorkshop, nextDay, readLedger, setUpEnvironment, setValue, supplyTo,
 } from './resourceTestHelpers';
@@ -568,18 +567,6 @@ describe('4. unclear', () => {
         const withoutWood = getPriority();
         kiln.setNewFilledJobs(0);
         expectNumbers([withWood, withoutWood, getPriority()], [0.1725, 1.725, 0.225]);
-    });
-
-    test('goods that can not be stored can be offered in a trade agreement, which then always fails', () => {
-        const { settlement, game, storage } = makeQuietVillage();
-        const reasons = [];
-        const agreement = new TradeAgreement({
-            fromSettlement: settlement, fromResource: mudHuts, fromAmount: 5, toSettlement: game.settlements[1], toResource: food, toAmount: 0,
-            gameClock: game.gameClock, onCancel: (_, reason) => reasons.push(reason),
-        });
-        expect(storage(mudHuts).amount.currentValue).toBe(50); // 50 spare huts, but the stock is 0
-        agreement.exchange();
-        expect(reasons).toEqual(['Village 1 could not deliver 5 mud huts']);
     });
 
     test('a delivery of something that can not be stored is shown as spare forever, but nobody can use it', () => {
