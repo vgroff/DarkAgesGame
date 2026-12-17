@@ -137,7 +137,7 @@ dark_ages/
       game.js                     # Game class: top-level orchestrator; accepts scenario config
       scenarios.js                # Scenario definitions (plain data objects, no game imports)
       ScenarioSelectUI.js         # Scenario selection screen shown before game starts
-      diplomacy.js                # TradeAgreement class + npcWillAcceptTrade() (§5)
+      diplomacy.js                # TradeAgreement class + judgeTrade(): which trades the NPC accepts (§5)
       diplomacyUI.js              # Trade agreements and proposals, in the settlement of an NPC
       playerActions.js            # Everything the player can do, and when it is allowed
       timer.js                    # Timer extends Variable; drives all ticks
@@ -561,7 +561,7 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
 - ~~**On the first day, trying a ration and putting it back can ruin a new village**~~ Fixed 2026-12-17: every village, also the NPC's, starts with one day of food and coal, as much as its people need at a full ration (`Settlement.stockFirstDay()`). Scenarios with their own `startingResources` keep theirs. Tested for several populations and terrains in `game.test.js`.
-- **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
+- ~~**The NPC accepts the wrong trades**~~ Fixed 2026-12-17: the NPC now accepts if what it gets is worth at least what it gives, at its own market prices, and it can deliver (`judgeTrade()` in `diplomacy.js`, see `plans/npc_trade_acceptance.md`).
 - **The player is shown wrong chances if a skill pushes them above 100% or below 0%**: `getProbabilities()` limits the chance to 0-1 and `rollSuccess()` doesn't. At 150%, a major success is shown as 33% but is 49.5%. In `rolling.test.js`.
 
 ### Minor

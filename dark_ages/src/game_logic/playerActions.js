@@ -11,7 +11,7 @@
  * No React in here: the UI imports this, never the other way round.
  */
 import { getAllowedReligions } from './character';
-import { TradeAgreement, npcWillAcceptTrade } from './diplomacy';
+import { TradeAgreement, judgeTrade } from './diplomacy';
 import { Roads } from './settlement/building';
 import { MilitaryUnits } from './settlement/military';
 import { Resources } from './settlement/resource';
@@ -78,6 +78,15 @@ export function getTradeGoods(settlement) {
         .filter(building => building.unlocked && building.size.currentValue > 0)
         .map(building => building.outputResource)
         .filter(resource => !notStorable(resource)))];
+}
+
+/** See judgeTrade() in diplomacy.js */
+function npcRefuses(settlement, offer) {
+    const { worth, cost, deliverable } = judgeTrade(settlement, offer);
+    return (deliverable.currentValue < offer.requestAmount
+            && `${settlement.name} can't give ${offer.requestAmount} ${offer.requestResource.name} a year, only ${roundNumber(deliverable.currentValue)}`)
+        || (worth.currentValue < cost.currentValue
+            && `${settlement.name} won't accept: what you offer is worth ${roundNumber(worth.currentValue, 2)} to it, and what you ask for ${roundNumber(cost.currentValue, 2)}`);
 }
 
 export const MAX_TRADE_AGREEMENTS = 2;
@@ -219,7 +228,8 @@ const proposeTrade = action({
             || (!getTradeGoods(own).includes(offerResource) && `You don't make ${offerResource.name}`)
             || (!getTradeGoods(settlement).includes(requestResource) && `${settlement.name} doesn't make ${requestResource.name}`)
             || badTradeAmount(offerAmount) || badTradeAmount(requestAmount)
-            || (!npcWillAcceptTrade(settlement, offerResource, requestResource) && 'The NPC will not accept this deal.');
+            || (offerResource === requestResource && 'Ask for something else than you offer')
+            || npcRefuses(settlement, { offerResource, offerAmount, requestResource, requestAmount });
     },
     apply: (game, { settlement, offerResource, offerAmount, requestResource, requestAmount }) => {
         game.tradeAgreements.push(new TradeAgreement({

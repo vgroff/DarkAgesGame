@@ -1,13 +1,14 @@
 /**
  * diplomacy.test.js
  *
- * Trade agreements between the player's settlement and the NPC one, and which of them the NPC accepts.
+ * Trade agreements between the player's settlement and the NPC one, and which of them the NPC accepts (plans/npc_trade_acceptance.md).
  */
 
 import Game from './game';
-import { npcWillAcceptTrade, TradeAgreement } from './diplomacy';
+import { judgeTrade, TradeAgreement } from './diplomacy';
+import { Variable } from './UIUtils';
 import { Resources } from './settlement/resource';
-import { knownBug, setValue } from './settlement/resourceTestHelpers';
+import { setValue } from './settlement/resourceTestHelpers';
 import { daysInYear } from './seasons';
 
 beforeAll(() => {
@@ -102,40 +103,56 @@ describe('TradeAgreement', () => {
 });
 
 describe('Which trades the NPC accepts', () => {
-    /** An NPC that makes `food` and `iron` per person */
-    function makeNpc({ food, iron, population = 40 }) {
-        const { game } = setUp();
+    // Iron and stone: nobody makes or uses them at the start, so the NPC isn't running out of either
+    function setUpNpc() {
+        const { game, storages } = setUp();
         const npc = game.settlements[1];
-        const getBuilding = resource => npc.resourceBuildings.find(building => building.outputResource === resource);
-        [npc.populationSizeInternal, npc.populationSizeExternal].forEach(variable => setValue(variable, population));
-        const people = npc.populationSizeExternal.currentValue;
-        [[Resources.food, food], [Resources.iron, iron]].forEach(([resource, amount]) => {
-            const building = getBuilding(resource);
-            building.totalProduction = { currentValue: amount * people }; // Only its value matters
-        });
-        return npc;
+        const prices = resource => npc.market.find(resource);
+        const judge = (offerAmount, requestAmount) => judgeTrade(npc,
+            { offerResource: Resources.iron, offerAmount, requestResource: Resources.stone, requestAmount });
+        const accepts = (offerAmount, requestAmount) => {
+            const { worth, cost, deliverable } = judge(offerAmount, requestAmount);
+            return worth.currentValue >= cost.currentValue && deliverable.currentValue >= requestAmount;
+        };
+        return { npc, storages, prices, judge, accepts };
     }
 
-    test('it wants at least 1.2 times as much efficiency in one as in the other, per person', () => {
-        const accepts = npc => [npcWillAcceptTrade(npc, Resources.food, Resources.iron), npcWillAcceptTrade(npc, Resources.iron, Resources.food)];
-        expect(accepts(makeNpc({ food: 1, iron: 1 }))).toEqual([false, false]);
-        expect(accepts(makeNpc({ food: 1.19, iron: 1 }))).toEqual([false, false]);
-        [10, 40].forEach(population => {
-            expect(accepts(makeNpc({ food: 1.21, iron: 1, population })).filter(Boolean)).toHaveLength(1);
-            expect(accepts(makeNpc({ food: 1, iron: 1.21, population })).filter(Boolean)).toHaveLength(1);
-        });
+    test('what it gets must be worth at least what it gives, at its market sell prices', () => {
+        const { prices, judge, accepts } = setUpNpc();
+        const ironPrice = prices(Resources.iron).marketSellPrice.currentValue;
+        const stonePrice = prices(Resources.stone).marketSellPrice.currentValue;
+        const { worth, cost } = judge(10, 7);
+        expect(worth.currentValue).toBeCloseTo(10 * ironPrice);
+        expect(cost.currentValue).toBeCloseTo(7 * stonePrice);
+        // The amounts matter: it accepts from the amount of iron that is worth as much as 10 stone
+        const enough = Math.ceil(10 * stonePrice / ironPrice);
+        expect([accepts(enough - 1, 10), accepts(enough, 10)]).toEqual([false, true]);
+        expect(accepts(1, 100)).toBe(false);
     });
 
-    test('it refuses goods that none of its buildings makes', () => {
-        const npc = makeNpc({ food: 1, iron: 1 });
-        expect(npcWillAcceptTrade(npc, Resources.ironSpears, Resources.iron)).toBe(false);
-        expect(npcWillAcceptTrade(npc, Resources.iron, Resources.ironSpears)).toBe(false);
+    test('a good that it is running out of is worth its market buy price to it', () => {
+        const { npc, storages, prices, judge } = setUpNpc();
+        const sold = judge(10, 10).worth.currentValue;
+        setValue(storages.npcIron.amount, 20);
+        npc.resourceStorages.find(storage => storage.resource === Resources.iron).addDemand('test', new Variable({ name: 'test use', startingValue: 1 }));
+        const { worth } = judge(10, 10);
+        expect(worth.currentValue).toBeCloseTo(10 * prices(Resources.iron).marketBuyPrice.currentValue);
+        expect(worth.currentValue).toBeGreaterThan(sold);
     });
 
-    knownBug('it gives what it makes easily for what it cannot make well', () => {
-        // It is the other way around: it takes food, of which it has plenty, for iron, which it hardly makes
-        const npc = makeNpc({ food: 2, iron: 0.1 });
-        expect(npcWillAcceptTrade(npc, Resources.iron, Resources.food)).toBe(true);
-        expect(npcWillAcceptTrade(npc, Resources.food, Resources.iron)).toBe(false);
+    test('it must be able to give the yearly amount: its stock, and what it gains in a year', () => {
+        const { npc, storages, judge } = setUpNpc();
+        expect(judge(100, 20).deliverable.currentValue).toBe(20);
+        npc.resourceStorages.find(storage => storage.resource === Resources.stone).addDemand('test', new Variable({ name: 'test use', startingValue: 1 }));
+        expect(judge(100, 20).deliverable.currentValue).toBe(20 - 1 - daysInYear);
+    });
+
+    test('the same Variables are used every time, so nothing is subscribed to twice', () => {
+        const { prices, judge } = setUpNpc();
+        const first = judge(10, 10);
+        const subscribers = prices(Resources.iron).marketSellPrice.subscriptions.length;
+        const second = judge(12, 3);
+        expect([second.worth, second.cost, second.deliverable]).toEqual([first.worth, first.cost, first.deliverable]);
+        expect(prices(Resources.iron).marketSellPrice.subscriptions).toHaveLength(subscribers);
     });
 });

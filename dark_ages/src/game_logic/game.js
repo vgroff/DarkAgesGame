@@ -6,10 +6,10 @@ import {daysInYear, seasons} from './seasons'
 import { Farmlands, Marshlands, Woodlands, Mountains, NoTerrain } from "./settlement/terrain";
 import { HarvestEvent, BanditRaid } from "./events";
 import { Character, Cultures, ChildhoodTraits, AbilityTraits, PersonalityTraits, FameTraits, TrinketTraits, CULTURE_RELIGION_COMPATIBILITY, getAllowedReligions, getDefaultReligion, getRandomCharacterName } from "./character";
-import { TradeAgreement, npcWillAcceptTrade } from "./diplomacy";
+import { TradeAgreement, judgeTrade } from "./diplomacy";
 import { Resources } from "./settlement/resource";
 import { Logger, LOG_LEVELS } from "./logger";
-export { TradeAgreement, npcWillAcceptTrade };
+export { TradeAgreement, judgeTrade };
 
 // Map trait display names (as used in scenario config) to their constructors
 const ALL_TRAIT_CLASSES = [

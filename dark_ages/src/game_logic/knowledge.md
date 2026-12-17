@@ -21,7 +21,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game.js` | `Game` class — top-level orchestrator; accepts optional scenario config |
 | `scenarios.js` | Scenario definitions (plain data objects, no game class imports) |
 | `ScenarioSelectUI.js` | Scenario selection screen shown before game starts |
-| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
+| `diplomacy.js` | `TradeAgreement` class + `judgeTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
 | `seasons.js` | Season constants; `daysInYear = 12` |
 | `rolling.js` | Probabilistic roll helpers |
@@ -85,6 +85,7 @@ Arguments are the game's own objects, not their names. All actions:
 - Unread messages don't block anything here, though in the UI they cover the screen
 - Traits, presets, culture and religion can only be chosen before the first day has passed (`afterDayOne`). On the character screen they are then locked, and the tooltip says why (`lockedReason` of `ChoiceComponent`)
 - `buy` is refused while bankrupt, unless it only lowers what is sold. `sell` is always allowed. Both look at the base values that the player chose, not at the 0 of being bankrupt (`Market.getTradeVariable()`)
+- `proposeTrade` asks the NPC through `judgeTrade()` in `diplomacy.js` (plans/npc_trade_acceptance.md). Per good, the NPC has Variables made once (in a `WeakMap`, so they aren't subscribed to twice): the daily change of its stock, its value (market buy price if the stock shrinks, sell price if not; research has no market, so its prices are made the same way from the library's ideal price), and what it can give in a year (stock + 12 × the daily change). `worth` and `cost` are amount × value. The trade window shows them, and judges the offer when it changes, not while rendering. A good can't be traded for itself
 - Everything here that depends on the `events/` folder is in one section. The choices of an event are found by name, because `getEventChoices()` can make new ones every time
 
 ---

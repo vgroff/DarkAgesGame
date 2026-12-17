@@ -6,6 +6,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from './character';
+import { judgeTrade } from './diplomacy';
 import { BanditRaid, NomadsArrive } from './events';
 import Game from './game';
 import GameUI from './gameUI';
@@ -14,6 +15,7 @@ import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './se
 import { Resources } from './settlement/resource';
 import { ThemeContext, getTheme } from './theme';
 import { Timer } from './timer';
+import { roundNumber } from './utils';
 
 // jsdom doesn't have these, and variable.js uses them
 global.URL.createObjectURL = () => 'blob:mock';
@@ -300,8 +302,8 @@ describe('rations and the market', () => {
 describe('trade agreements', () => {
     let offer;
     beforeEach(() => {
-        // The NPC accepts what it makes more of than of what you ask for
-        offer = { settlement: npc, offerResource: Resources.food, offerAmount: 5, requestResource: Resources.labourTime, requestAmount: 3 };
+        // Food is worth more to the NPC than research, and it has plenty of research
+        offer = { settlement: npc, offerResource: Resources.food, offerAmount: 5, requestResource: Resources.research, requestAmount: 3 };
     });
     const getAgreements = () => game.tradeAgreements.length;
 
@@ -331,7 +333,24 @@ describe('trade agreements', () => {
         refused({ offerAmount: -5 }, /above 0/);
         refused({ requestAmount: 1.5 }, /whole number/);
         refused({ requestAmount: MAX_TRADE_AMOUNT + 1 }, /more than 100/);
-        refused({ offerResource: Resources.labourTime, requestResource: Resources.food }, /NPC will not accept/);
+        refused({ requestResource: Resources.food }, /something else than you offer/);
+    });
+
+    test('the NPC refuses what is worth less to it than what it gives, with the numbers it used', () => {
+        const absurd = { ...offer, offerAmount: 1, requestAmount: 100 };
+        const { worth, cost } = judgeTrade(npc, absurd);
+        expect(worth.currentValue).toBeLessThan(cost.currentValue);
+        expectRefused('proposeTrade', absurd,
+            `${npc.name} won't accept: what you offer is worth ${roundNumber(worth.currentValue, 2)} to it, and what you ask for ${roundNumber(cost.currentValue, 2)}`, getAgreements);
+    });
+
+    test('the NPC refuses what it can\'t give every year', () => {
+        const research = npc.resourceStorages.find(storage => storage.resource === Resources.research);
+        research.amount.setNewBaseValue(0, 'test');
+        const greedy = { ...offer, offerAmount: 100, requestAmount: 100 };
+        const { deliverable } = judgeTrade(npc, greedy);
+        expect(deliverable.currentValue).toBeLessThan(100);
+        expectRefused('proposeTrade', greedy, `can't give 100 research a year, only ${roundNumber(deliverable.currentValue)}`, getAgreements);
     });
 
     test('only goods that can be stored are offered', () => {

@@ -6,6 +6,8 @@
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import Game from '../game';
+import { getTradeTerms } from '../diplomacy';
+import { roundNumber } from '../utils';
 import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './building';
 import { Resources } from './resource';
 import { SettlementComponent } from './settlementUI';
@@ -90,17 +92,34 @@ describe('production tab', () => {
     });
 
     test('a trade can be agreed and cancelled', () => {
-        // The NPC accepts what it makes more of than of what you ask for
+        // Food is worth more to the NPC than research, and it has plenty of research
         renderSettlement(npc);
         fireEvent.click(button('Propose Trade'));
         const [offer, request] = within(screen.getByRole('presentation')).getAllByRole('combobox');
         fireEvent.change(offer, { target: { value: Resources.food.name } });
-        fireEvent.change(request, { target: { value: Resources.labourTime.name } });
+        fireEvent.change(request, { target: { value: Resources.research.name } });
         expect(screen.getByText(/✓ The NPC will accept/)).toBeInTheDocument();
+        expect(screen.getByText(/Worth to them/)).toBeInTheDocument();
         fireEvent.click(button('Confirm'));
         expect(game.tradeAgreements).toHaveLength(1);
         fireEvent.click(screen.getAllByRole('button', { name: 'Cancel', hidden: true })[0]);
         expect(game.tradeAgreements).toHaveLength(0);
+    });
+
+    test('the trade window shows the numbers with which the NPC judges the offer', () => {
+        renderSettlement(npc);
+        fireEvent.click(button('Propose Trade'));
+        const [offer, request] = within(screen.getByRole('presentation')).getAllByRole('combobox');
+        fireEvent.change(offer, { target: { value: Resources.food.name } });
+        fireEvent.change(request, { target: { value: Resources.research.name } });
+        const [, requestAmount] = within(screen.getByRole('presentation')).getAllByRole('spinbutton');
+        fireEvent.change(requestAmount, { target: { value: '100' } });
+        const { worth, cost } = getTradeTerms(npc);
+        expect(cost.baseValue).toBe(100);
+        const shown = [worth, cost].map(variable => roundNumber(variable.currentValue, 2));
+        shown.forEach(number => expect(screen.getAllByText(String(number)).length).toBeGreaterThan(0));
+        expect(screen.getByText(new RegExp(`worth ${shown[0]} to it, and what you ask for ${shown[1]}`))).toBeInTheDocument();
+        expect(button('Confirm')).toBeDisabled();
     });
 });
 
