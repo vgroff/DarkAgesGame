@@ -1,0 +1,515 @@
+/**
+ * playerActions.test.js
+ *
+ * For every player action: it does its job when it is allowed, and otherwise gives a reason and changes nothing.
+ */
+
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Cultures, LEADER_PRESETS, getAllowedReligions } from './character';
+import { BanditRaid, NomadsArrive } from './events';
+import Game from './game';
+import GameUI from './gameUI';
+import { MAX_TRADE_AMOUNT, getBattleMoves, getEventChoices, getTradeGoods, playerActions } from './playerActions';
+import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './settlement/building';
+import { Resources } from './settlement/resource';
+import { ThemeContext, getTheme } from './theme';
+import { Timer } from './timer';
+
+// jsdom doesn't have these, and variable.js uses them
+global.URL.createObjectURL = () => 'blob:mock';
+global.URL.revokeObjectURL = () => {};
+
+const SCENARIO = {
+    id: 'playerActionsTest',
+    startingPopulation: 40,
+    skipTraitSelection: true,
+    eventBanUntilDay: 1e9,
+    playerTerrain: 'NoTerrain',
+    startingResources: {
+        [Resources.wood.name]: 300,
+        [Resources.food.name]: 400,
+        [Resources.labourTime.name]: 300,
+        [Resources.ironWeaponry.name]: 3,
+    },
+    startingBuildingSizes: {
+        [Farm.name]: 4, [Housing.name]: 4, [LumberjacksHut.name]: 2, [Storage.name]: 3, [Roads.name]: 1, [WeaponMaker.name]: 1,
+    },
+    startingBuildingUpgrades: { [WeaponMaker.name]: 0 }, // Iron
+};
+
+let game;
+let player;
+let npc;
+let character;
+let faction;
+const tested = new Set();
+beforeEach(() => {
+    jest.useFakeTimers();
+    ['log', 'warn', 'error'].forEach(level => jest.spyOn(console, level).mockImplementation(() => {}));
+    startGame();
+});
+afterEach(() => {
+    game.gameClock.stopTimer();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+});
+function startGame(scenario = {}) {
+    game = new Game({ ...SCENARIO, ...scenario });
+    game.gameMessages = [];
+    [player, npc] = game.settlements;
+    character = game.playerCharacter;
+    faction = character.faction;
+}
+
+const getBuilding = ({ name }) => player.getBuildingByName(name);
+const getAmount = (settlement, resource) => settlement.resourceStorages.find(storage => storage.resource === resource).amount;
+const setAmount = (resource, amount) => getAmount(player, resource).setNewBaseValue(amount, 'test');
+
+function expectAllowed(name, args) {
+    tested.add(name);
+    expect(playerActions[name].can(game, args)).toEqual({ allowed: true, reason: null });
+    expect(playerActions[name].do(game, args)).toEqual({ allowed: true, reason: null });
+}
+/** `getState`: what should stay the same */
+function expectRefused(name, args, reason, getState = () => null) {
+    tested.add(name);
+    const before = getState();
+    const answer = playerActions[name].can(game, args);
+    expect(answer).toEqual({ allowed: false, reason: expect.stringMatching(reason) });
+    expect(playerActions[name].do(game, args)).toEqual(answer);
+    expect(getState()).toEqual(before);
+}
+
+describe('clock', () => {
+    test('play, pause and next day', () => {
+        const { gameClock } = game;
+        const day = gameClock.currentValue;
+        expectRefused('pause', undefined, /already paused/);
+        expectAllowed('nextDay');
+        expect(gameClock.currentValue).toBe(day + 1);
+        expectAllowed('play');
+        expect(gameClock.isRunning()).toBe(true);
+        expectRefused('play', undefined, /already running/);
+        expectRefused('nextDay', undefined, /Pause/, () => gameClock.currentValue);
+        expectAllowed('pause');
+        expect(gameClock.isRunning()).toBe(false);
+    });
+
+    test('nothing works while the clock is stopped, and the reason says why', () => {
+        game.gameClock.forceStopTimer('some event');
+        for (const name of ['play', 'pause', 'nextDay']) {
+            expectRefused(name, undefined, /^The clock is stopped: some event$/, () => game.gameClock.currentValue);
+        }
+    });
+
+    test('reading messages', () => {
+        expectRefused('readMessage', undefined, /no messages/);
+        game.gameMessages = ['first', 'second'];
+        expectAllowed('readMessage');
+        expect(game.gameMessages).toEqual(['second']);
+    });
+});
+
+describe('buildings', () => {
+    test('build', () => {
+        const building = getBuilding(Farm);
+        const args = { settlement: player, building };
+        expectAllowed('build', args);
+        expect(building.size.currentValue).toBe(5);
+        setAmount(Resources.wood, 1);
+        expectRefused('build', args, /^You need .* more wood/, () => building.size.currentValue);
+        building.unlocked = false;
+        expectRefused('build', args, /not unlocked/);
+    });
+
+    test('some buildings have a maximum size', () => {
+        const building = player.getBuildings().find(({ size, unlocked }) => unlocked && size.max);
+        building.forceNewSize(building.size.max.currentValue);
+        expectRefused('build', { settlement: player, building }, /can't get any larger/);
+    });
+
+    test('demolish', () => {
+        const building = getBuilding(WeaponMaker);
+        const args = { settlement: player, building };
+        expectAllowed('demolish', args);
+        expect(building.size.currentValue).toBe(0);
+        expectRefused('demolish', args, /nothing to demolish/, () => building.size.currentValue);
+    });
+
+    test('upgrade and downgrade', () => {
+        const building = getBuilding(Housing);
+        const args = { settlement: player, building };
+        const getIndex = () => building.currentUpgradeIndex;
+        expectRefused('downgrade', args, /not been upgraded/, getIndex);
+        expectRefused('upgrade', args, /not unlocked/, getIndex);
+        building.upgrades[0].unlocked = true;
+        setAmount(Resources.wood, 0);
+        expectRefused('upgrade', args, /^You need .* more/, getIndex);
+        for (const [resource] of building.upgrades[0].newBuildCost) {
+            getAmount(player, resource).max?.setNewBaseValue?.(1e6, 'test');
+            setAmount(resource, 1e5);
+        }
+        building.forceNewSize(1);
+        expectAllowed('upgrade', args);
+        expect(getIndex()).toBe(1);
+        expectAllowed('downgrade', args);
+        expect(getIndex()).toBe(0);
+        building.upgrades = [];
+        expectRefused('upgrade', args, /no further upgrade/);
+    });
+
+    test('workers', () => {
+        const building = getBuilding(Farm);
+        const args = { settlement: player, building };
+        const getJobs = () => building.filledJobs.currentValue;
+        const filled = getJobs();
+        expect(filled).toBeGreaterThan(3);
+        expectAllowed('removeWorkers', { ...args, amount: 3 });
+        expect(getJobs()).toBe(filled - 3);
+        expectAllowed('addWorkers', args);
+        expect(getJobs()).toBe(filled - 2);
+        expectRefused('addWorkers', { ...args, amount: -1 }, /above 0/, getJobs);
+        expectRefused('removeWorkers', { ...args, amount: 0.5 }, /whole number/, getJobs);
+        expectAllowed('removeWorkers', { ...args, amount: 1000 });
+        expect(getJobs()).toBe(0);
+        expectRefused('removeWorkers', args, /Nobody works here/, getJobs);
+        expectAllowed('addWorkers', { ...args, amount: 1000 });
+        expect(building.emptyJobs.currentValue * player.unemployed.currentValue).toBe(0);
+        expectRefused('addWorkers', { settlement: player, building: getBuilding(Storage) }, /Nobody can work here/);
+    });
+
+    test('adding workers needs both empty jobs and unemployed people', () => {
+        const building = getBuilding(Farm);
+        const args = { settlement: player, building };
+        player.resourceBuildings.forEach(other => other.setNewFilledJobs(0));
+        building.setNewFilledJobs(building.totalJobs.currentValue);
+        expectRefused('addWorkers', args, /no empty jobs/);
+        building.setNewFilledJobs(building.totalJobs.currentValue - 1);
+        player.populationSizeInternal.setNewBaseValue(building.totalJobs.currentValue - 1, 'test');
+        expect(player.unemployed.currentValue).toBe(0);
+        expectRefused('addWorkers', args, /Nobody is unemployed/);
+    });
+
+    test('automatic job assignment', () => {
+        player.addWorkersToBuilding(getBuilding(Farm), -3);
+        expectAllowed('setAutoAssign', { settlement: player, on: true });
+        expect([player.autoManageUnemployed, player.unemployed.currentValue]).toEqual([true, 0]);
+        expectAllowed('setAutoAssign', { settlement: player, on: false });
+        expect(player.autoManageUnemployed).toBe(false);
+        expectRefused('setAutoAssign', { settlement: npc, on: true }, /not yours/, () => npc.autoManageUnemployed);
+    });
+
+    test('only in your own settlement', () => {
+        const args = { settlement: npc, building: npc.getBuildingByName(Farm.name) };
+        for (const name of ['build', 'demolish', 'upgrade', 'downgrade', 'addWorkers', 'removeWorkers']) {
+            expectRefused(name, args, /not yours/, () => args.building.size.currentValue);
+        }
+    });
+});
+
+describe('rations and the market', () => {
+    test('rations', () => {
+        const args = { settlement: player, resource: Resources.food };
+        const ration = player.rationsDemanded[player.rationResources.indexOf(Resources.food)];
+        expect(ration.currentValue).toBe(1);
+        expectRefused('changeRation', { ...args, change: 0.1 }, /full ration/, () => ration.currentValue);
+        expectAllowed('changeRation', { ...args, change: -0.1 });
+        expect(ration.currentValue).toBeCloseTo(0.9);
+        expectAllowed('changeRation', { ...args, change: -5 });
+        expect(ration.currentValue).toBe(0);
+        expectRefused('changeRation', { ...args, change: -0.1 }, /already 0/);
+        expectRefused('changeRation', { ...args, change: 0 }, /other than 0/);
+        expectRefused('changeRation', { ...args, resource: Resources.iron, change: -0.1 }, /no rations of iron/);
+        expectRefused('changeRation', { ...args, settlement: npc, change: -0.1 }, /not yours/);
+    });
+
+    test('buying and selling', () => {
+        const args = { settlement: player, resource: Resources.food };
+        const { buyProp, desiredSellProp } = player.market.find(Resources.food);
+        const getTrade = () => [buyProp.currentValue, desiredSellProp.currentValue];
+        expectAllowed('buy', { ...args, amount: 0.1 });
+        expect(getTrade()).toEqual([0.1, 0]);
+        expectAllowed('sell', { ...args, amount: 0.2 }); // First stops buying
+        expect(getTrade()).toEqual([0, 0]);
+        expectAllowed('sell', { ...args, amount: 100 });
+        expect(desiredSellProp.currentValue).toBe(player.market.marketAmountFactor.currentValue);
+        expectRefused('sell', { ...args, amount: 0.1 }, /can't sell more than/, getTrade);
+        expectAllowed('buy', { ...args, amount: 100 });
+        expectAllowed('buy', { ...args, amount: 100 });
+        expectRefused('buy', { ...args, amount: 0.1 }, /can't buy more than/, getTrade);
+        expectRefused('buy', { ...args, amount: -1 }, /above 0/, getTrade);
+        expectRefused('sell', { ...args, amount: NaN }, /above 0/, getTrade);
+    });
+
+    test('what can not be traded', () => {
+        const args = { settlement: player, amount: 0.1 };
+        expectRefused('buy', { ...args, resource: Resources.labourTime }, /can't be traded/);
+        getBuilding(Farm).unlocked = false;
+        player.resourceBuildings.filter(building => building.outputResource === Resources.food).forEach(building => { building.unlocked = false; });
+        expectRefused('buy', { ...args, resource: Resources.food }, /can't make food yet/);
+        getBuilding(Roads).forceNewSize(0);
+        expectRefused('sell', { ...args, resource: Resources.food }, /need roads/);
+        expectRefused('sell', { ...args, settlement: npc, resource: Resources.food }, /not yours/);
+    });
+});
+
+describe('trade agreements', () => {
+    let offer;
+    beforeEach(() => {
+        // The NPC accepts what it makes more of than of what you ask for
+        offer = { settlement: npc, offerResource: Resources.food, offerAmount: 5, requestResource: Resources.labourTime, requestAmount: 3 };
+    });
+    const getAgreements = () => game.tradeAgreements.length;
+
+    test('propose and cancel', () => {
+        expectAllowed('proposeTrade', offer);
+        const [agreement] = game.tradeAgreements;
+        expect([agreement.fromSettlement === player, agreement.fromAmount, agreement.toAmount]).toEqual([true, 5, 3]);
+        expectAllowed('cancelTrade', { agreement });
+        expect([getAgreements(), game.gameMessages.length]).toEqual([0, 1]);
+        expectRefused('cancelTrade', { agreement }, /already ended/);
+    });
+
+    test('no more than two at a time', () => {
+        expectAllowed('proposeTrade', offer);
+        expectAllowed('proposeTrade', offer);
+        expectRefused('proposeTrade', offer, /more than 2/, getAgreements);
+    });
+
+    test('refused offers', () => {
+        const refused = (changes, reason) => expectRefused('proposeTrade', { ...offer, ...changes }, reason, getAgreements);
+        refused({ settlement: player }, /already yours/);
+        refused({ offerResource: null }, /Choose what/);
+        refused({ offerResource: Resources.steelTools }, /You don't make steel tools/);
+        refused({ requestResource: Resources.steelTools }, /doesn't make steel tools/);
+        refused({ offerResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
+        refused({ requestResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
+        refused({ offerAmount: -5 }, /above 0/);
+        refused({ requestAmount: 1.5 }, /whole number/);
+        refused({ requestAmount: MAX_TRADE_AMOUNT + 1 }, /more than 100/);
+        refused({ offerResource: Resources.labourTime, requestResource: Resources.food }, /NPC will not accept/);
+    });
+
+    test('only goods that can be stored are offered', () => {
+        const houses = player.resourceBuildings.find(building => building.outputResource === Resources.mudHuts);
+        expect(houses.unlocked && houses.size.currentValue > 0).toBe(true);
+        [player, npc].forEach(settlement => expect(getTradeGoods(settlement).every(({ cumulates }) => cumulates)).toBe(true));
+    });
+
+    test('goods that two buildings make are offered once', () => {
+        const goods = getTradeGoods(player).map(({ name }) => name);
+        expect(goods).toContain('food');
+        expect(new Set(goods).size).toBe(goods.length);
+    });
+});
+
+describe('army', () => {
+    const args = () => ({ settlement: player, unit: Resources.ironSpears });
+    const getSoldiers = () => player.soldiers.currentValue;
+
+    test('arm and disarm', () => {
+        expectAllowed('arm', { ...args(), amount: 2 });
+        expect(getSoldiers()).toBe(2);
+        expectRefused('arm', { ...args(), amount: 2 }, /^You need 1 more iron weaponry$/, getSoldiers);
+        expectAllowed('disarm', args());
+        expect(getSoldiers()).toBe(1);
+        expectRefused('disarm', { ...args(), amount: 2 }, /don't have 2/, getSoldiers);
+        expectRefused('disarm', { ...args(), amount: -2 }, /above 0/, getSoldiers);
+    });
+
+    test('refused', () => {
+        expectRefused('arm', { ...args(), unit: Resources.wood }, /not soldiers/);
+        expectRefused('disarm', { ...args(), unit: Resources.wood }, /not soldiers/);
+        expectRefused('arm', { ...args(), settlement: npc }, /not yours/);
+        player.populationSizeInternal.setNewBaseValue(1, 'test');
+        expectRefused('arm', { ...args(), amount: 3 }, /more soldiers than people/, getSoldiers);
+    });
+});
+
+test('research', () => {
+    const [first, second] = faction.researchTree.agriculture;
+    getAmount(player, Resources.research).setNewBaseValue(50, 'test');
+    expectRefused('research', { research: first }, /^You need .* more research$/, () => first.researched);
+    getAmount(player, Resources.research).setNewBaseValue(1e4, 'test');
+    expectRefused('research', { research: second }, /have to research Larger Plough first/, () => second.researched);
+    expectAllowed('research', { research: first });
+    expect(first.researched).toBe(true);
+    expectRefused('research', { research: first }, /already researched/);
+    expectRefused('research', { research: npc.leader.faction.researchTree.agriculture[0] }, /not in the research tree/);
+});
+
+describe('character and faction', () => {
+    test('traits', () => {
+        const { abilityTrait } = character.traitGroups;
+        const [A, B] = abilityTrait.choices;
+        expectAllowed('chooseTrait', { character, trait: new A() });
+        expectAllowed('chooseTrait', { character, trait: new B() });
+        expect(abilityTrait.trait).toBeInstanceOf(B);
+        expect(character.traits.filter(trait => trait instanceof A)).toHaveLength(0);
+        expectRefused('chooseTrait', { character, trait: faction.privileges[0].traits[0] }, /not a trait that you can choose/, () => character.traits.length);
+        expectRefused('chooseTrait', { character: npc.leader, trait: new A() }, /not your character/);
+    });
+
+    test('every preset has one trait for each group', () => {
+        for (const preset of LEADER_PRESETS) {
+            expectAllowed('choosePreset', { character, preset });
+            const traits = Object.values(character.traitGroups).map(({ trait }) => trait);
+            expect(traits.map(trait => trait.constructor.name)).toEqual(preset.traits.map(({ name }) => name));
+        }
+        expectRefused('choosePreset', { character: npc.leader, preset: LEADER_PRESETS[0] }, /not your character/);
+    });
+
+    test('choosing all traits starts the clock', () => {
+        startGame({ skipTraitSelection: false });
+        expectRefused('nextDay', undefined, /choose all character traits/);
+        expectAllowed('choosePreset', { character, preset: LEADER_PRESETS[0] });
+        expectAllowed('nextDay');
+    });
+
+    test('culture and religion', () => {
+        for (const Culture of Object.values(Cultures)) {
+            expectAllowed('chooseCulture', { character, culture: new Culture() });
+            expect(character.culture).toBeInstanceOf(Culture);
+            for (const Religion of getAllowedReligions(character.culture)) {
+                expectAllowed('chooseReligion', { character, religion: new Religion() });
+                expect(character.religion).toBeInstanceOf(Religion);
+            }
+        }
+        const { culture, religion } = character;
+        expectRefused('chooseCulture', { character: npc.leader, culture }, /not your character/);
+        expectRefused('chooseReligion', { character: npc.leader, religion }, /not your character/);
+        expectRefused('chooseReligion', { character, religion: { name: 'football' } }, /football doesn't go with/, () => character.religion.name);
+    });
+
+    test('privileges', () => {
+        const [nobles, citizens] = faction.privileges;
+        const getNums = () => faction.privileges.map(({ num }) => num);
+        expectRefused('confirmPrivileges', { faction }, /not changed/);
+        expectRefused('changePrivilege', { faction, privilege: citizens, change: 1 }, /more than 4 privileges/, getNums);
+        expectRefused('changePrivilege', { faction, privilege: citizens, change: -1 }, /to take away/, getNums);
+        expectAllowed('changePrivilege', { faction, privilege: nobles, change: -1 });
+        expectAllowed('changePrivilege', { faction, privilege: citizens, change: 1 });
+        expectRefused('changePrivilege', { faction, privilege: citizens, change: 1 }, /no more citizen privileges/, getNums);
+        expectRefused('changePrivilege', { faction, privilege: nobles, change: -2 }, /one step/, getNums);
+        expectRefused('nextDay', undefined, /confirm changes/);
+        expectAllowed('confirmPrivileges', { faction });
+        expect(getNums()).toEqual([3, 1, 0]);
+        expectAllowed('nextDay');
+        const others = npc.leader.faction;
+        expectRefused('changePrivilege', { faction: others, privilege: others.privileges[0], change: -1 }, /not your faction/);
+        expectRefused('confirmPrivileges', { faction: others }, /not your faction/);
+    });
+
+    test('names', () => {
+        expectAllowed('renameSettlement', { settlement: player, name: ' Camelot ' });
+        expectAllowed('renameCharacter', { character, name: 'Arthur' });
+        expectAllowed('renameFaction', { faction, name: 'Britons' });
+        const getNames = () => [player.name, character.name, faction.name];
+        expect(getNames()).toEqual(['Camelot', 'Arthur', 'Britons']);
+        expectRefused('renameSettlement', { settlement: player, name: ' ' }, /empty/, getNames);
+        expectRefused('renameCharacter', { character, name: '' }, /empty/, getNames);
+        expectRefused('renameFaction', { faction, name: '' }, /empty/, getNames);
+        expectRefused('renameSettlement', { settlement: npc, name: 'Mine' }, /not yours/);
+        expectRefused('renameCharacter', { character: npc.leader, name: 'Mordred' }, /not your character/);
+        expectRefused('renameFaction', { faction: npc.leader.faction, name: 'Mine' }, /not your faction/);
+        // Names that you chose stay when the culture changes
+        expectAllowed('chooseCulture', { character, culture: new Cultures.Roman() });
+        expect(getNames()).toEqual(['Camelot', 'Arthur', 'Britons']);
+    });
+});
+
+describe('events', () => {
+    const getEvent = EventClass => player.settlementEvents.find(event => event instanceof EventClass);
+
+    test('every event can say what the choices are', () => {
+        for (const event of player.settlementEvents) {
+            expect(getEventChoices(event)).toEqual([]);
+            event.fire();
+            expect(Array.isArray(getEventChoices(event))).toBe(true);
+        }
+    });
+
+    test('choose', () => {
+        const event = getEvent(NomadsArrive);
+        expectRefused('chooseForEvent', { event, choice: 'Send them away' }, /nothing to choose/);
+        event.fire();
+        expectRefused('chooseForEvent', { event, choice: 'Eat them' }, /^Choose one of: Take them in .*, Send them away/, () => event.appliedChoice);
+        expectAllowed('chooseForEvent', { event, choice: 'Send them away' });
+        expect(event.appliedChoice.name).toBe('Send them away');
+        expectRefused('chooseForEvent', { event, choice: 'Send them away' }, /nothing to choose/);
+    });
+
+    test('a battle has to be finished first', () => {
+        const event = getEvent(BanditRaid);
+        expectRefused('battleMove', { event, move: 'flee' }, /no battle/);
+        expectRefused('closeBattleReport', { event }, /no battle report/);
+        setAmount(Resources.ironWeaponry, 3);
+        expectAllowed('arm', { settlement: player, unit: Resources.ironSpears, amount: 3 });
+        event.fire();
+        const fight = getEventChoices(event).find(({ name }) => /fight|defend|battle/i.test(name));
+        expectAllowed('chooseForEvent', { event, choice: fight.name });
+        expect(getBattleMoves(event)).toContain('flee');
+        expectRefused('build', { settlement: player, building: getBuilding(Farm) }, /in a battle/);
+        expectRefused('battleMove', { event, move: 'dance' }, /^Choose one of/);
+        expectRefused('closeBattleReport', { event }, /no battle report/);
+        expectAllowed('battleMove', { event, move: 'flee' });
+        expectRefused('battleMove', { event, move: 'flee' }, /no battle/);
+        expectRefused('nextDay', undefined, /in a battle/);
+        expectAllowed('closeBattleReport', { event });
+        expectAllowed('nextDay');
+    });
+});
+
+test('nothing can be done after the game is over, except reading the messages', () => {
+    game.isGameOver = true;
+    game.gameMessages = ['You lost'];
+    expectRefused('nextDay', undefined, /game is over/);
+    expectRefused('build', { settlement: player, building: getBuilding(Farm) }, /game is over/);
+    expectAllowed('readMessage');
+});
+
+describe('the UI uses the same rules', () => {
+    const renderGame = () => render(
+        <ThemeContext.Provider value={getTheme('parchment')}>
+            <GameUI game={game} internalTimer={new Timer({ name: 'test', every: 500 })} />
+        </ThemeContext.Provider>
+    );
+    const button = name => screen.getAllByRole('button', { name, hidden: true })[0];
+
+    test('clock buttons', () => {
+        renderGame();
+        const buttons = () => [/Play/, /Pause/, /Next Day/].map(name => button(name).disabled);
+        expect(buttons()).toEqual([false, true, false]);
+        fireEvent.click(button(/Play/));
+        expect(buttons()).toEqual([true, false, true]);
+        act(() => { game.gameClock.forceStopTimer('test'); });
+        fireEvent.click(button(/Pause/));
+        expect(buttons()).toEqual([true, true, true]);
+    });
+
+    test('presets and privileges on the character screen', () => {
+        renderGame();
+        fireEvent.click(button(LEADER_PRESETS[1].name));
+        expect(character.traitGroups.abilityTrait.trait).toBeInstanceOf(LEADER_PRESETS[1].traits[1]);
+        expect(button('+').disabled).toBe(true); // All privileges are given
+        fireEvent.click(button('-'));
+        expect(button('+').disabled).toBe(false);
+        fireEvent.click(button('Confirm Privilege Changes'));
+        expect(button('Confirm Privilege Changes').disabled).toBe(true);
+    });
+
+    test('research', () => {
+        getAmount(player, Resources.research).setNewBaseValue(100, 'test');
+        renderGame();
+        fireEvent.click(screen.getByText(/📜 Research/));
+        const research = button('Research');
+        expect(research.disabled).toBe(false);
+        fireEvent.click(research);
+        expect(faction.researchTree.agriculture[0].researched).toBe(true);
+        expect(button('Research').disabled).toBe(true); // Nothing left to pay the next one
+    });
+});
+
+test('all actions are tested here', () => {
+    expect(Object.keys(playerActions).filter(name => !tested.has(name))).toEqual([]);
+});

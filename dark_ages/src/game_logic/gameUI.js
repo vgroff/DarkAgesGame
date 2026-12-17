@@ -6,7 +6,8 @@ import {Logger, LoggerComponent} from './logger'
 import {SidePanel} from './sidePanelUI'
 import { Box, Button, Modal, Typography } from '@mui/material';
 import React from 'react';
-import { FactionResearchComponent } from './character';
+import { FactionResearchComponent } from './characterUI';
+import { playerActions } from './playerActions';
 import { ThemeContext } from './theme';
 import { TutorialUI } from './TutorialUI';
 
@@ -52,7 +53,6 @@ class GameUI extends UIBase {
         const showTutorial = this.state.showTutorial || false;
         const canBack = this._navIndex > 0;
         const canForward = this._navIndex < this._navHistory.length - 1;
-        const faction = this.game.playerCharacter.faction;
         const selected = this.state.selected || this.game.playerCharacter;
 
         // Shared nav button style
@@ -110,7 +110,7 @@ class GameUI extends UIBase {
 
                 <Grid container spacing={0}>
                     {this.game.gameMessages.length > 0
-                        ? <GameMessage gameMessage={this.game.gameMessages[0]} timer={this.gameClock} readGameMessage={() => this.game.messageRead()}/>
+                        ? <GameMessage gameMessage={this.game.gameMessages[0]} timer={this.gameClock} readGameMessage={() => playerActions.readMessage.do(this.game)}/>
                         : null}
 
                     {/* Side panel — includes Research nav item */}
@@ -149,7 +149,7 @@ class GameUI extends UIBase {
                             borderBottom: `1px solid ${c.hudBorder}`,
                         }}>
                             <div style={{ padding: '4px 8px' }}>
-                                <HUD gameClock={this.gameClock} treasury={this.game.treasury} harvestEvent={this.game.harvestEvent}/>
+                                <HUD game={this.game} gameClock={this.gameClock} treasury={this.game.treasury} harvestEvent={this.game.harvestEvent}/>
                             </div>
 
                             {/* §2 Warning banner — inside sticky block so it stays visible */}
@@ -183,7 +183,7 @@ class GameUI extends UIBase {
                             {showTutorial
                                 ? <TutorialUI />
                                 : showResearch
-                                    ? <FactionResearchComponent faction={faction} internalTimer={this.props.internalTimer} />
+                                    ? <FactionResearchComponent game={this.game} internalTimer={this.props.internalTimer} />
                                     : <MainUI
                                         selected={selected}
                                         setSelected={(selected) => this.setSelected(selected)}

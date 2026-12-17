@@ -5,7 +5,7 @@
  */
 
 import Game from './game';
-import { TradeAgreement, npcWillAcceptTrade } from './diplomacy';
+import { TradeAgreement } from './diplomacy';
 import { Resources } from './settlement/resource';
 import { daysInYear } from './seasons';
 
@@ -91,32 +91,11 @@ describe('TradeAgreement', () => {
         expect(amounts().playerStone).toBe(max);
     });
 
-    test.each([['offered', 'fromResource'], ['requested', 'toResource']])('what can not be stored can not be %s', (_, key) => {
-        const { agreement, game } = setUp();
-        expect(() => new TradeAgreement({ ...agreement, [key]: Resources.mudHuts, gameClock: game.gameClock })).toThrow("mud huts can't be traded");
-    });
-
     test('received goods are shared out on the same day', () => {
         const { storages, skipYear } = setUp();
         let sharedOut;
         storages.playerStone.updateDemands = () => { sharedOut = storages.playerStone.amount.baseValue; };
         skipYear();
         expect(sharedOut).toBe(8);
-    });
-});
-
-describe('npcWillAcceptTrade', () => {
-    const { food, wood, mudHuts } = Resources;
-    const npc = {
-        populationSizeExternal: { currentValue: 10 },
-        resourceBuildings: [[food, 24], [wood, 20], [mudHuts, 100]].map(([outputResource, made]) => ({ outputResource, totalProduction: { currentValue: made } })),
-    };
-    test.each([
-        ['makes 1.2 times as much of the offered resource', food, wood, true],
-        ['makes less of the offered resource', wood, food, false],
-        ['is offered housing', mudHuts, food, false],
-        ['is asked for housing', food, mudHuts, false],
-    ])('an NPC that %s', (_, offered, requested, accepts) => {
-        expect(npcWillAcceptTrade(npc, offered, requested)).toBe(accepts);
     });
 });

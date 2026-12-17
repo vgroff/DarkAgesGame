@@ -239,7 +239,7 @@ function installRandomStreams() {
 
 function answerEvents(game) {
     game.settlements.forEach(settlement => settlement.settlementEvents.forEach(event => {
-        if (event.isActive() && !event.choiceApplied) {
+        if (event.isActive()) {
             const choices = event.getEventChoices();
             if (choices.length > 0) {
                 withStream(`${event.name}/choice/${game.gameClock.currentValue}`, () => event.applyChoice(choices[0]));

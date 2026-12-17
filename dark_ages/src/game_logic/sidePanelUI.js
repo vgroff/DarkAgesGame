@@ -1,5 +1,6 @@
 import React from 'react';
 import UIBase from "./UIBase";
+import { playerActions } from "./playerActions";
 import { ThemeContext } from "./theme";
 import TextField from '@mui/material/TextField';
 
@@ -202,6 +203,10 @@ export class SidePanel extends UIBase {
                     {this.game.settlements.map((settlement, i) => {
                         const editKey = `editSettlementName_${i}`;
                         const isEditing = this.state && this.state[editKey];
+                        const rename = (e) => {
+                            playerActions.renameSettlement.do(this.game, { settlement, name: e.target.value });
+                            this.setState({ [editKey]: false });
+                        };
                         return (
                             <div key={`settlement_${i}`}>
                                 {isEditing ? (
@@ -211,22 +216,10 @@ export class SidePanel extends UIBase {
                                             variant="outlined"
                                             defaultValue={settlement.name}
                                             autoFocus
-                                            onBlur={(e) => {
-                                                const newName = e.target.value.trim();
-                                                if (newName) {
-                                                    settlement.name = newName;
-                                                    settlement._nameIsDefault = false;
-                                                }
-                                                this.setState({ [editKey]: false });
-                                            }}
+                                            onBlur={rename}
                                             onKeyUp={(e) => {
                                                 if (e.key === 'Enter') {
-                                                    const newName = e.target.value.trim();
-                                                    if (newName) {
-                                                        settlement.name = newName;
-                                                        settlement._nameIsDefault = false;
-                                                    }
-                                                    this.setState({ [editKey]: false });
+                                                    rename(e);
                                                 } else if (e.key === 'Escape') {
                                                     this.setState({ [editKey]: false });
                                                 }

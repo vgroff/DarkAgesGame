@@ -21,7 +21,6 @@ import {
     Bowyer, Brewery, CharcoalKiln, ConstructionSite, Farm, Housing, LumberjacksHut, Stonecutters, Storage, Tavern, Toolmaker, WeaponMaker,
 } from './building';
 import { Resources } from './resource';
-import { SettlementComponent } from './settlement';
 import {
     demandFrom, inputsTaken, knownBug, makeStorage, makeVillage, makeWorkshop, nextDay, readLedger, setUpEnvironment, setValue, supplyTo,
 } from './resourceTestHelpers';
@@ -506,11 +505,9 @@ describe('4. unclear', () => {
 
     test('pressing "Sell" while bankrupt can leave you buying and selling the same thing', () => {
         // Why: the button looks at the current buyProp, which is 0 when bankrupt, and not at the one that returns later
-        const { marketFor, storage, game } = makeQuietVillage({ stock: { iron: 100 } });
+        const { settlement, marketFor, storage, game } = makeQuietVillage({ stock: { iron: 100 } });
         const market = marketFor(iron);
-        const press = direction => SettlementComponent.prototype.buyFromMarket.call(
-            { getAmount: SettlementComponent.prototype.getAmount }, { shiftKey: true, stopPropagation: () => {} }, market, direction
-        );
+        const press = direction => settlement.market.changeTrade(market, direction, 0.1);
         press(1);
         setValue(game.treasury, -1);
         press(-1);

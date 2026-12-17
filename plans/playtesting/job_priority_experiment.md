@@ -82,6 +82,8 @@ You had a point about the effect, but not about the cause.
 
 ## What I'd do
 
+**Decided (Vincent, 2026-12-17): none of this for now.** Auto-assign was mostly a debugging feature, and the settlement AI will replace it at some point. The points below may still be useful for that AI.
+
 1. Leave the formula as it is until the resource rework is done, then rerun this.
 2. Then write a new one rather than patching this one. It should score what *one more worker* would add, measure stock in days of use, and pass a shortage of coal on to wood, as the settlement AI already does.
 3. Let auto-assign move people who already have a job. It only places new people and removes surplus ones, so early choices stick. When everyone was reassigned each season, the versions were much closer: on average within about 3 people of the current formula.
@@ -90,7 +92,7 @@ I'm very sure that the plain swap is worse, and fairly sure about the reason. I'
 
 ## Also found: auto-assign can freeze the game
 
-`adjustJobs()` can loop forever. Near starvation, hiring or firing someone changes the population, so it flips between one worker too many and one too few. It happened with every version, including 3 of 90 games with the current one, but only when everyone was reassigned from scratch, which the game never does. The 540 auto and player games with the current formula were all fine. A cap on the number of rounds would prevent it.
+`adjustJobs()` can loop forever. Near starvation, hiring or firing someone changes the population, so it flips between one worker too many and one too few. It happened with every version, including 3 of 90 games with the current one, but only when everyone was reassigned from scratch, which the game never does. The 540 auto and player games with the current formula were all fine. Fixed since, with a limit on the number of hires.
 
 ## Limits
 

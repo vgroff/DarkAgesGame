@@ -141,6 +141,29 @@ export class Market {
             marketResource.marketBuyPrice.setNewBaseValue(this.idealPrices[marketResource.resource.name], `ideal price: ${roundNumber(this.idealPrices[marketResource.resource.name], 2)}`);
         });
     }
+    /** The market resource for this resource. Some can't be traded: then it's undefined. */
+    find(resource) {
+        return this.marketResources.find(marketResource => marketResource.resource === resource);
+    }
+    /**
+     * What to change to buy more (direction 1) or sell more (direction -1): if you are doing the opposite, that goes down first
+     * @returns {{ variable: Variable, sign: number }} whether to increase (1) or decrease (-1) the variable
+     */
+    getTradeVariable({ buyProp, desiredSellProp }, direction) {
+        const [more, less] = direction > 0 ? [buyProp, desiredSellProp] : [desiredSellProp, buyProp];
+        const isOpposite = more.currentValue === 0 && less.currentValue > 0;
+        return isOpposite ? { variable: less, sign: -1 } : { variable: more, sign: 1 };
+    }
+    /** @param amount per inhabitant per day */
+    changeTrade(marketResource, direction, amount) {
+        const { variable, sign } = this.getTradeVariable(marketResource, direction);
+        variable.setNewBaseValue(variable.baseValue + sign * amount, 'set by player');
+    }
+    /** Whether you can't buy (direction 1) or sell (direction -1) any more of it */
+    isAtLimit(marketResource, direction) {
+        const { variable, sign } = this.getTradeVariable(marketResource, direction);
+        return sign === 1 && variable.baseValue >= variable.max.currentValue;
+    }
 }
 
 
@@ -196,8 +219,8 @@ export class MarketResourceComponent extends UIBase {
             {mr.autoSellIncome.currentValue > 0 && <span><br/><VariableComponent variable={mr.autoSellIncome} description="Gold per day from selling what doesn't fit in the storage. Counts for the same trade limit as normal sales." /></span>}
             {isNoticeable(mr.overflowLost) && <span><br/><VariableComponent variable={mr.overflowLost} style={{color: lossColor}} /></span>}
             </div>
-            <Button variant={"outlined"} onClick={(e) => this.props.buyFromMarket(e, 1)} sx={btnSx}>Buy</Button>
-            <Button variant={"outlined"} onClick={(e) => this.props.buyFromMarket(e, -1)} sx={btnSx}>Sell</Button>
+            <Button variant={"outlined"} disabled={!this.props.canBuy} onClick={(e) => this.props.buyFromMarket(e, 1)} sx={btnSx}>Buy</Button>
+            <Button variant={"outlined"} disabled={!this.props.canSell} onClick={(e) => this.props.buyFromMarket(e, -1)} sx={btnSx}>Sell</Button>
         </span>
     }
 }

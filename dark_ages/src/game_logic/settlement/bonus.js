@@ -2,7 +2,7 @@ import { VariableModifier, Variable, multiplication, addition, division, subtrac
 import { percentagize, roundNumber, titleCase } from "../utils";
 
 /** Add a new modifier to a variable. Returns a function that removes it again. */
-function addModifier(variable, modifierProps) {
+export function addModifier(variable, modifierProps) {
     const modifier = new VariableModifier(modifierProps);
     variable.addModifier(modifier);
     return () => variable.removeModifier(modifier);
@@ -118,9 +118,12 @@ export class SimpleSettlementModifier extends SettlementBonus {
             throw Error("missing props")
         }
     }
+    getVariable(settlement) {
+        return settlement[this.variableAccessor];
+    }
     apply(settlement) {
         const amountProps = this.amount instanceof Variable ? {variable: this.amount} : {startingValue: this.amount};
-        return addModifier(settlement[this.variableAccessor], {...amountProps, name: this.name, type: this.type});
+        return addModifier(this.getVariable(settlement), {...amountProps, name: this.name, type: this.type});
     }
     getEffectText() {
         let amount = this.amount instanceof Variable ? this.amount.currentValue : this.amount;
@@ -139,6 +142,16 @@ export class SimpleSettlementModifier extends SettlementBonus {
 export class GeneralProductivityBonus extends SimpleSettlementModifier {
     constructor(props) {
         super({...props, variableAccessor: "generalProductivity", variableHumanReadable: "productivity"});
+    }
+};
+
+/** Changes how much coal everyone needs to keep warm */
+export class CoalDemandBonus extends SimpleSettlementModifier {
+    constructor(props) {
+        super({...props, variableAccessor: "coalDemand", variableHumanReadable: "coal demand"});
+    }
+    getVariable(settlement) {
+        return settlement.popDemands.coal.idealAmount;
     }
 };
 
@@ -316,13 +329,13 @@ export class TemporaryModifierBonus extends SettlementBonus {
         this.variableHumanReadable = props.variableHumanReadable || null;
         this.type = props.type || addition; // Not sure this works properly besides addition
         this.duration = props.duration;
-        this.timer = props.timer;
-        if (!this.variableAccessor || !this.timer || !this.duration || !this.amount) {
+        if (!this.variableAccessor || !this.duration || !this.amount) {
             throw Error("missing props")
         }
     }
     apply(settlement) {
-        addFadingModifier(settlement[this.variableAccessor], this);
+        const {name, amount, type, duration} = this;
+        addFadingModifier(settlement[this.variableAccessor], {name, amount, type, duration, timer: settlement.gameClock});
         // No undo function: an event often only lasts a day, but its effect should last the full duration
     }
     getEffectText() {

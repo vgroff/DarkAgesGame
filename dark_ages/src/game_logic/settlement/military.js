@@ -2,7 +2,7 @@
  * MilitaryUnits — static data class for all military unit definitions.
  *
  * Centralises attack values, weapon costs, and unit name lists so that
- * settlement.js, events.js, and any future military code all share a single
+ * settlement.js, the events, and any future military code all share a single
  * source of truth. Keeping this in its own file avoids polluting resource.js
  * with military-specific data that has nothing to do with resource storage.
  *

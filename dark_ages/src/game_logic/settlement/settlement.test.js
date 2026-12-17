@@ -19,7 +19,7 @@ import Game from '../game';
 import { Logger, LOG_LEVELS } from '../logger';
 import { SCENARIOS } from '../scenarios';
 import { Variable } from '../variable/variable';
-import { VariableModifier, addition } from '../variable/modifier';
+import { VariableModifier, addition, subtraction } from '../variable/modifier';
 import { ResourceStorage, Resources } from './resource';
 import { Farm, LumberjacksHut, Storage, ConstructionSite, Housing, CharcoalKiln, WeaponMaker } from './building';
 import { NoTerrain } from './terrain';
@@ -376,6 +376,35 @@ describe('Settlement — adjustJobs', () => {
         const s = playerSettlement(game);
         const totalAssigned = s.resourceBuildings.reduce((sum, b) => sum + b.filledJobs.currentValue, 0);
         expect(totalAssigned).toBeLessThanOrEqual(s.populationSizeExternal.currentValue);
+    });
+
+    test('ends when hiring someone costs a life and firing them saves one', () => {
+        const s = playerSettlement(freshGame(SETTLEMENT_TEST_SCENARIO));
+        const { populationSizeExternal: population, jobsTaken: { variable: jobsTaken } } = s;
+        // Someone starves as soon as everyone has a job
+        const everyone = population.currentValue;
+        const starving = new Variable({ name: 'starving', startingValue: 0 });
+        population.addModifier(new VariableModifier({ variable: starving, type: subtraction }));
+        jobsTaken.subscribe(() => starving.setNewBaseValue(jobsTaken.currentValue >= everyone ? 1 : 0, 'test'));
+
+        let rounds = 0;
+        const getPriority = s.calculateBuildingJobPriority;
+        s.calculateBuildingJobPriority = function (building, i) {
+            if (i === 0) rounds += 1;
+            if (rounds > 5000) throw Error('adjustJobs() never ends');
+            return getPriority.call(this, building, i);
+        };
+        s.resourceBuildings.forEach(building => building.setNewFilledJobs(0));
+        s.autoManageUnemployed = true;
+        s.adjustJobs();
+
+        expect(rounds).toBeGreaterThan(everyone);
+        expect(jobsTaken.currentValue).toBeGreaterThan(everyone / 2); // Stopping can leave a few people without a job
+        expect(jobsTaken.currentValue).toBeLessThanOrEqual(population.currentValue);
+        s.resourceBuildings.forEach(({ filledJobs, totalJobs }) => {
+            expect(filledJobs.currentValue).toBeLessThanOrEqual(totalJobs.currentValue);
+            expect(filledJobs.currentValue).toBeGreaterThanOrEqual(0);
+        });
     });
 });
 
