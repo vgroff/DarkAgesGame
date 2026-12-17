@@ -41,7 +41,9 @@ export class ResourceStorage {
         this.demand = new VariableModifier({name: `${this.resource.name} daily demand`, startingValue:0,  type:subtraction, modifiers:[]});
         this.change = new Variable({name: "prospective change", startingValue:0,  type:subtraction, modifiers:[this.supply, this.demand]})
         let amountProps = {name: `${this.resource.name} amount`, startingValue: this.resource.startingAmount || 0,
-        min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, timerPriority: bankingOrder.storages, modifiers: [this.supply, this.demand]};
+        min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, timerPriority: bankingOrder.storages,
+        minRelativeChange: 0, // Otherwise a small supply never reaches a large stock
+        modifiers: [this.supply, this.demand]};
         if (this.cumulates) {
             this.amount = new Cumulator(amountProps);
         } else {

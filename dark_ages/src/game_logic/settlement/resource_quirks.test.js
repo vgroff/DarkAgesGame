@@ -328,9 +328,7 @@ describe('3. other bugs', () => {
         expectNumbers(shown(), before);
     });
 
-    describe('changes of less than 0.002% of a large stock are lost', () => {
-        // Why: Variable ignores changes that small, and the tick then banks the old value. Only matters for resources
-        // without a limit (labour time, research), from about 50000 times the daily change.
+    describe('(fixed) changes of less than 0.002% of a large stock are kept', () => {
         const trickle = () => {
             const { storage, clock } = makeStorage({ storageMultiplier: null });
             storage.oneOffSupply(100000, 'test');
@@ -342,10 +340,7 @@ describe('3. other bugs', () => {
             [1, 2, 3].forEach(() => clock.forceTick());
             return [paid, refunded, storage.amount.baseValue];
         };
-        test('today: a cost of 1 is refunded by the tick, and a supply of 1.9 a day never arrives', () => {
-            expectNumbers(trickle(), [99999, 100000, 100000]);
-        });
-        knownBug('it adds up', () => {
+        test('it adds up', () => {
             expectNumbers(trickle(), [99999, 99999, 100004.7]);
         });
     });

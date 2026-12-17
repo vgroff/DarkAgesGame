@@ -466,7 +466,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 3. ~~Setting `amount` directly (the starting resources of a scenario do) doesn't share out the new stock.~~ Fixed: the allocator listens to it.
 4. ~~After an upgrade or downgrade the "Insufficient input" alert only updates when the number of workers changes.~~ Fixed.
 5. ~~An upgrade or downgrade moves a building to the end of the queue for its inputs.~~ Fixed: there is no queue, see "Who gets how much".
-6. Changes below 0.002% of a stock are lost at the tick. Only matters for labour time and research, which have no limit.
+6. ~~Changes below 0.002% of a stock are lost at the tick.~~ Fixed: a stock has `minRelativeChange: 0`.
 7. After building or researching something, the tooltip of the stock says "Turn start + undefined".
 
 **4. Unclear, ask the developer**
