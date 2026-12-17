@@ -11,8 +11,9 @@ import Game from './game';
 import { EventComponent } from './events';
 import { MilitaryUnits } from './settlement/military';
 import { VariableModifier, multiplication } from './UIUtils';
-import { Farm, IronMine } from './settlement/building';
+import { Farm, HuntingCabin, IronMine } from './settlement/building';
 import { Resources } from './settlement/resource';
+import { roundNumber } from './utils';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -43,12 +44,17 @@ const getEvent = (game, name) => game.settlements[0].settlementEvents.find(event
 const getStorage = (settlement, resource) => settlement.resourceStorages.find(storage => storage.resource === resource);
 const hasModifier = (variable, name) => variable.modifiers.some(modifier => modifier.name.includes(name));
 
-/** What Event.triggerChecks() does once the dice decide that the event should happen. */
+/** Makes an event happen today, as if the dice had decided it. */
 function fireEvent(game, name) {
     const event = getEvent(game, name);
-    event.lastTriggered = game.gameClock.currentValue;
-    event.fire();
-    if (event.forcePause) game.gameClock.forceStopTimer("Event: " + name);
+    const { bannedUntil } = event;
+    event.lastChecked = game.gameClock.currentValue;
+    event.bannedUntil = -1e9;
+    const shouldFire = jest.spyOn(event, 'eventShouldFire').mockReturnValue(true);
+    event.triggerChecks();
+    shouldFire.mockRestore();
+    event.bannedUntil = bannedUntil;
+    expect(event.isActive()).toBe(true);
     return event;
 }
 
@@ -321,5 +327,366 @@ describe('BanditRaid', () => {
         tick(game, 2);
         fireEvent(game, 'bandit raid');
         expect([event._tributePaid, event._raidSummary, event._battleState]).toEqual([null, null, null]);
+    });
+});
+
+// ─── Every event, with all its choices and rolls ──────────────────────────────
+
+/** Everything that events can change. The modifiers are listed as 'variable: modifier name = value'. */
+function readEffects(game) {
+    const [settlement] = game.settlements;
+    const variables = {
+        happiness: settlement.happiness, health: settlement.health, legitimacy: settlement.localLegitimacy,
+        productivity: settlement.generalProductivity, 'trade factor': settlement.tradeFactor,
+        'coal demand': settlement.popDemands.coal.idealAmount,
+        farm: settlement.getBuildingByName(Farm.name).productivity,
+        'hunting cabin': settlement.getBuildingByName(HuntingCabin.name).productivity,
+    };
+    return {
+        modifiers: Object.entries(variables).flatMap(([variableName, variable]) => variable.modifiers.map(modifier => ({
+            modifier, text: `${variableName}: ${modifier.name.split(' from Event')[0]} = ${roundNumber(modifier.variable.currentValue, 3)}`,
+        }))),
+        amounts: {
+            population: settlement.populationSizeInternal.baseValue, gold: game.treasury.baseValue,
+            food: getStorage(settlement, Resources.food).amount.baseValue,
+            buildings: settlement.getBuildings().reduce((total, building) => total + building.size.currentValue, 0),
+        },
+    };
+}
+
+/** What was added since `before`, e.g. ['happiness: warm spell happiness = 0.08', 'population -3'] */
+function getChanges(game, before) {
+    const after = readEffects(game);
+    const oldModifiers = before.modifiers.map(({ modifier }) => modifier);
+    return [
+        ...after.modifiers.filter(({ modifier }) => !oldModifiers.includes(modifier)).map(({ text }) => text),
+        ...Object.keys(after.amounts).map(name => [name, roundNumber(after.amounts[name] - before.amounts[name], 2)])
+            .filter(([, change]) => change !== 0).map(([name, change]) => `${name} ${change}`),
+    ];
+}
+
+/** A game without anything random in it. Every roll of an event is `roll`. */
+function makeFixedGame(roll) {
+    const game = makeGame();
+    const [settlement] = game.settlements;
+    [settlement.leader.strategy, settlement.leader.diplomacy, settlement.leader.administration].forEach(skill => {
+        skill.setModifiers([]);
+        skill.setNewBaseValue(0.4, 'test');
+    });
+    settlement.getBuildingByName(IronMine.name).forceNewSize(10);
+    settlement.getBuildingByName(IronMine.name).setNewFilledJobs(10);
+    getStorage(settlement, Resources.food).amount.setNewBaseValue(100, 'test');
+    jest.spyOn(Math, 'random').mockReturnValue(roll);
+    return game;
+}
+
+/** Fires an event on a fixed game, optionally makes a choice, and waits until it is over. Returns what happened. */
+function play(game, name, choiceName = null, choiceRoll = 0.5) {
+    const before = readEffects(game);
+    const startDay = game.gameClock.currentValue;
+    const event = fireEvent(game, name);
+    const result = { text: event.getText(), effects: getChanges(game, before) };
+    expect(game.gameClock.isForceStopped()).toBe(event.forcePause);
+    if (event.getEventChoices().length > 0) {
+        const beforeChoice = readEffects(game);
+        Math.random.mockReturnValue(choiceRoll);
+        choose(event, choiceName || event.getEventChoices()[0].name);
+        result.chosen = event.appliedChoice.getText();
+        result.choiceEffects = getChanges(game, beforeChoice);
+        expect(game.gameClock.isForceStopped()).toBe(false);
+        expect(() => event.applyChoice(event.appliedChoice)).toThrow();
+    }
+    while (event.isActive() && game.gameClock.currentValue < startDay + 30) tick(game, 1);
+    result.days = game.gameClock.currentValue - startDay;
+    const oldModifiers = before.modifiers.map(({ modifier }) => modifier);
+    result.left = readEffects(game).modifiers.filter(({ modifier }) => !oldModifiers.includes(modifier))
+        .map(({ text }) => text).filter(text => !text.includes('weather on the harvest'));
+    return result;
+}
+
+const header = (name, days) => `Event ${name} will last for ${days} days and has following effects:`;
+
+describe('what an event does', () => {
+    // [event, roll, days, what it says (apart from the header), effects, what is left after the last day]
+    test.each([
+        ['crop blight', 0.5, 6, ['Increase productivity of farm by -20%'], ['farm: effect of crop blight = 0.8'], []],
+        ['local miracle', 0.5, 18, ['Happiness changed by 0.2 for up to 18 days'], ['happiness: effect of local miracle = 0.2'], []],
+        ['iron mine shaft collapse', 0.5, 1,
+            ['Change population of settlement by -2', 'Happiness changed by -0.03 for up to 12 days'],
+            ['happiness: grieving death from mine collapse = -0.03', 'population -2'], ['happiness: grieving death from mine collapse = -0.027']],
+        ['fire!', 0.01, 1, ['Change size of farm by -1'], ['buildings -1'], []],
+        ['fire!', 0.1, 1, ['Change size of farm by -1'], ['buildings -1'], []],
+        ['fire!', 0.9, 1,
+            ['Change size of library by -1', 'Change population of settlement by -2', 'Happiness changed by -0.04 for up to 18 days'],
+            ['happiness: grieving death from fire = -0.04', 'population -2', 'buildings -1'], ['happiness: grieving death from fire = -0.038']],
+        ['fire!', 0.2, 1,
+            ['Change size of Mud Huts by -3', 'Change population of settlement by -10', 'Happiness changed by -0.08 for up to 18 days'],
+            ['happiness: grieving death from fire = -0.08', 'population -10', 'buildings -3'], ['happiness: grieving death from fire = -0.076']],
+        ['warm spell', 0.5, 6,
+            ['Happiness changed by 0.08 for up to 6 days', 'Coal demand reduced by 30% (×0.7) for the duration.'],
+            ['happiness: warm spell happiness = 0.08', 'coal demand: warm spell coal reduction = 0.7'], []],
+        ['merchant boom', 0.5, 4, ['TradeFactor changed by 0.3 '], ['trade factor: merchant boom trade factor = 0.3'], []],
+        ['hunting game surplus', 0.5, 6, ['Increase productivity of hunting cabin by 30%'], ['hunting cabin: hunting game surplus = 1.3'], []],
+        ['dry hunting lands', 0.5, 8, ['Increase productivity of hunting cabin by -50%'], ['hunting cabin: dry hunting lands = 0.5'], []],
+        ['blizzard', 0.5, 3,
+            ['Increase productivity of farm by -25%', 'Productivity changed by -15% '],
+            ['productivity: blizzard productivity penalty = 0.85', 'trade factor: blizzard trade penalty = -0.5',
+                'coal demand: blizzard coal demand = 1', 'farm: blizzard farm penalty = 0.75'], []],
+        ['nomads arrive', 0.5, 1, [], [], []],
+        ['bandit raid', 0.5, 1, [], [], ['legitimacy: seen as weak for paying tribute = -0.049']],
+    ])('%s, rolling %d', (name, roll, days, text, effects, left) => {
+        const game = makeFixedGame(roll);
+        const result = play(game, name);
+        expect(result.text).toEqual([header(name, days), ...text]);
+        expect(result.effects).toEqual(effects);
+        if (name !== 'nomads arrive') expect(result.left).toEqual(left);
+        expect(result.days).toBe(days);
+    });
+
+    // The flavour text comes before the header
+    test.each([
+        ['pestilence', 0.01, 5, ['A mild illness is spreading through the settlement. Severity: mild (1/3) — health reduced to 82% for 5 days.',
+            'Health changed by -18% '], ['health: pestilence = 0.82']],
+        ['pestilence', 0.4, 6, ['A serious pestilence has broken out. Severity: moderate (2/3) — health reduced to 37% for 6 days.',
+            'Health changed by -63.3% '], ['health: pestilence = 0.367']],
+        ['pestilence', 0.5, 6, ['A serious pestilence has broken out. Severity: moderate (2/3) — health reduced to 0% for 6 days.',
+            'Health changed by -100% '], ['health: pestilence = 0']],
+        ['pestilence', 0.99, 7, ['A devastating plague has struck the settlement. Severity: severe (3/3) — health reduced to 0% for 7 days.',
+            'Health changed by -100% '], ['health: pestilence = 0']],
+        ['wolf attack', 0.1, 1, ['Some wolves attacked and we got lucky, no one was hurt'], []],
+        ['wolf attack', 0.3, 1, ['Some wolves attacked and they killed some villagers', 'Change population of settlement by -1',
+            'Happiness changed by -5% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.95', 'population -1']],
+        ['wolf attack', 0.99, 1, ['Some wolves attacked and they killed some villagers', 'Change population of settlement by -4',
+            'Happiness changed by -15% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.85', 'population -4']],
+        ['wolf attack', 0.5, 1, ['Some wolves attacked and they killed some villagers', 'Change population of settlement by -6',
+            'Happiness changed by -25% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.75', 'population -6']],
+        ['court intrigue', 0.5, 1, ['Some nobles are plotting to acquire more power', 'Local legitimacy changed by -5% for up to 60 days'],
+            ['legitimacy: plotting nobles = 0.95']],
+        ['rats in storage', 0.5, 1, ['Rats got into the food stores and ate 15 units of food.'], ['food -15']],
+    ])('%s, rolling %d', (name, roll, days, [flavour, ...text], effects) => {
+        const game = makeFixedGame(roll);
+        const result = play(game, name);
+        expect(result.text).toEqual([flavour, header(name, days), ...text]);
+        expect(result.effects).toEqual(effects);
+        expect(result.days).toBe(days);
+    });
+});
+
+describe('what a choice does', () => {
+    const NO_ROLL = 0.5;
+    const WOLVES_BANNED = 'This event cannot fire for another 144 days';
+    // [event, choice, roll, what it says once it is chosen, effects, length of the event]
+    test.each([
+        ['crop blight', 'Wait it out', NO_ROLL, [], [], 6],
+        ['crop blight', 'Destroy some fields to limit the damage', NO_ROLL,
+            ['Change size of farm by -1', 'Change event duration by -50%'], ['buildings -1'], 3],
+        ['iron mine shaft collapse', 'Destroy the dangerous shafts', NO_ROLL, ['Change size of iron mine by -4'], ['buildings -4'], 1],
+        ['iron mine shaft collapse', 'Do nothing', NO_ROLL, ['Happiness changed by -0.05 for up to 18 days'],
+            ['happiness: dissapointed at response to mine collapse = -0.05'], 1],
+        ['pestilence', 'Do nothing', NO_ROLL, ['Health changed by -30% '], ['health: pestilence spreading = 0.7'], 6],
+        ['pestilence', 'Quarantine the sick', NO_ROLL,
+            ['Productivity changed by -10% ', 'Health changed by -15% ', 'Change event duration by -15%'],
+            ['health: pestilence slightly spreading = 0.85', 'productivity: the sick are quarantined = 0.9'], 6],
+        ['pestilence', 'Quarantine the sick and their families', NO_ROLL, ['Productivity changed by -30% ', 'Change event duration by -50%'],
+            ['productivity: the sick & their family quarantined = 0.7'], 3],
+        ['wolf attack', 'Do nothing', NO_ROLL, ['Happiness changed by -0.05 for up to 12 days'],
+            ['happiness: did nothing about wolf attack = -0.05'], 1],
+        ['wolf attack', 'Hunt the wolves down', 0.1, ['Rolled major success', WOLVES_BANNED], [], 1],
+        ['wolf attack', 'Hunt the wolves down', 0.5, ['Rolled success', WOLVES_BANNED], [], 1],
+        ['wolf attack', 'Hunt the wolves down', 0.99, ['Rolled failure'], [], 1],
+        ['wolf attack', 'Hunt the wolves down', 0.65, ['Rolled major failure', 'Change population of settlement by -1'], ['population -1'], 1],
+        ['court intrigue', 'Do nothing', NO_ROLL, ['Productivity changed by -2% for up to 240 days'],
+            ['productivity: nobles acquired more power during court intrigue = 0.98'], 1],
+        ['court intrigue', 'Negotiate with them', 0.05, ['Rolled major success', 'Local legitimacy changed by 0.1 for up to 180 days'],
+            ['legitimacy: consolidated power during court intrigue = 0.1'], 1],
+        ['court intrigue', 'Negotiate with them', 0.25,
+            ['Rolled success', 'This event cannot fire for another 84 days', 'Local legitimacy changed by 0.05 for up to 180 days'],
+            ['legitimacy: negotiated with nobles during court intrigue = 0.05'], 1],
+        ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure'], [], 1],
+        ['court intrigue', 'Negotiate with them', 0.56,
+            ['Rolled major failure', 'Local legitimacy changed by -0.05 for up to 180 days', 'Productivity changed by -4% for up to 120 days'],
+            ['legitimacy: nobles acquire a lot more power during court intrigue = -0.05',
+                'productivity: nobles acquire a lot more power during court intrigue = 0.96'], 1],
+        ['court intrigue', 'Use the law to outmaneouver them', 0.05,
+            ['Rolled major success', 'This event cannot fire for another 210 days', 'Local legitimacy changed by 0.1 for up to 180 days'],
+            ['legitimacy: majorly outmaneouvered the nobles during court intrigue = 0.1'], 1],
+        ['court intrigue', 'Use the law to outmaneouver them', 0.25,
+            ['Rolled success', 'This event cannot fire for another 126 days', 'Local legitimacy changed by 0.05 for up to 180 days'],
+            ['legitimacy: outmaneouvered the nobles during court intrigue = 0.05'], 1],
+        ['court intrigue', 'Use the law to outmaneouver them', 0.99, ['Rolled failure'], [], 1],
+        ['court intrigue', 'Use the law to outmaneouver them', 0.4,
+            ['Rolled major failure', 'Local legitimacy changed by -0.02 for up to 180 days'],
+            ['legitimacy: outmaneouvered by the nobles during court intrigue = -0.02'], 1],
+        ['rats in storage', 'Acknowledge', NO_ROLL, [], [], 1],
+        ['nomads arrive', 'Take them in (+6 population)', NO_ROLL,
+            ['Change population of settlement by 6', 'Happiness changed by -0.05 for up to 3 days', 'Local legitimacy changed by -0.03 for up to 2 days'],
+            ['happiness: disruption from nomads = -0.05', 'legitimacy: nobles unhappy about nomads = -0.03', 'population 6'], 1],
+        ['nomads arrive', 'Send them away', NO_ROLL, [], [], 1],
+        ['bandit raid', 'Pay tribute (costs 48 gold)', NO_ROLL, ['Local legitimacy changed by -0.05 for up to 48 days'],
+            ['legitimacy: seen as weak for paying tribute = -0.05', 'gold -48'], 1],
+        ['bandit raid', 'Do nothing (they will raid)', NO_ROLL, [],
+            ['happiness: mourning battle losses = -0.136', 'health: injuries from battle = -0.071', 'population -4', 'food -100', 'buildings -2'], 1],
+    ])('%s: %s, rolling %d', (name, choiceName, roll, text, effects, days) => {
+        const result = play(makeFixedGame(0.5), name, choiceName, roll);
+        expect(result.chosen).toEqual([choiceName, ...text]);
+        expect(result.choiceEffects).toEqual(effects);
+        expect(result.days).toBe(days);
+    });
+
+    test('robbing the nomads gives gold, and keeps them away for two years', () => {
+        const game = makeFixedGame(0.1);
+        game.settlements[0].armyStrength.setNewBaseValue(100, 'test');
+        const result = play(game, 'nomads arrive', 'Rob them (gain ~12 gold');
+        expect(result.chosen).toEqual(['Rob them (gain ~12 gold, reduces future nomad visits)', 'Local legitimacy changed by -0.04 for up to 24 days']);
+        expect(result.choiceEffects).toEqual(['legitimacy: reputation for robbing nomads = -0.04', 'gold 12']);
+    });
+
+    test.each([
+        ['wolf attack', 'Hunt the wolves down', 144], ['court intrigue', 'Negotiate', 84], ['court intrigue', 'Use the law', 126], ['nomads arrive', 'Rob them', 24],
+    ])('%s: %s can ban the event for a while', (name, choiceName, days) => {
+        const game = makeFixedGame(0.1);
+        game.settlements[0].armyStrength.setNewBaseValue(100, 'test');
+        const event = fireEvent(game, name);
+        event.bannedUntil = -1e9;
+        Math.random.mockReturnValue(0.25); // Success, not a major one
+        choose(event, choiceName);
+        expect(event.bannedUntil).toBe(days);
+        // ...but not if it was already banned for longer
+        event.setEventBan(1);
+        expect(event.bannedUntil).toBe(days);
+    });
+});
+
+const ALL_EVENT_NAMES = ['crop blight', 'local miracle', 'iron mine shaft collapse', 'fire!', 'pestilence', 'wolf attack', 'court intrigue', 'warm spell',
+    'merchant boom', 'hunting game surplus', 'dry hunting lands', 'blizzard', 'rats in storage', 'nomads arrive', 'bandit raid'];
+
+test('these are all the events there are', () => {
+    const game = makeGame();
+    expect(game.settlements.map(settlement => settlement.settlementEvents.map(event => event.name))).toEqual([ALL_EVENT_NAMES, []]);
+});
+
+test.each(ALL_EVENT_NAMES)('%s can happen again with the same effects', name => {
+    const game = makeFixedGame(0.5);
+    const getModifiers = ({ effects, chosen, choiceEffects = [] }) => [effects, chosen && chosen.length, choiceEffects]
+        .flat().filter(effect => !/^(population|food|buildings)/.test(effect)).map(effect => String(effect).split(' = ')[0]);
+    const first = play(game, name);
+    Math.random.mockReturnValue(0.5);
+    expect(getModifiers(play(game, name))).toEqual(getModifiers(first));
+});
+
+describe('when events happen', () => {
+    test.each([
+        ['crop blight', 0.2], ['local miracle', 0.25], ['iron mine shaft collapse', 0.2], ['fire!', 0.25], ['pestilence', 0.25], ['wolf attack', 0.25],
+        ['court intrigue', 0.35], ['warm spell', 0.3], ['merchant boom', 0.25], ['hunting game surplus', 0.3], ['dry hunting lands', 0.25],
+        ['rats in storage', 0.2], ['nomads arrive', 0.25], ['bandit raid', 0.3],
+    ])('%s has a chance of %d', (name, chance) => {
+        const game = makeFixedGame(0.5);
+        const event = getEvent(game, name);
+        Math.random.mockReturnValue(chance - 0.001);
+        expect(event.eventShouldFire()).toBe(true);
+        Math.random.mockReturnValue(chance);
+        expect(event.eventShouldFire()).toBe(false);
+    });
+
+    test('blizzards only happen in winter', () => {
+        const game = makeFixedGame(0.199);
+        const winterDays = [];
+        for (let day = 1; day <= 12; day++) {
+            tick(game, 1);
+            if (getEvent(game, 'blizzard').eventShouldFire()) winterDays.push(day);
+        }
+        expect(winterDays).toEqual([9, 10, 11]);
+        tick(game, 9);
+        Math.random.mockReturnValue(0.2);
+        expect(getEvent(game, 'blizzard').eventShouldFire()).toBe(false);
+    });
+
+    test('a mine can only collapse if there is one', () => {
+        const game = makeFixedGame(0);
+        game.settlements[0].getBuildingByName(IronMine.name).forceNewSize(0);
+        expect(getEvent(game, 'iron mine shaft collapse').eventShouldFire()).toBe(false);
+    });
+
+    test('an event is only checked every so often, and not while it is banned', () => {
+        const game = makeFixedGame(0); // Always happens, and checkEvery is as low as it can be
+        const event = getEvent(game, 'merchant boom');
+        event.lastChecked = 0;
+        event.checkEvery = 7;
+        event.bannedUntil = -1e9;
+        tick(game, 6);
+        expect(event.isActive()).toBe(false);
+        tick(game, 1);
+        expect(event.isActive()).toBe(true);
+        expect(Math.round(event.checkEvery)).toBe(23); // 36 days - 35%
+        tick(game, 4);
+        expect(event.isActive()).toBe(false);
+        event.bannedUntil = 30;
+        tick(game, 19);
+        expect(event.lastChecked).toBe(30);
+        expect(event.isActive()).toBe(false);
+        tick(game, 23);
+        expect(event.isActive()).toBe(true);
+    });
+
+    test('a fire stops the clock, but the player can start it again without choosing anything', () => {
+        const game = makeFixedGame(0.5);
+        game.gameClock.startTimer();
+        fireEvent(game, 'fire!');
+        expect(game.gameClock.isRunning()).toBe(false);
+        expect(game.gameClock.isForceStopped()).toBe(false);
+    });
+
+    test('a scenario can force events on day 1, even if they are banned', () => {
+        const forced = ['CropBlight', 'WarmSpell', 'BanditRaid'];
+        const game = makeGame({ forceEventsOnDayOne: forced, eventBanUntilDay: null });
+        tick(game, 1);
+        const active = game.settlements[0].settlementEvents.filter(event => event.isActive());
+        expect(active.map(event => event.constructor.name)).toEqual(forced);
+        expect(active.every(event => !event.read && event.lastTriggered === 1)).toBe(true);
+        expect(game.gameClock.forceStops).toEqual(['Event: crop blight', 'Event: bandit raid']);
+        choose(active[0], 'Wait it out');
+        tick(game, 1);
+        expect(game.gameClock.currentValue).toBe(1); // The bandits are still waiting for an answer
+        choose(active[2], 'Pay tribute');
+        tick(game, 1);
+        expect(game.gameClock.currentValue).toBe(2);
+    });
+});
+
+describe('what the player does before choosing counts', () => {
+    test('soldiers who are armed when the nomads are already there can rob them', () => {
+        const game = makeFixedGame(0.1);
+        const [settlement] = game.settlements;
+        const event = fireEvent(game, 'nomads arrive');
+        const canRob = () => event.getEventChoices().some(choice => choice.name.startsWith('Rob them'));
+        expect(canRob()).toBe(false);
+        getStorage(settlement, Resources.ironWeaponry).amount.setNewBaseValue(20, 'test');
+        settlement.armSoldiers(Resources.ironSpears, 20);
+        expect(canRob()).toBe(true);
+        settlement.disarmSoldiers(Resources.ironSpears, 20);
+        expect(canRob()).toBe(false);
+    });
+
+    test('the chance of success follows the skills of the leader', () => {
+        const game = makeFixedGame(0.5);
+        const { strategy } = game.settlements[0].leader;
+        const event = fireEvent(game, 'wolf attack');
+        const hunt = event.getEventChoices()[1];
+        expect(hunt.getText()).toEqual(['Hunt the wolves down', 'There is a 60% of success which gives the following effects:',
+            'This event cannot fire for another 144 days', '', 'There is also a 13.2% chance of major failure, which gives the following effects:',
+            'Change population of settlement by -1']);
+        strategy.setNewBaseValue(0.6, 'test');
+        expect(hunt.getText()[1]).toContain('80%');
+        Math.random.mockReturnValue(0.79);
+        event.applyChoice(hunt);
+        expect(event.appliedChoice.getText()).toContain('Rolled success');
+    });
+
+    test('the tribute follows the population', () => {
+        const game = makeFixedGame(0.5);
+        const event = fireEvent(game, 'bandit raid');
+        game.settlements[0].populationSizeInternal.setNewBaseValue(40, 'test');
+        choose(event, 'Pay tribute (costs 32 gold)');
+        expect(game.treasury.baseValue).toBe(100 - 32);
     });
 });
