@@ -1,34 +1,50 @@
 # Open questions for Vincent
 
-To go through together at the end. Nothing here has been changed yet. Each has a suggestion, so "yes" is enough of an answer. Clear bugs are in Known Bugs in `dark_ages/knowledge.md` instead.
+To go through together at the end. Each has a suggestion, so "yes" is enough of an answer. Claude's replies start with an arrow. Clear bugs are in Known Bugs in `dark_ages/knowledge.md` instead.
 
 ## Rules of the game
 
-1. **Trying out rations on day 1 can ruin a new village.** Set the rations to 0 and back to 1 before pressing play: productivity stays at about 0.25 instead of 0.78, because health and happiness jump to their final values on day 1, and then there is too little food to recover.
-   *Suggestion: everything you change on day 1 can be undone completely.*
+1. **Trying out rations on day 1 can ruin a new village.** Set the rations to 0 and back to 1 before pressing play: productivity stays at about 0.25 instead of 0.78, because health and happiness jump to their final values on day 1, and then there is too little food to recover. - oooh good catch. Maybe all villages start with 1 days worth of food/coal? Your suggestion seems good too though, a reset option on day 1, do both, maybe, what do you think?
+   **→ I think both. The day of food and coal should fix the cause: people then eat on day 1 whatever the farms make. The reset button is for changing your mind about anything else. I'll do both, and check that a day of food is really enough.**
 2. **Traits, culture and religion can be changed at any moment**, also in the middle of a game, for free.
-   *Suggestion: only before the first day.*
+   *Suggestion: only before the first day.* - agreed
+   **→ Will do.**
 3. **Buying while bankrupt**: the Buy button accepts it, but nothing is bought until you have gold again. You can even end up buying and selling the same thing.
-   *Suggestion: refuse it, and say why.*
+   *Suggestion: refuse it, and say why.* - agreed
+   **→ Will do.**
 4. **Upgrading a building of size 0 is free**, as the cost is per size.
-   *Suggestion: only allow it from size 1.*
+   *Suggestion: only allow it from size 1.* - wait, I think that's fine though right? You shouldn't pay to refit a building that you don't have, you pay the research and hten pay the full build cost when you build it, nno?
+   **→ You're right. After an upgrade, every new size costs the upgraded price, so nothing is skipped. It stays as it is.**
 5. **"Surface Mining" does nothing in the Woodlands and Mountains**, but you need it for "Deep Mining".
-   *Suggestion: leave it, but say so in its text.*
+   *Suggestion: leave it, but say so in its text.* - sound sensible, maybe make it dynamic
+   **→ Will do: the text will look at which buildings you have.**
 6. **Research after a rebellion**: the new faction starts with an empty research tree, and pays again for what the settlement already has. A settlement that joins a faction doesn't get the faction's earlier research either. Neither matters to the player yet.
-   *Suggestion: leave it until the player can gain settlements.*
+   *Suggestion: leave it until the player can gain settlements.* - have them keep the research tree of the original faction. same with joiing the faction
+   **→ Will do: rebels start with a copy of the research of the faction they leave. A settlement that joins a faction gets all of that faction's research.**
 
 ## Small oddities of goods and gold
 
 7. People who arrive overnight have already eaten that day.
-   *Suggestion: fine.*
+   *Suggestion: fine.* - fine
 8. Buying goods that don't fit in storage buys them at the high price and sells them at the low one.
-   *Suggestion: only buy what fits.*
+   *Suggestion: only buy what fits.* - sure
+   **→ Will do.**
 9. At exactly 0 gold, you stay bankrupt if you were, and not if you weren't.
-   *Suggestion: fine.*
+   *Suggestion: fine.* - fine
 
 ## Texts and play testing
 
 10. Texts can say "Increase productivity of farm by -15%".
-    *Suggestion: "Decrease ... by 15%".*
+    *Suggestion: "Decrease ... by 15%".* - I like this
+   **→ Will do.**
 11. Unread messages block the screen. Should an LLM that plays through the command line have to read them first too?
-    *Suggestion: yes, so that it plays the same game.*
+    *Suggestion: yes, so that it plays the same game.* - agreedXS
+
+## New, from the rework of the resources (17 December)
+
+12. **Weapons that don't fit in storage are lost** when soldiers are disarmed, and after a battle. Trade deliveries that don't fit are sold.
+    *Suggestion: sell these too, up to the trade limit.*
+13. **Labour time and research can be traded** with another settlement, as they count as storable.
+    *Suggestion: not allowed, as you can't put them on a cart.*
+14. **Who gets scarce wood or food first.** Buildings whose product is needed by other buildings go first. That now puts the smiths and the tavern after the ones that come earlier in a chain, also if they have nothing to do with each other.
+    *Suggestion: fine. If not, we could let the player set priorities.*
