@@ -175,6 +175,7 @@ export class BuildingUpgrade {
             return false;
         } // add pop demand resource for the new resources, add upgrade text and can upgrade/downgrade
         for (const buildCost of this.newBuildCost) {
+            // Free at size 0, on purpose: after the upgrade every new size costs the upgraded price, so nothing is skipped
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
             if (amountNeeded > resourceStorage.amount.baseValue) {

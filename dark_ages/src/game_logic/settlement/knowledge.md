@@ -277,7 +277,7 @@ Input resource demand system:
 
 ### `BuildingUpgrade`
 
-- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit)
+- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit). So an upgrade at size 0 is free, which is intended: every size built after it costs the upgraded price
 - `upgrade(resourceStorages, building)`: deducts resources, activates all `changes`, saves the old `buildInputs` and `displayName`
 - `downgrade(resourceStorages, building)`: deactivates all `changes`, restores the old `buildInputs` and `displayName`
 
