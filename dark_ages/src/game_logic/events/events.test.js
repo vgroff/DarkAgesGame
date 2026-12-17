@@ -323,8 +323,8 @@ describe('BanditRaid', () => {
         // 4 swords of 2 iron weaponry each, and 2 long bows of 5 bows each
         const [brokenSwords, brokenBows] = [8, 10].map(total => Math.round(total*proportionBroken));
         expect(report.weapons).toEqual([
-            { name: 'bows', recovered: 10 - brokenBows, broken: brokenBows },
-            { name: 'iron weaponry', recovered: 8 - brokenSwords, broken: brokenSwords },
+            { name: 'bows', recovered: 10 - brokenBows, broken: brokenBows, didNotFit: 0 },
+            { name: 'iron weaponry', recovered: 8 - brokenSwords, broken: brokenSwords, didNotFit: 0 },
         ]);
         expect(getAmount(settlement, Resources.ironWeaponry)).toBe(before[0] + 8 - brokenSwords);
         expect(getAmount(settlement, Resources.bows)).toBe(before[1] + 10 - brokenBows);
