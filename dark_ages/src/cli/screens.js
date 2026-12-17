@@ -131,7 +131,11 @@ function showStock(settlement) {
 export function showMarket(game, settlement) {
     if (settlement.getBuildingByName(Roads.name).size.currentValue === 0) return 'Build Roads to unlock trading.';
     return settlement.market.marketResources.filter(({ resource }) => canMake(settlement, resource)).map(marketResource => {
-        const text = readScreen(MarketResourceComponent, { marketResource, resourceStorage: getStorage(settlement, marketResource.resource) }).text;
+        // The rules of the Buy and Sell buttons, as settlementUI.js gives them
+        const rule = type => playerActions[type].can(game, { settlement, resource: marketResource.resource, amount: 0.01 });
+        const text = readScreen(MarketResourceComponent, {
+            marketResource, resourceStorage: getStorage(settlement, marketResource.resource), buyRule: rule('buy'), sellRule: rule('sell'),
+        }).text;
         return `${titleCase(marketResource.resource.name)}: ${inLine(text)}`;
     }).join('\n');
 }
