@@ -1,214 +1,111 @@
 /**
  * headlessRunner.js
  *
- * Constructs a Game headlessly (no browser, no React, no setInterval) and
- * provides utilities to advance ticks manually and read reward metrics.
+ * Runs a game without a browser or a running clock, and scores how the AI does in it.
  *
- * How it works:
- *   1. Construct new Game(scenario) — this triggers the full day-1 setup:
- *      - TrendingVariables (happiness, health) snap instantly via forceResetTrend()
- *      - Population is frozen (min/max modifiers on populationSizeChange)
- *      - All buildings are wired, all Variables are settled
- *   2. Call advanceTick() to manually fire one game clock tick (like forceTick())
- *   3. Read reward metrics from settlement Variables
- *
- * The timer is never started (startTimer() is never called), so no setInterval
- * is created. All ticks are driven manually via gameClock.forceTick().
- *
- * Usage:
- *   const runner = new HeadlessRunner(scenarioConfig);
- *   runner.allocateJobs(params);   // assign workers via AI
- *   runner.advanceTick();          // run one tick of production
- *   const score = runner.evaluate(rewardFn);
- *   runner.destroy();              // clean up timer
+ * A new Game is on day 0, where health and happiness jump to their long-term values straight away and the
+ * population is frozen. So the effect of an allocation can be read without advancing the clock.
  */
 
 import Game from '../game_logic/game.js';
+import { Logger } from '../game_logic/logger.js';
+import { VariableModifier, max } from '../game_logic/UIUtils.js';
 import { allocateJobs } from './jobAllocator.js';
-import { REWARD_FUNCTIONS, DEFAULT_REWARD_FUNCTION, INDIVIDUAL_METRICS, readRawValues } from './rewardFunctions.js';
+import { REWARD_FUNCTIONS, DEFAULT_REWARD_FUNCTION, readMetrics, readRawValues } from './rewardFunctions.js';
 
 export class HeadlessRunner {
-    /**
-     * @param {object} scenarioConfig - scenario config object (same shape as scenarios.js entries)
-     */
-    constructor(scenarioConfig) {
-        this.game = new Game(scenarioConfig);
-        // Never call startTimer() — all ticks are manual
+    constructor(scenario) {
+        this.game = new Game(scenario);
     }
 
-    /**
-     * Reset worker assignments back to zero on all resource buildings.
-     * Since we evaluate on day 0 (no ticks), allocateJobs() is the only thing
-     * that mutates state — it sets filledJobs on buildings. Resetting to 0
-     * lets us reuse the same Game instance across multiple evaluations without
-     * reconstructing it.
-     */
-    reset() {
-        for (const building of this.settlement.resourceBuildings) {
-            building.setNewFilledJobs(0);
-        }
-    }
-
-    /**
-     * The player settlement (settlements[0]).
-     * @returns {object} Settlement instance
-     */
+    /** The player's settlement */
     get settlement() {
         return this.game.settlements[0];
     }
 
-    /**
-     * Advance the game clock by one tick.
-     * This triggers all timer subscribers: supply/demand updates, Cumulator banking,
-     * TrendingVariable trending, coal demand adjustment, etc.
-     */
     advanceTick() {
         this.game.gameClock.forceTick();
     }
 
-    /**
-     * Assign workers to buildings using the AI job allocator.
-     * @param {object} params - AI params (idealProductionPerCapita, resourceImportance)
-     * @param {Array|null} trace - optional array to push per-step trace entries into
-     */
     allocateJobs(params, trace = null) {
         allocateJobs(this.settlement, params, trace);
     }
 
-    /**
-     * Evaluate the current settlement state using a reward function.
-     * @param {string|function} rewardFnOrName - reward function name (from REWARD_FUNCTIONS)
-     *   or a custom function (settlement, game) => number
-     * @returns {number} reward score
-     */
-    evaluate(rewardFnOrName = DEFAULT_REWARD_FUNCTION) {
-        const fn = typeof rewardFnOrName === 'function'
-            ? rewardFnOrName
-            : REWARD_FUNCTIONS[rewardFnOrName];
-        if (!fn) throw new Error(`Unknown reward function: ${rewardFnOrName}`);
-        return fn(this.settlement, this.game);
+    evaluate(rewardName = DEFAULT_REWARD_FUNCTION) {
+        const rewardFunction = REWARD_FUNCTIONS[rewardName];
+        if (!rewardFunction) throw Error(`Unknown reward function: ${rewardName}`);
+        return rewardFunction(this.settlement, this.game);
     }
 
-    /**
-     * Run a full evaluation cycle:
-     *   1. Assign jobs with given params
-     *   2. Advance one tick
-     *   3. Return reward score
-     *
-     * @param {object} params - AI params
-     * @param {string|function} rewardFnOrName - reward function
-     * @returns {number} reward score
-     */
-    runEvaluation(params, rewardFnOrName = DEFAULT_REWARD_FUNCTION) {
-        this.allocateJobs(params);
-        this.advanceTick();
-        return this.evaluate(rewardFnOrName);
-    }
-
-    /**
-     * Clean up: kill the game clock timer to prevent any lingering setInterval.
-     * Call this when done with the runner.
-     */
     destroy() {
         this.game.gameClock.killTimer();
+        // The log is shared by all games and never shrinks, which adds up over the thousands of games of a training run
+        const logger = Logger.getLogger();
+        logger.fileLog = [];
+        logger.inGameLog = [];
     }
 }
 
 /**
- * Read individual metric values from a settlement for diagnostic logging.
- * Returns an object with named metric scores.
+ * Change the jobs on day 0, starting from perfect health and happiness.
  *
- * @param {object} settlement
- * @param {object} game
- * @returns {object} { support, health, happiness, economic, research, military }
+ * Healthy people produce more food and coal, which keeps them healthy. So one allocation can have several stable
+ * outcomes, from healthy to starving, and which one we get depends on where we came from. Coming from the top
+ * gives the best outcome that the allocation can sustain, whatever happened before.
  */
-export function readMetrics(settlement, game) {
-    return {
-        support:   INDIVIDUAL_METRICS.support(settlement, game),
-        health:    INDIVIDUAL_METRICS.health(settlement, game),
-        happiness: INDIVIDUAL_METRICS.happiness(settlement, game),
-        economic:  INDIVIDUAL_METRICS.economic(settlement, game),
-        research:  INDIVIDUAL_METRICS.research(settlement, game),
-        military:  INDIVIDUAL_METRICS.military(settlement, game),
-    };
+export function fromHealthyStart(settlement, changeJobs) {
+    const perfect = [settlement.health, settlement.happiness].map(variable => {
+        const modifier = new VariableModifier({ name: 'healthy start', startingValue: 1, type: max, customPriority: 1000 });
+        variable.addModifier(modifier);
+        return { variable, modifier };
+    });
+    changeJobs();
+    perfect.forEach(({ variable, modifier }) => variable.removeModifier(modifier));
 }
 
 /**
- * Run the job allocator on a single scenario and return the resulting worker
- * assignments as a plain object mapping building name → workers assigned.
- * Useful for inspecting what the AI decided to do on a representative scenario.
+ * Let the AI assign the workers of one scenario, and score the result on day 0.
  *
- * @param {object} params - AI params
- * @param {object} scenarioConfig - scenario config object
- * @returns {object} { scenarioId, totalWorkers, buildings: [{ name, workers, totalJobs, outputResource }] }
+ * @returns {{ scenarioId, fitness, metrics, rawMetrics, jobs: { name, workers, totalJobs, output }[] }}
  */
-export function getJobAllocation(params, scenarioConfig, rewardFnOrName = DEFAULT_REWARD_FUNCTION) {
-    const runner = new HeadlessRunner(scenarioConfig);
+export function evaluateScenario(params, scenario, rewardName = DEFAULT_REWARD_FUNCTION, trace = null) {
+    const runner = new HeadlessRunner(scenario);
     try {
-        runner.allocateJobs(params);
-        const settlement = runner.settlement;
-        const buildings = settlement.resourceBuildings
-            .filter(b => b.totalJobs.currentValue > 0)
-            .map(b => ({
-                name: b.name,
-                workers: Math.round(b.filledJobs.currentValue),
-                totalJobs: Math.round(b.totalJobs.currentValue),
-                outputResource: b.outputResource?.name ?? '?',
-            }))
-            .sort((a, b) => b.workers - a.workers);
-        const fitness = runner.evaluate(rewardFnOrName);
-        const metrics = readMetrics(settlement, runner.game);
+        fromHealthyStart(runner.settlement, () => runner.allocateJobs(params, trace));
         return {
-            scenarioId: scenarioConfig.id ?? 'unknown',
-            totalWorkers: buildings.reduce((s, b) => s + b.workers, 0),
-            fitness,
-            metrics,
-            buildings,
+            scenarioId: scenario.id,
+            fitness: runner.evaluate(rewardName),
+            metrics: readMetrics(runner.settlement, runner.game),
+            rawMetrics: readRawValues(runner.settlement),
+            jobs: runner.settlement.resourceBuildings
+                .filter(building => building.totalJobs.currentValue > 0)
+                .map(building => ({
+                    name: building.name,
+                    workers: building.filledJobs.currentValue,
+                    totalJobs: building.totalJobs.currentValue,
+                    output: building.outputResource.name,
+                })),
         };
     } finally {
         runner.destroy();
     }
 }
 
-/**
- * Evaluate a parameter set across multiple training scenarios and return the
- * average reward plus per-metric averages. This is the fitness function for
- * the genetic algorithm.
- *
- * Day-0 evaluation: Game construction already snaps health/happiness via
- * forceResetTrend(). We just allocate jobs and read the reward immediately —
- * no ticks needed. Supply rates are computed from worker assignments.
- *
- * @param {object} params - AI params to evaluate
- * @param {Array<object>} trainingScenarios - array of scenario config objects
- * @param {string|function} rewardFnOrName - reward function to use
- * @returns {{ fitness: number, metrics: object }} average reward + per-metric averages
- */
-export function evaluateParams(params, trainingScenarios, rewardFnOrName = DEFAULT_REWARD_FUNCTION) {
-    let totalReward = 0;
-    const metricSums = { support: 0, health: 0, happiness: 0, economic: 0, research: 0, military: 0 };
-    const rawSums = { support: 0, health: 0, happiness: 0, researchPerCapita: 0, armyStrengthPerCap: 0 };
+/** Average over scenarios. `fitness` is what the genetic algorithm maximises. */
+export function evaluateParams(params, scenarios, rewardName = DEFAULT_REWARD_FUNCTION) {
+    const results = scenarios.map(scenario => evaluateScenario(params, scenario, rewardName));
+    return {
+        fitness: average(results.map(result => result.fitness)),
+        metrics: averageEach(results.map(result => result.metrics)),
+        rawMetrics: averageEach(results.map(result => result.rawMetrics)),
+    };
+}
 
-    for (const scenario of trainingScenarios) {
-        const runner = new HeadlessRunner(scenario);
-        try {
-            // Day-0: allocate jobs then read reward — no tick needed
-            runner.allocateJobs(params);
-            totalReward += runner.evaluate(rewardFnOrName);
-            const m = readMetrics(runner.settlement, runner.game);
-            for (const key of Object.keys(metricSums)) metricSums[key] += m[key];
-            const r = readRawValues(runner.settlement, runner.game);
-            for (const key of Object.keys(rawSums)) rawSums[key] += r[key];
-        } finally {
-            runner.destroy();
-        }
-    }
+function average(values) {
+    return values.reduce((total, value) => total + value, 0) / values.length;
+}
 
-    const n = trainingScenarios.length;
-    const metrics = {};
-    for (const key of Object.keys(metricSums)) metrics[key] = metricSums[key] / n;
-    const rawMetrics = {};
-    for (const key of Object.keys(rawSums)) rawMetrics[key] = rawSums[key] / n;
-
-    return { fitness: totalReward / n, metrics, rawMetrics };
+/** [{a: 1, b: 2}, {a: 3, b: 4}] -> {a: 2, b: 3} */
+function averageEach(objects) {
+    return Object.fromEntries(Object.keys(objects[0]).map(key => [key, average(objects.map(object => object[key]))]));
 }

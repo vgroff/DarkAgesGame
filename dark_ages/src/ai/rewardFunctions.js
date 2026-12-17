@@ -5,8 +5,7 @@
  * Each function takes a settlement (and optionally a game) and returns a scalar score.
  * Higher is better.
  *
- * These are used by the genetic algorithm to evaluate how well a given parameter set
- * performs. Different moods produce AIs with different priorities.
+ * The genetic algorithm maximises one of these. Different moods should give AIs with different priorities.
  */
 
 import { Resources } from '../game_logic/settlement/resource.js';
@@ -28,8 +27,8 @@ function popularSupportReward(settlement) {
 }
 
 /**
- * Military strength per capita.
- * Rewards settlements that maintain a strong army relative to population.
+ * Military strength per capita. This counts armed soldiers, not weapons, and the AI doesn't arm soldiers.
+ * So it is 0 in the training scenarios, whatever the AI does.
  */
 function militaryReward(settlement) {
     const pop = settlement.populationSizeExternal.currentValue;
@@ -62,7 +61,7 @@ function economicReward(settlement) {
 
 /**
  * Wealth: treasury gold, normalised by population.
- * Requires the game object to access the treasury.
+ * The AI doesn't trade, so on day 0 this only changes if storages overflow.
  */
 function wealthReward(settlement, game) {
     if (!game) return 0;
@@ -80,7 +79,7 @@ function healthReward(settlement) {
 }
 
 /**
- * Research: accumulated research points in storage, per capita.
+ * Research: points produced per day, per capita.
  */
 function researchReward(settlement) {
     const pop = settlement.populationSizeExternal.currentValue;
@@ -186,11 +185,8 @@ export const REWARD_FUNCTIONS = {
 
 export const DEFAULT_REWARD_FUNCTION = 'balanced';
 
-/**
- * Individual metric functions exported for use in readMetrics and diagnostics.
- * Each returns a scalar for a single aspect of settlement performance.
- */
-export const INDIVIDUAL_METRICS = {
+/** The parts that the composite rewards are made of */
+const INDIVIDUAL_METRICS = {
     support:   popularSupportReward,
     health:    healthReward,
     happiness: happinessReward,
@@ -199,16 +195,13 @@ export const INDIVIDUAL_METRICS = {
     military:  militaryReward,
 };
 
-/**
- * Raw settlement values — the underlying numbers that the reward functions are based on.
- * These are the actual game state values, not the transformed/scored versions.
- * Useful for understanding what the AI is actually achieving in the game world.
- *
- * @param {object} settlement
- * @param {object} game
- * @returns {{ support: number, health: number, happiness: number, researchPerCapita: number, armyStrength: number }}
- */
-export function readRawValues(settlement, game) {
+/** @returns {object} the score of each part: { support, health, happiness, economic, research, military } */
+export function readMetrics(settlement, game) {
+    return Object.fromEntries(Object.entries(INDIVIDUAL_METRICS).map(([name, getScore]) => [name, getScore(settlement, game)]));
+}
+
+/** The values in the game that the rewards are based on */
+export function readRawValues(settlement) {
     const pop = settlement.populationSizeExternal.currentValue || 1;
     const researchRs = settlement.resourceStorages.find(rs => rs.resource === Resources.research);
     return {
