@@ -19,6 +19,16 @@ export function percentagize(amount) {
     return `${roundNumber((amount - 1)*100, 1)}`
 }
 
+/**
+ * The text of an effect: "Increase productivity by 15%", or "Decrease ..." when it is negative.
+ * @param isFactor whether `amount` multiplies (1.15 is 15% more) or is added
+ */
+export function describeChange(what, amount, isFactor = true) {
+    const change = isFactor ? amount - 1 : amount;
+    const size = isFactor ? `${roundNumber(Math.abs(change) * 100, 1)}%` : `${roundNumber(Math.abs(change), 2)}`;
+    return `${change < 0 ? 'Decrease' : 'Increase'} ${what} by ${size}`;
+}
+
 export function randomRange(low, high) {
     return low + (high - low) * Math.random();
 }

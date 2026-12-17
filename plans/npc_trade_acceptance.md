@@ -1,9 +1,9 @@
 # When an NPC accepts a trade agreement
 
-Agreed with Vincent on 2026-12-17. Not built yet: do it after the resource rework, which also changes trade deliveries.
+Agreed with Vincent on 2026-12-17. Built on 2026-12-17: `judgeTrade()` in `diplomacy.js`, used by `proposeTrade` in `playerActions.js`.
 
-## Now
-`npcWillAcceptTrade()` in `diplomacy.js` accepts if the NPC makes at least 1.2 times as much per person of what it is offered as of what it is asked for. It ignores prices, amounts and whether the NPC needs the goods.
+## Before
+`npcWillAcceptTrade()` accepted if the NPC made at least 1.2 times as much per person of what it was offered as of what it was asked for. It ignored prices, amounts and whether the NPC needed the goods. It has been removed.
 
 ## New rule
 The NPC accepts if what it gets is worth at least as much to it as what it gives.
@@ -22,3 +22,9 @@ Both sides can gain, as a deal avoids the difference between the market's buy an
 
 ## Tests
 Amounts matter; an NPC that is short of a good pays more for it than one that has plenty; absurd offers (1 for 100) are refused; it refuses what it can't deliver; the numbers shown are the ones used.
+
+## How it was built
+- "Running out" means that the stock's daily change (what is added today minus what is used today) is below 0.
+- "What it gains in a year" is 12 × that daily change, added to the stock at the end of today.
+- Research has no market. Its prices are worked out in the same way as the market's: the ideal price of the library's research, times the market's buy or sell factor. (Decided by the agent that built it: ask Vincent if it should be different.)
+- A good can't be traded for itself.

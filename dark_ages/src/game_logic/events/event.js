@@ -2,7 +2,7 @@ import { Logger } from "../logger";
 import { failureText, getProbabilities, majorFailureText, majorSuccessText, rollSuccess, successText } from "../rolling";
 import { Bonus, addModifier } from "../settlement/bonus";
 import { Variable, VariableModifier, addition, multiplication } from "../UIUtils";
-import { percentagize, randomRange } from "../utils";
+import { describeChange, percentagize, randomRange } from "../utils";
 
 // For debugging. With both set to true, every event happens on day 2.
 const forceLastCheckedDebug = false; // Check all events on day 2 (besides the harvest)
@@ -172,7 +172,7 @@ export class ChangeEventDuration extends EventEffect {
         return addModifier(event.eventDuration, { name: this.name, startingValue: this.amount, type: multiplication });
     }
     getEffectText() {
-        return `Change event duration by ${percentagize(this.amount)}%`;
+        return describeChange('event duration', this.amount);
     }
 }
 

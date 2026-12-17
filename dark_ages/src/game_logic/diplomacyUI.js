@@ -2,6 +2,8 @@ import React from 'react';
 import Grid from '@mui/material/Grid';
 import { Modal, Box, Typography } from '@mui/material';
 import { MAX_TRADE_AGREEMENTS, MAX_TRADE_AMOUNT, getTradeGoods, playerActions } from './playerActions';
+import { judgeTrade, getTradeTerms } from './diplomacy';
+import { VariableComponent } from './UIUtils';
 
 /**
  * §5 Diplomacy section — shown in NPC settlement Production tab.
@@ -23,6 +25,13 @@ export class DiplomacyComponent extends React.Component {
 
         const tradeModalOpen = this.state.tradeModalOpen || false;
         const tradeOffer = this.state.tradeOffer || { offerResource: null, offerAmount: 5, requestResource: null, requestAmount: 5 };
+        // The NPC judges the offer here, not while rendering: that would change Variables that are being shown
+        const setOffer = change => {
+            const offer = { ...tradeOffer, ...change };
+            if (offer.offerResource && offer.requestResource) judgeTrade(npcSettlement, offer);
+            this.setState({ tradeOffer: offer });
+        };
+        const { worth, cost } = getTradeTerms(npcSettlement);
 
         const isComplete = tradeOffer.offerResource && tradeOffer.requestResource;
         const { allowed: canPropose, reason } = playerActions.proposeTrade.can(game, { settlement: npcSettlement, ...tradeOffer });
@@ -46,7 +55,7 @@ export class DiplomacyComponent extends React.Component {
             <button
                 disabled={atCap}
                 style={{ fontSize: '0.75rem', padding: '2px 8px', cursor: atCap ? 'not-allowed' : 'pointer', opacity: atCap ? 0.5 : 1 }}
-                onClick={() => this.setState({ tradeModalOpen: true })}
+                onClick={() => { setOffer({}); this.setState({ tradeModalOpen: true }); }}
             >
                 {atCap ? `Trade cap reached (${MAX_TRADE_AGREEMENTS}/${MAX_TRADE_AGREEMENTS})` : 'Propose Trade'}
             </button>
@@ -61,7 +70,7 @@ export class DiplomacyComponent extends React.Component {
                 }}>
                     <Typography variant="h6" sx={{ mb: 1 }}>Propose Trade with {npcSettlement.name}</Typography>
                     <Typography variant="body2" sx={{ mb: 2, color: '#666' }}>
-                        The NPC will accept if they produce your offered resource at least 1.2× more efficiently than what you request.
+                        The NPC accepts if what you offer is worth at least as much to it as what you ask for, and it can give that every year. A good is worth its market buy price to the NPC if it is running out of it, and its sell price if not.
                     </Typography>
 
                     <div style={{ marginBottom: '8px' }}>
@@ -70,7 +79,7 @@ export class DiplomacyComponent extends React.Component {
                             value={tradeOffer.offerResource ? tradeOffer.offerResource.name : ''}
                             onChange={e => {
                                 const res = playerResources.find(r => r.name === e.target.value);
-                                this.setState({ tradeOffer: { ...tradeOffer, offerResource: res } });
+                                setOffer({ offerResource: res });
                             }}
                             style={{ marginRight: '8px' }}
                         >
@@ -80,7 +89,7 @@ export class DiplomacyComponent extends React.Component {
                         <input
                             type="number" min="1" max={MAX_TRADE_AMOUNT}
                             value={tradeOffer.offerAmount}
-                            onChange={e => this.setState({ tradeOffer: { ...tradeOffer, offerAmount: parseInt(e.target.value) || 1 } })}
+                            onChange={e => setOffer({ offerAmount: parseInt(e.target.value) || 1 })}
                             style={{ width: '60px' }}
                         /> /yr
                     </div>
@@ -91,7 +100,7 @@ export class DiplomacyComponent extends React.Component {
                             value={tradeOffer.requestResource ? tradeOffer.requestResource.name : ''}
                             onChange={e => {
                                 const res = npcResources.find(r => r.name === e.target.value);
-                                this.setState({ tradeOffer: { ...tradeOffer, requestResource: res } });
+                                setOffer({ requestResource: res });
                             }}
                             style={{ marginRight: '8px' }}
                         >
@@ -101,11 +110,17 @@ export class DiplomacyComponent extends React.Component {
                         <input
                             type="number" min="1" max={MAX_TRADE_AMOUNT}
                             value={tradeOffer.requestAmount}
-                            onChange={e => this.setState({ tradeOffer: { ...tradeOffer, requestAmount: parseInt(e.target.value) || 1 } })}
+                            onChange={e => setOffer({ requestAmount: parseInt(e.target.value) || 1 })}
                             style={{ width: '60px' }}
                         /> /yr
                     </div>
 
+                    {isComplete && (
+                        <div style={{ marginBottom: '8px' }}>
+                            Worth to them: <VariableComponent variable={worth} description="What you offer, at what it is worth to them" /><br />
+                            Cost to them: <VariableComponent variable={cost} description="What you ask for, at what it is worth to them" />
+                        </div>
+                    )}
                     {isComplete && (
                         <Typography sx={{ mb: 1, color: canPropose ? 'green' : 'red', fontWeight: 'bold' }}>
                             {canPropose ? '✓ The NPC will accept this deal.' : `✗ ${reason}`}

@@ -24,10 +24,11 @@ function getTargets(owner) {
     ];
 }
 
-/** The number in a text such as "Happiness changed by -5%", and whether it is a percentage. */
+/** The number in a text such as "Decrease happiness by 5%" (-5) or "Happiness changed by -5%", and whether it is a percentage. */
 function readPromise(text) {
     const match = text.match(/ by (-?[\d.]+)(%?)/);
-    return match && { number: Number(match[1]), isPercentage: match[2] === '%' };
+    const sign = /Decrease [^.]* by /.test(text) ? -1 : 1;
+    return match && { number: sign * Number(match[1]), isPercentage: match[2] === '%' };
 }
 
 function readDuration(text) {

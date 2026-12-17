@@ -21,7 +21,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game.js` | `Game` class — top-level orchestrator; accepts optional scenario config |
 | `scenarios.js` | Scenario definitions (plain data objects, no game class imports) |
 | `ScenarioSelectUI.js` | Scenario selection screen shown before game starts |
-| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
+| `diplomacy.js` | `TradeAgreement` class + `judgeTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
 | `seasons.js` | Season constants; `daysInYear = 12` |
 | `rolling.js` | Probabilistic roll helpers |
@@ -65,6 +65,7 @@ Arguments are the game's own objects, not their names. All actions:
 | Actions | Arguments besides `game` |
 |---|---|
 | `play`, `pause`, `nextDay`, `readMessage` | |
+| `startOver` | `replaceGame` (gets the new game, see `Game.startAgain()`). Only before the first day has passed |
 | `build`, `demolish`, `upgrade`, `downgrade` | `settlement, building` |
 | `addWorkers`, `removeWorkers` | `settlement, building, amount = 1` (does as many as possible) |
 | `setAutoAssign` | `settlement, on` |
@@ -82,6 +83,9 @@ Arguments are the game's own objects, not their names. All actions:
 
 - After the game is over, and during a battle until its report is closed, only reading messages and the battle actions are allowed
 - Unread messages don't block anything here, though in the UI they cover the screen
+- Traits, presets, culture and religion can only be chosen before the first day has passed (`afterDayOne`). On the character screen they are then locked, and the tooltip says why (`lockedReason` of `ChoiceComponent`)
+- `buy` is refused while bankrupt, unless it only lowers what is sold. `sell` is always allowed. Both look at the base values that the player chose, not at the 0 of being bankrupt (`Market.getTradeVariable()`)
+- `proposeTrade` asks the NPC through `judgeTrade()` in `diplomacy.js` (plans/npc_trade_acceptance.md). Per good, the NPC has Variables made once (in a `WeakMap`, so they aren't subscribed to twice): the daily change of its stock, its value (market buy price if the stock shrinks, sell price if not; research has no market, so its prices are made the same way from the library's ideal price), and what it can give in a year (stock + 12 × the daily change). `worth` and `cost` are amount × value. The trade window shows them, and judges the offer when it changes, not while rendering. A good can't be traded for itself. Neither can labour time: `Resource.canBeTransported` is false for it, and `getTradeGoods()` leaves it out
 - Everything here that depends on the `events/` folder is in one section. The choices of an event are found by name, because `getEventChoices()` can make new ones every time
 
 ---
@@ -99,7 +103,9 @@ Arguments are the game's own objects, not their names. All actions:
 - `ALL_TRAIT_CLASSES` — flat array of all trait constructors from all 5 trait group arrays (for `playerTraits` name lookup)
 
 ### Construction
-Constructor signature: `constructor(scenario)` — `scenario` is an optional plain config object from `scenarios.js`.
+Constructor signature: `constructor(scenario, startNumbers = [])` — `scenario` is an optional plain config object from `scenarios.js`. The constructor only calls `setUp(scenario)`, with `Math.random` replaced by one that keeps its numbers in `startNumbers` (`withRepeatableRandom`).
+
+**Start day 1 again**: `startAgain()` stops the old clock for good and returns `new Game(this._scenario, this.startNumbers)`: the same random start (names, NPC culture and traits, the harvest, when events are first checked). Everything the player did is gone, also the chosen traits, so the clock waits for them again. Random numbers drawn after the constructor (events, battles) are new ones. `App.js` swaps the game and gives `GameUI` a new `key`, so the screen starts afresh too. The HUD shows the button only while `playerActions.startOver` allows it.
 
 1. Creates `gameClock` (`Timer`, 800ms per tick, `daysInYear=12`)
 2. Reads `startingPopulation` from scenario (default 37) and `startingTreasury` (default 10)
@@ -131,7 +137,7 @@ Called at the end of the constructor when a scenario is provided. All game syste
 1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
 2. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
 3. **Starting resources** — sets the amount of each resource in `scenario.startingResources` (not on top of the default). After the upgrades, as those can destroy the old output resource
-4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `settlement.activateBonus()` for each bonus on the matching settlement research item
+4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `faction.shareResearch()` for its settlements
 5. **Pre-arm soldiers** — calls `settlement.armSoldiers(unitResource, count)` for each entry in `scenario.startingArmy` (weapon resources must already be in storage from step 3)
 6. **Player traits** — if `skipTraitSelection`, fills all 5 trait groups using `scenario.playerTraits` names (looked up case-insensitively) or falls back to first available trait in each group
 6b. **Player religion** — if `scenario.playerReligion` is set, looks up the religion class by name across all Religion subclasses and calls `playerCharacter.changeReligion(new ReligionClass())`
@@ -466,7 +472,10 @@ Tested in `faction.test.js`.
 - `researchTree`: one `createResearchTree()` call per faction; this is the canonical tree the player interacts with
 - `getTotalResearch()`: sums `resourceStorage.amount.baseValue` for `Resources.research` across all member settlements
 - `canResearch(research)`: checks `research.researched`, sequential unlock (previous item in category must be researched), and `getTotalResearch() >= researchCost`
-- `activateResearch(research)`: drains cost proportionally from each settlement's research storage via `oneOffDemand`; marks faction item `researched = true`; applies bonuses to all member settlements by finding matching item in each settlement's internal `research` tree by name and calling `settlement.activateBonus()` on each bonus
+- `activateResearch(research)`: drains cost proportionally from each settlement's research storage via `oneOffDemand`; marks faction item `researched = true`; then `shareResearch()` for each member settlement
+- `shareResearch(settlement)`: applies the bonuses of everything that the faction has researched and the settlement's own `research` tree doesn't have yet. Used by `activateResearch`, pre-research of scenarios, `Character.addSettlement` (a settlement that joins gets everything) and `joinFaction`
+- After a rebellion the rebels' new faction starts with a copy of the research of the old one (`copyResearchOf`), so the settlement keeps exactly the bonuses it had
+- Research that a settlement has and its new faction doesn't: the settlement keeps the bonuses, and the faction doesn't get it (question for the developer). If the faction researches it later, the settlement doesn't get it twice
 
 ### `FactionResearchComponent`
 - `UIBase` component subscribing to `props.internalTimer` (re-renders each tick)
@@ -619,7 +628,7 @@ The player can pay tribute, fight, or do nothing (then they raid). `occurrence` 
 **`BanditRaid`**:
 - `advanceBattle(action)` is called by the pop-up. When the battle has ended, `endBattle()` deals with the consequences and returns `battle.report`. The clock only runs again after `closeBattleReport()`.
 - **Casualties**: a part dies (`battleCasualtyDeathRate`, default 0.4, from the scenario), the others are injured and simply stay in the army. The dead are divided over archers and fighters like the casualties were; within those the type of unit is random (`Settlement.killSoldiers()`).
-- **After a victory the weapons of the dead are recovered** (`recoverWeapons()`): they go back into storage as weapons, except that a random 20-30% broke. That is rolled once per battle, and the broken ones are rounded to the nearest whole number for each type of weapon. So with one or two weapons nothing breaks, or only sometimes. After a defeat or a flight they are lost.
+- **After a victory the weapons of the dead are recovered** (`recoverWeapons()`): they go back into storage as weapons, except that a random 20-30% broke. What doesn't fit is sold like other overflow, up to the trade limit (`deliver()`), and the report says how many didn't fit (`didNotFit`). That is rolled once per battle, and the broken ones are rounded to the nearest whole number for each type of weapon. So with one or two weapons nothing breaks, or only sometimes. After a defeat or a flight they are lost.
 - **`raid()`** happens if the player does nothing, loses or flees. The bandits take everything that is kept in storage, including weapons, but not research, labour time or armed soldiers. They damage 1-3 flammable buildings and kill some civilians, more if the player fled.
 - The happiness and health penalties depend on the proportion of the population that was killed: soldiers and civilians, divided by the population before any of them died.
 
@@ -799,6 +808,9 @@ Uppercases first character only. Does not handle multi-word strings.
 ### `percentagize(amount)`
 `roundNumber((amount - 1) * 100, 1)` — converts a multiplier (e.g. 1.05) to a percentage string ("5").
 
+### `describeChange(what, amount, isFactor = true)`
+The text of every effect (bonuses, traits, events, research): "Increase productivity of farm by 15%", or "Decrease ... by 15%" when it is negative. `isFactor` false for amounts that are added ("Decrease size of farm by 1").
+
 ### `randomRange(low, high)`
 `low + (high - low) * Math.random()`
 
@@ -898,6 +910,7 @@ Used in `hud.js` for Play/Pause/Next Day buttons.
 - Shows: `TimerComponent` (translated time text, 18px bold serif), harvest quality with tooltip (**18px bold**, opacity 0.9 — increased from 14px for visibility)
 - Treasury: 🪙 prefix, 22px bold serif, `CumulatorComponent` showing current value and expected change
 - **Play**, **Pause** and **Next Day** buttons: filled with the `accent` colour when they are allowed (see `playerActions.js`), else disabled. While the clock is force-stopped, the tooltip says why
+- **Start day 1 again**: only shown before the first day has passed, and when `GameUI` got `replaceGame` from `App.js`
 
 ### `mainUI.js` — `MainUI`
 - Subscribes to `internalTimer` (re-renders on every internal tick)

@@ -277,7 +277,7 @@ Input resource demand system:
 
 ### `BuildingUpgrade`
 
-- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit)
+- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit). So an upgrade at size 0 is free, which is intended: every size built after it costs the upgraded price
 - `upgrade(resourceStorages, building)`: deducts resources, activates all `changes`, saves the old `buildInputs` and `displayName`
 - `downgrade(resourceStorages, building)`: deactivates all `changes`, restores the old `buildInputs` and `displayName`
 
@@ -385,11 +385,11 @@ Immediately reduces `amount.baseValue` by `amount`. Used for building costs and 
 
 ### `oneOffSupply(amount, explanation)`
 
-The opposite: adds goods at once (weapons of disarmed soldiers) to `amount.baseValue`. What doesn't fit in the storage is lost.
+The opposite: adds goods at once to `amount.baseValue`. What doesn't fit in the storage is lost.
 
 ### `deliver(amount, explanation)`
 
-Goods from a trade agreement. What fits goes into the stock. The rest is an outside supply until the next tick: it can be used that day, and what is left is overflow like any other (decided 2026-12-17). So the tooltips of the stock, the overflow and the treasury all show it.
+Goods from a trade agreement, weapons of disarmed soldiers and weapons recovered after a battle (decided 2026-12-17). What fits goes into the stock. The rest is an outside supply until the next tick: it can be used that day, and what is left is overflow like any other (decided 2026-12-17). So the tooltips of the stock, the overflow and the treasury all show it. Returns how much didn't fit.
 
 ### `addSupply(supplyVariable)` / `removeSupply(supplyVariable)`
 
@@ -401,6 +401,8 @@ A supply that isn't made by a building, like purchases. `allocator.addUser()` ad
 **Note on bow unit naming**: The JS object keys in `Resources` remain `shortbowmen`, `warbowmen`, `longbowmen` (unchanged), but their `.name` string properties (used for display and all lookup tables) are `"short bows"`, `"war bows"`, `"long bows"`. All lookup tables in `MilitaryUnits` use the `.name` string.
 
 `ironWeaponry.startingAmount = 5` (player starts with 5 iron weapons).
+
+Every settlement starts with one day of food and coal: the full ration for everyone (`Settlement.stockFirstDay()`). The `startingResources` of a scenario replace it.
 
 ### `MilitaryUnits` class (`military.js`)
 
@@ -489,17 +491,17 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 
 **4. Unclear, ask the developer**
 1. The population is banked before the food, so someone who arrives overnight already ate the day before.
-2. ~~A trade delivery that doesn't fit is lost.~~ Decided: it is sold like other overflow, see `deliver()`. Weapons of disarmed soldiers that don't fit are still lost.
+2. ~~A trade delivery that doesn't fit is lost.~~ Decided: it is sold like other overflow, see `deliver()`. So are weapons of disarmed soldiers, and weapons recovered after a battle (decided 2026-12-17).
 3. ~~Overflow is sold without the trade limit.~~ Decided: it shares the limit of normal sales, and the rest is lost. Still sold when bankrupt.
-4. Buying into a full storage buys high and sells low, every day.
+4. ~~Buying into a full storage buys high and sells low, every day.~~ Fixed: only what fits is bought, see `market.js`.
 5. Buying isn't limited by the treasury, only stopped the day after it is below 0.
 6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
-7. "Sell" while bankrupt can leave you buying and selling the same resource afterwards.
+7. ~~"Sell" while bankrupt can leave you buying and selling the same resource afterwards.~~ Fixed: Buy and Sell look at the amounts that you chose, not at the 0 of being bankrupt. Buying more is refused while bankrupt (`playerActions.js`), buying less and selling are not.
 8. An upgrade destroys the stock of old goods, except what is used that day.
 9. A downgrade is free, gives nothing back and destroys the new goods.
 10. ~~Demands of equal priority are served in the order of adding, not shared.~~ Decided: shared, everyone gets the same proportion.
 11. `adjustJobs()` prefers buildings without input over those with input.
-12. ~~Housing and other flow resources can be offered in a trade agreement, which then always fails.~~ Decided: they can't be offered or requested (`getTradeGoods()` in `playerActions.js`).
+12. ~~Housing and other flow resources can be offered in a trade agreement, which then always fails.~~ Decided: they can't be offered or requested (`getTradeGoods()` in `playerActions.js`). Nor can labour time (`Resource.canBeTransported` is false), decided 2026-12-17. Research can.
 13. `oneOffSupply()` of a flow resource shows as excess forever, but can't be used. Nothing does this now.
 14. `setNewFilledJobs()` can give more jobs than there are people, until `adjustJobs()` runs.
 15. Fractions of workers work.
@@ -598,7 +600,7 @@ Amount per click: 0.01, Ctrl=0.05, Shift=0.10.
 
 Props: `name`, `researchCost`, `researchBonuses`.
 - `researched`: boolean flag (not a Variable)
-- `getEffectList()`: returns array of effect text strings for tooltip
+- `getEffectList(settlements)`: the effect texts for the tooltip. Until it is researched, an effect that would do nothing in all the given settlements (those of the faction) says why, e.g. "(does nothing: Village 1 can't have a coal pit)". The reason comes from `SettlementBonus.whyUseless(settlement)`: the building is not there, or is already unlocked
 
 ### `createResearchTree()`
 
@@ -675,7 +677,8 @@ Simple tooltip showing effect list, clicking sets Logger inspect to terrain obje
 ### Known Issues
 
 - **ask**: in the Mountains there are two coal mines, the one that every settlement has (size 0) and an extra one (size 1). Both can grow to 9. `getBuildingByName()` and scenarios only find the first.
-- **ask**: "Surface Mining" does nothing in the Woodlands and Mountains, which don't have a bog iron pit or coal pit, but is needed for "Deep Mining".
+- "Surface Mining" does nothing in the Woodlands and Mountains, which don't have a bog iron pit or coal pit, but is needed for "Deep Mining". Decided: it stays, and its tooltip says that it does nothing there.
+- **ask**: the Mountains add a second coal mine (unlocked, size 1) next to the normal one (locked, size 0), so after "Deep Mining" there are two coal mines.
 
 ---
 
@@ -823,7 +826,9 @@ Per resource (only resources with `storageMultiplier` are tradeable):
 - `desiredSellProp`: Variable (0..marketAmountFactor) — player-set sell proportion
 - `buyProp`: Variable (0..marketAmountFactor) — player-set buy proportion; zeroed when bankrupt
 - `desiredSellAmount` = population × desiredSellProp
-- `buyAmount` = population × buyProp
+- `desiredBuyAmount` = population × buyProp
+- `buyAmount` = the smallest of `desiredBuyAmount` and `roomToBuy`: only what fits is bought
+- `roomToBuy` = storage − `startOfDay` − `supplyBesidesPurchases` + `wantedToday` (at least 0). These three Variables of the `ResourceStorage` leave the purchase out, so it doesn't depend on itself. `wantedToday` is the sum of what everyone wants at a full share (set in `ResourceAllocator.makeRounds()`), also the market's own sales; a building that lacks another input uses less, and then a little can still overflow. A full storage that is used every day buys exactly that use, every day
 - `actualSellPropProp`: from `resourceStorage.addDemand('market', desiredSellAmount, usePriority.market)`
 - `actualSellProp` = desiredSellProp × actualSellPropProp
 - `actualSellAmount` = population × actualSellProp

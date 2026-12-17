@@ -6,6 +6,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from './character';
+import { judgeTrade } from './diplomacy';
 import { BanditRaid, NomadsArrive } from './events';
 import Game from './game';
 import GameUI from './gameUI';
@@ -14,6 +15,7 @@ import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './se
 import { Resources } from './settlement/resource';
 import { ThemeContext, getTheme } from './theme';
 import { Timer } from './timer';
+import { roundNumber } from './utils';
 
 // jsdom doesn't have these, and variable.js uses them
 global.URL.createObjectURL = () => 'blob:mock';
@@ -100,6 +102,33 @@ describe('clock', () => {
         for (const name of ['play', 'pause', 'nextDay']) {
             expectRefused(name, undefined, /^The clock is stopped: some event$/, () => game.gameClock.currentValue);
         }
+    });
+
+    test('start day 1 again: the same start, with the traits to choose again, and only before the first day has passed', () => {
+        startGame({ skipTraitSelection: false, playerTerrain: 'Marshlands' });
+        const summary = ({ settlements, playerCharacter, npcCharacter, gameClock }) => ({
+            names: [...settlements.map(({ name }) => name), playerCharacter.name, npcCharacter.name, npcCharacter.culture.name],
+            npcTraits: npcCharacter.traits.map(({ name }) => name),
+            playerTraits: playerCharacter.traits.length,
+            stocks: settlements.map(({ resourceStorages }) => resourceStorages.map(({ amount }) => amount.baseValue)),
+            day: gameClock.currentValue,
+            harvest: game.harvestEvent.occurrence.harvestSuccess,
+        });
+        const atStart = summary(game);
+        expectAllowed('choosePreset', { character, preset: LEADER_PRESETS[0] });
+        expectAllowed('renameSettlement', { settlement: player, name: 'Camelot' });
+        setAmount(Resources.wood, 3);
+        const oldGame = game;
+        const replaceGame = newGame => { game = newGame; };
+        expectAllowed('startOver', { replaceGame });
+        expect(game).not.toBe(oldGame);
+        expect(summary(game)).toEqual(atStart);
+        expect(oldGame.gameClock.subscriptions).toEqual([]); // The old game stops for good
+        expectRefused('nextDay', undefined, /choose all character traits/);
+
+        expectAllowed('choosePreset', { character: game.playerCharacter, preset: LEADER_PRESETS[0] });
+        expectAllowed('nextDay');
+        expectRefused('startOver', { replaceGame }, /before the first day/, () => game);
     });
 
     test('reading messages', () => {
@@ -241,6 +270,23 @@ describe('rations and the market', () => {
         expectRefused('sell', { ...args, amount: NaN }, /above 0/, getTrade);
     });
 
+    test('while bankrupt, buying is refused, but selling and buying less are not', () => {
+        const args = { settlement: player, resource: Resources.food, amount: 0.1 };
+        const { buyProp, desiredSellProp } = player.market.find(Resources.food);
+        const getChoices = () => [buyProp.baseValue, desiredSellProp.baseValue];
+        expectAllowed('buy', { ...args, amount: 0.2 });
+        game.treasury.setNewBaseValue(-1, 'test');
+        expectRefused('buy', args, /^You can't buy while you are bankrupt$/, getChoices);
+        expectAllowed('sell', args); // Buys less, once the debts are paid
+        expect(getChoices()).toEqual([0.1, 0]);
+        expectAllowed('sell', args);
+        expectAllowed('sell', args);
+        expect(getChoices()).toEqual([0, 0.1]);
+        expectAllowed('buy', args); // Sells less
+        expect(getChoices()).toEqual([0, 0]);
+        expectRefused('buy', args, /bankrupt/, getChoices);
+    });
+
     test('what can not be traded', () => {
         const args = { settlement: player, amount: 0.1 };
         expectRefused('buy', { ...args, resource: Resources.labourTime }, /can't be traded/);
@@ -256,8 +302,8 @@ describe('rations and the market', () => {
 describe('trade agreements', () => {
     let offer;
     beforeEach(() => {
-        // The NPC accepts what it makes more of than of what you ask for
-        offer = { settlement: npc, offerResource: Resources.food, offerAmount: 5, requestResource: Resources.labourTime, requestAmount: 3 };
+        // Food is worth more to the NPC than research, and it has plenty of research
+        offer = { settlement: npc, offerResource: Resources.food, offerAmount: 5, requestResource: Resources.research, requestAmount: 3 };
     });
     const getAgreements = () => game.tradeAgreements.length;
 
@@ -284,16 +330,37 @@ describe('trade agreements', () => {
         refused({ requestResource: Resources.steelTools }, /doesn't make steel tools/);
         refused({ offerResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
         refused({ requestResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
+        refused({ offerResource: Resources.labourTime }, /trade labour time, as it can't be taken to another settlement/);
+        refused({ requestResource: Resources.labourTime }, /trade labour time, as it can't be taken to another settlement/);
         refused({ offerAmount: -5 }, /above 0/);
         refused({ requestAmount: 1.5 }, /whole number/);
         refused({ requestAmount: MAX_TRADE_AMOUNT + 1 }, /more than 100/);
-        refused({ offerResource: Resources.labourTime, requestResource: Resources.food }, /NPC will not accept/);
+        refused({ requestResource: Resources.food }, /something else than you offer/);
     });
 
-    test('only goods that can be stored are offered', () => {
+    test('the NPC refuses what is worth less to it than what it gives, with the numbers it used', () => {
+        const absurd = { ...offer, offerAmount: 1, requestAmount: 100 };
+        const { worth, cost } = judgeTrade(npc, absurd);
+        expect(worth.currentValue).toBeLessThan(cost.currentValue);
+        expectRefused('proposeTrade', absurd,
+            `${npc.name} won't accept: what you offer is worth ${roundNumber(worth.currentValue, 2)} to it, and what you ask for ${roundNumber(cost.currentValue, 2)}`, getAgreements);
+    });
+
+    test('the NPC refuses what it can\'t give every year', () => {
+        const research = npc.resourceStorages.find(storage => storage.resource === Resources.research);
+        research.amount.setNewBaseValue(0, 'test');
+        const greedy = { ...offer, offerAmount: 100, requestAmount: 100 };
+        const { deliverable } = judgeTrade(npc, greedy);
+        expect(deliverable.currentValue).toBeLessThan(100);
+        expectRefused('proposeTrade', greedy, `can't give 100 research a year, only ${roundNumber(deliverable.currentValue)}`, getAgreements);
+    });
+
+    test('only goods that can be stored and taken elsewhere are offered: not labour time, but research', () => {
         const houses = player.resourceBuildings.find(building => building.outputResource === Resources.mudHuts);
         expect(houses.unlocked && houses.size.currentValue > 0).toBe(true);
         [player, npc].forEach(settlement => expect(getTradeGoods(settlement).every(({ cumulates }) => cumulates)).toBe(true));
+        [player, npc].forEach(settlement => expect(getTradeGoods(settlement)).toContain(Resources.research));
+        [player, npc].forEach(settlement => expect(getTradeGoods(settlement)).not.toContain(Resources.labourTime));
     });
 
     test('goods that two buildings make are offered once', () => {
@@ -379,6 +446,16 @@ describe('character and faction', () => {
         expectRefused('chooseCulture', { character: npc.leader, culture }, /not your character/);
         expectRefused('chooseReligion', { character: npc.leader, religion }, /not your character/);
         expectRefused('chooseReligion', { character, religion: { name: 'football' } }, /football doesn't go with/, () => character.religion.name);
+    });
+
+    test('traits, culture and religion can only be changed before the first day has passed', () => {
+        expectAllowed('nextDay');
+        const [Trait] = character.traitGroups.abilityTrait.choices;
+        const getChoices = () => [character.culture.name, character.religion.name, character.traits.map(({ name }) => name)];
+        expectRefused('chooseTrait', { character, trait: new Trait() }, /^Only before the first day has passed$/, getChoices);
+        expectRefused('choosePreset', { character, preset: LEADER_PRESETS[1] }, /before the first day/, getChoices);
+        expectRefused('chooseCulture', { character, culture: new Cultures.Roman() }, /before the first day/, getChoices);
+        expectRefused('chooseReligion', { character, religion: character.religion }, /before the first day/, getChoices);
     });
 
     test('privileges', () => {
@@ -469,9 +546,10 @@ test('nothing can be done after the game is over, except reading the messages', 
 });
 
 describe('the UI uses the same rules', () => {
+    let uiTimer; // Each tick makes the screen up to date
     const renderGame = () => render(
         <ThemeContext.Provider value={getTheme('parchment')}>
-            <GameUI game={game} internalTimer={new Timer({ name: 'test', every: 500 })} />
+            <GameUI game={game} internalTimer={uiTimer = new Timer({ name: 'test', every: 500 })} />
         </ThemeContext.Provider>
     );
     const button = name => screen.getAllByRole('button', { name, hidden: true })[0];
@@ -496,6 +574,15 @@ describe('the UI uses the same rules', () => {
         expect(button('+').disabled).toBe(false);
         fireEvent.click(button('Confirm Privilege Changes'));
         expect(button('Confirm Privilege Changes').disabled).toBe(true);
+    });
+
+    test('after the first day, the presets are disabled and the traits can no longer be opened', () => {
+        renderGame();
+        expect(button(LEADER_PRESETS[1].name).disabled).toBe(false);
+        act(() => { game.gameClock.forceTick(); uiTimer.forceTick(); });
+        fireEvent.click(screen.getByText(/Ability/i)); // Would open the list of choices
+        expect(button(LEADER_PRESETS[1].name).disabled).toBe(true);
+        expect(screen.queryByRole('combobox')).toBeNull();
     });
 
     test('research', () => {

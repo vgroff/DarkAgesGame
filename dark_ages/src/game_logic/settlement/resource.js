@@ -15,6 +15,7 @@ export class Resource {
         this.startingAmount = props.startingAmount;
         this.defaultBuilding = props.defaultBuilding || null; // Only needed for traded resources to calculate prices
         this.icon = props.icon || '';
+        this.canBeTransported = props.canBeTransported !== false; // Labour time can't be put on a cart, so it can't be traded with another settlement
     }
 }
 
@@ -41,6 +42,10 @@ export class ResourceStorage {
         this.supply = new VariableModifier({name: `${this.resource.name} daily production`, startingValue:0, type:addition, modifiers:[]});
         this.demand = new VariableModifier({name: `${this.resource.name} daily demand`, startingValue:0,  type:subtraction, modifiers:[]});
         this.change = new Variable({name: "prospective change", startingValue:0,  type:subtraction, modifiers:[this.supply, this.demand]})
+        // What the market looks at to buy only what fits, see Market. Not the purchases themselves, or they would depend on themselves.
+        this.startOfDay = new Variable({name: `${this.resource.name} at the start of the day`, startingValue: 0});
+        this.supplyBesidesPurchases = new Variable({name: `${this.resource.name} added today, besides purchases`, startingValue: 0});
+        this.wantedToday = new Variable({name: `${this.resource.name} that everyone wants today`, startingValue: 0}); // The allocator sets it
         let amountProps = {name: `${this.resource.name} amount`, startingValue: this.resource.startingAmount || 0,
         min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, timerPriority: bankingOrder.storages,
         minRelativeChange: 0, // Otherwise a small supply never reaches a large stock
@@ -95,11 +100,12 @@ export class ResourceStorage {
     /**
      * Goods that arrive from elsewhere. What fits is stored. The rest is there for one day, like what is made that day:
      * it can be used, and what is left is overflow, which is sold.
+     * @returns what didn't fit in the storage
      */
     deliver(amount, explanation) {
         const room = this.resource.storageMultiplier ? Math.max(0, this.totalStorage.currentValue - this.amount.baseValue) : Infinity;
         this.oneOffSupply(Math.min(amount, room), explanation);
-        if (amount <= room) return;
+        if (amount <= room) return 0;
         const doesNotFit = new Variable({ name: `${explanation}, what did not fit`, startingValue: amount - room });
         this.addSupply(doesNotFit);
         const today = this.gameClock.currentValue;
@@ -108,6 +114,7 @@ export class ResourceStorage {
             this.removeSupply(doesNotFit);
             return false; // Unsubscribes
         }, bankingOrder.treasury, 'end of a delivery'); // When all storages have banked it
+        return amount - room;
     }
     updateExpectedExcess() {
         if (this.allocator.isBanking || this.allocator.isSharing || !this.cumulates || !this.resource.storageMultiplier) {
@@ -115,6 +122,7 @@ export class ResourceStorage {
             return;
         }
         const base = this.amount.baseValue;
+        this.startOfDay.setNewBaseValue(base, 'in storage at the start of the day, with what was added or used since');
         const net = this.supply.variable.currentValue - this.demand.variable.currentValue;
         const maxStorage = this.totalStorage.currentValue;
         const excess = Math.max(0, base + net - maxStorage);
@@ -136,9 +144,12 @@ export class ResourceStorage {
     stockAndOutsideSupply() {
         return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, this.getStock());
     }
-    /** For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser(). */
-    addSupply(supplyVariable) {
-        this.addSupplyModifier(supplyVariable);
+    /**
+     * For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser().
+     * @param isPurchase purchases don't count for the room that there is to buy, see Market
+     */
+    addSupply(supplyVariable, isPurchase = false) {
+        this.addSupplyModifier(supplyVariable, isPurchase);
         this.outsideSupplies.push(supplyVariable);
         this.supplySubscriptions.set(supplyVariable, supplyVariable.subscribe(indent => this.updateDemands(indent)));
         this.allocator.usersChanged();
@@ -149,11 +160,15 @@ export class ResourceStorage {
         this.removeSupplyModifier(supplyVariable);
         this.allocator.usersChanged();
     }
-    addSupplyModifier(supplyVariable) {
-        this.supply.variable.addModifier(new VariableModifier({variable: supplyVariable, type:addition}));
+    addSupplyModifier(supplyVariable, isPurchase = false) {
+        const totals = isPurchase ? [this.supply.variable] : [this.supply.variable, this.supplyBesidesPurchases];
+        totals.forEach(total => total.addModifier(new VariableModifier({variable: supplyVariable, type:addition})));
     }
     removeSupplyModifier(supplyVariable) {
-        this.supply.variable.removeModifier(this.supply.variable.modifiers.find(modifier => modifier.variable === supplyVariable));
+        [this.supply.variable, this.supplyBesidesPurchases].forEach(total => {
+            const modifier = total.modifiers.find(modifier => modifier.variable === supplyVariable);
+            if (modifier) total.removeModifier(modifier);
+        });
     }
 }
 
@@ -203,7 +218,7 @@ export const Resources = {
     medicinalHerbs:   new Resource({ name: "medicinal herbs",  storageMultiplier: 200,  productionRatio: 12.0, icon: '🌿', description: "helps keep your villagers healthy" }),
     religion:         new Resource({ name: "religion",         storageMultiplier: null, productionRatio: 50.0, icon: '⛪', cumulates: false, description: "helps keep your villagers happy" }),
     entertainment:    new Resource({ name: "entertainment",    storageMultiplier: null, productionRatio: 40.0, icon: '🎭', cumulates: false, description: "helps keep your villagers happy" }),
-    labourTime:       new Resource({ name: "labour time",      storageMultiplier: 0,    productionRatio: 1.0,  icon: '⚒️', startingAmount: 500, description: "used for building, upkeep and upgrading" }),
+    labourTime:       new Resource({ name: "labour time",      storageMultiplier: 0,    productionRatio: 1.0,  icon: '⚒️', startingAmount: 500, canBeTransported: false, description: "used for building, upkeep and upgrading" }),
     research:         new Resource({ name: "research",         storageMultiplier: null, productionRatio: 1.0,  icon: '📚', startingAmount: 1000, description: "for new research developements" }),
     wood:             new Resource({ name: "wood",             storageMultiplier: 200,  productionRatio: 1.0,  icon: '🪵', startingAmount: 100, description: "for building, upkeep and fuel" }),
     dirtPathAccess:   new Resource({ name: "dirt path access",   storageMultiplier: null, productionRatio: 1.0, icon: '🛤️', cumulates: false, startingAmount: 0, description: "improves general productivity and trade" }),

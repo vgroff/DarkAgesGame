@@ -6,10 +6,10 @@ import {daysInYear, seasons} from './seasons'
 import { Farmlands, Marshlands, Terrains } from "./settlement/terrain";
 import { HarvestEvent, BanditRaid } from "./events";
 import { Character, Cultures, ChildhoodTraits, AbilityTraits, PersonalityTraits, FameTraits, TrinketTraits, CULTURE_RELIGION_COMPATIBILITY, getAllowedReligions, getDefaultReligion, getRandomCharacterName } from "./character";
-import { TradeAgreement, npcWillAcceptTrade } from "./diplomacy";
+import { TradeAgreement, judgeTrade } from "./diplomacy";
 import { Resources } from "./settlement/resource";
 import { Logger, LOG_LEVELS } from "./logger";
-export { TradeAgreement, npcWillAcceptTrade };
+export { TradeAgreement, judgeTrade };
 
 // Map trait display names (as used in scenario config) to their constructors
 const ALL_TRAIT_CLASSES = [
@@ -20,8 +20,38 @@ const ALL_TRAIT_CLASSES = [
     ...TrinketTraits,
 ];
 
+/**
+ * Runs `makeStart` with Math.random replaced: it gives the numbers in `numbers` first, and adds any new ones to it. So
+ * the same list makes the same start again.
+ */
+function withRepeatableRandom(numbers, makeStart) {
+    const random = Math.random;
+    let next = 0;
+    Math.random = () => {
+        if (next === numbers.length) numbers.push(random());
+        return numbers[next++];
+    };
+    try {
+        makeStart();
+    } finally {
+        Math.random = random;
+    }
+}
+
 class Game {
-    constructor(scenario) {
+    /** @param startNumbers the random numbers of the start of an earlier game, to make the same start again (see startAgain()) */
+    constructor(scenario, startNumbers = []) {
+        this.startNumbers = startNumbers;
+        withRepeatableRandom(startNumbers, () => this.setUp(scenario));
+    }
+
+    /** The same game again from the start of day 1: the same scenario, names and random characters. The old one stops. */
+    startAgain() {
+        this.gameClock.killTimer();
+        return new Game(this._scenario, this.startNumbers);
+    }
+
+    setUp(scenario) {
         // scenario is an optional plain config object from scenarios.js.
         // If omitted, the default (vanilla) game is constructed.
         this._scenario = scenario || null;
@@ -352,21 +382,9 @@ class Game {
                 for (const researchName of scenario.preResearched) {
                     const item = allItems.find(r => r.name === researchName);
                     if (item && !item.researched) {
-                        // Bypass cost check — just activate directly
+                        // Without paying for it
                         item.researched = true;
-                        // Apply bonuses to all member settlements
-                        for (const settlement of faction.settlements) {
-                            for (const [, researchList] of Object.entries(settlement.research)) {
-                                const match = researchList.find(r => r.name === researchName);
-                                if (match && !match.researched) {
-                                    for (const bonus of match.researchBonuses) {
-                                        settlement.activateBonus(bonus);
-                                    }
-                                    match.researched = true;
-                                    break;
-                                }
-                            }
-                        }
+                        faction.settlements.forEach(settlement => faction.shareResearch(settlement));
                     } else if (!item) {
                         console.warn(`[Scenario] Research item not found: "${researchName}"`);
                     }

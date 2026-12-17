@@ -269,8 +269,8 @@ export function readPromisedChanges(lines) {
         if (goldCost) add('gold', -Number(goldCost[1]));
         const goldGain = line.match(/gain ~?([\d.]+) gold/);
         if (goldGain) add('gold', Number(goldGain[1]));
-        const population = line.match(/^Change population of settlement by (-?[\d.]+)/);
-        if (population) add('population', Number(population[1]));
+        const population = line.match(/^(Increase|Decrease) population of the settlement by ([\d.]+)/);
+        if (population) add('population', (population[1] === 'Decrease' ? -1 : 1) * Number(population[2]));
     }
     return changes;
 }
