@@ -53,11 +53,11 @@ Tests use Jest via `react-scripts`. On Windows, from `dark_ages/` in Git Bash:
 
 ```sh
 export PATH="/c/Program Files/nodejs:$PATH"
-CI=true npx --no-install react-scripts test --watchAll=false --maxWorkers=2 --testPathIgnorePatterns ga_runner --testPathIgnorePatterns ai_diagnostic
+CI=true npx --no-install react-scripts test --watchAll=false --maxWorkers=2
 ```
 
 - **Always pass `--maxWorkers=2`.** By default Jest starts about one process per core, and several agents testing at once can use up all the memory.
-- `ga_runner` and `ai_diagnostic` are slow training/diagnostic scripts, not tests.
+- Training and diagnosing the AI are scripts, not tests: see `src/ai/knowledge.md`.
 - In a git worktree under `.claude/`, Jest may find no tests. Add `--testMatch '**/*.test.js'`.
 
 On Linux, `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, so use the nvm dot-source form (works in both `sh` and `zsh`):
@@ -128,15 +128,7 @@ dark_ages/
   src/
     App.js                        # Root React component; owns game instance, save/load UI, scenario select
     index.js                      # ReactDOM entry point
-    ai/                           # AI module — headless runner, job allocator, GA trainer
-      aiParams.js                 # Parameter schema + defaults (idealProductionPerCapita, resourceImportance)
-      rewardFunctions.js          # Named reward functions ("moods"): balanced, survivalist, etc.
-      jobAllocator.js             # Core AI: allocateJobs() + scoreBuildingForWorker()
-      headlessRunner.js           # HeadlessRunner class + evaluateParams() — no React/DOM required
-      trainingScenarios.js        # 36 training scenarios (4 terrains × 3 research × 3 populations)
-      geneticAlgorithm.js         # runGA() — tunes AI params via genetic algorithm
-      index.js                    # Re-export barrel
-      knowledge.md                # AI assistant notes for the AI module
+    ai/                           # Settlement AI: who works where. Not used in the game yet (see its knowledge.md)
     playtest/                     # Checks that look for problems while the game is played, a random player, and Variables as text (see its knowledge.md)
     game_logic/
       config.js                   # Global UI config (buttonVariant)
@@ -523,14 +515,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 
 ### AI System (`src/ai/`)
 
-Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.md` for full details.
-
-**Implemented (Phase 1 — job allocation):**
-- `HeadlessRunner` — constructs `Game` headlessly (no React/DOM), advances ticks via `forceTick()`, reads reward metrics
-- `allocateJobs(settlement, params)` — stateless greedy job allocator using a scoring formula with two tunable params per resource (`idealProductionPerCapita`, `resourceImportance`)
-- Named reward functions ("moods"): `balanced`, `survivalist`, `expansionist`, `warlord`, plus individual metrics
-- 36 training scenarios (4 terrains × 3 research levels × 3 populations)
-- `runGA(options)` — genetic algorithm to tune params via fitness evaluation across training scenarios
+Decides who works where in a settlement. Not used by the game yet: it runs in scripts and tests, and should replace the in-game auto-assign. See `src/ai/knowledge.md` for the files and scripts (`npm run ai:train`, `ai:diagnose`, `ai:ceiling`), and `plans/AI_planning/ceiling_results.md` for how good it is.
 
 **Planned (future phases):**
 - Building construction AI (`buildingAllocator.js`)
@@ -564,7 +549,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - **The population can go below 0**: events that kill people (fire, wolves, bandits) don't stop at 0, and a village near 0 that starves then has -4 people, with production below 0. Found by the random games in `src/playtest/` (seed 39, day 50, before the rework of goods).
 
 ### Minor
-- `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 - Found by the random games in `src/playtest/` (each is in `src/playtest/knownProblems.js`):
   - On the Mountains a settlement has two coal mines: every settlement gets one, and the terrain adds another. `getBuildingByName()` only finds the first, so an event that changes the size of the coal mine only changes that one.

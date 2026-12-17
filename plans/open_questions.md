@@ -81,3 +81,18 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
     *Suggestion: fine as it is.*
 23. **Day 1 is now a bit easier**, as people eat fully on day 1: health starts at about 1.03-1.06 instead of a bit lower, at 37 people.
     *Suggestion: fine, that is what the stock is for.*
+
+## New, from the settlement AI (17 December)
+
+The AI is now about twice as good as before, and loses no settlement in the training scenarios (the auto-assign loses 12 of 36). A slow search still finds allocations about 30% better: mostly a matter of training it on the current rules, which is planned last. Details: `plans/AI_planning/ceiling_results.md`.
+
+24. **The military part of the reward is always 0**: it counts armed soldiers, and the AI can't arm anyone. So `warlord` and `expansionist` miss part of what they are about.
+    *Suggestion: leave the reward, and let the AI arm soldiers later, when it gets more decisions than jobs.*
+25. **The economic reward counts inputs twice**: wood that becomes charcoal counts as wood and again as charcoal.
+    *Suggestion: count only what is left over for people, the market and storage.*
+26. **The training scenarios without research have breweries, iron mines and stonecutters.**
+    *Suggestion: make them respect research, like a real game.*
+27. **What does "playing well" mean for training?** One set of parameters for all rewards, or one per reward?
+    *Suggestion: one per reward, so an NPC's character can choose its style; `balanced` for the player's helper.*
+28. **Don't reshuffle for nothing.** In the game, the AI should only move workers if it gains at least 5%. Measured: 2.9% of workers move per day instead of 3.7%, for almost the same score.
+    *Suggestion: yes, once it is used in the game.*
