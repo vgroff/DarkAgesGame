@@ -178,6 +178,7 @@ export class SpecificBuildingProductivityBonus extends SettlementBonus {
     }
 };
 
+/** Efficiency means fewer input resources for the same output, it doesn't change the output itself */
 export class SpecificBuildingEfficiencyBonus extends SettlementBonus {
     constructor(props) {
         super(props);
@@ -187,7 +188,7 @@ export class SpecificBuildingEfficiencyBonus extends SettlementBonus {
     }
     apply(settlement) {
         return applyToBuildings(settlement, this.buildingName, building =>
-            addModifier(building.productivity, {startingValue: this.amount, name: this.name, type: multiplication})
+            addModifier(building.efficiency, {startingValue: this.amount, name: this.name, type: multiplication})
         );
     }
     getEffectText() {

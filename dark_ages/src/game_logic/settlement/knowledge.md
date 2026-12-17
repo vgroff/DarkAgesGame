@@ -221,7 +221,7 @@ Key Variables:
 - `workerProduction` = `outputResource.productionRatio × filledJobs × productivity`
 - `theoreticalProduction` = workerProduction + passiveProduction (if any)
 - `totalProduction` = theoreticalProduction × minPropDemandSatisfied
-- `efficiency`: starts at 1 (currently unmodified — efficiency system not fully implemented)
+- `efficiency`: starts at 1; the input resources needed are divided by it, so it changes what the building uses but not what it makes. Modified by `SpecificBuildingEfficiencyBonus` ("Using the shavings" research)
 
 Input resource demand system:
 - Each input resource creates `idealPropDemandDesired` and `actualPropDemandDesired` Variables
@@ -294,10 +294,9 @@ Input resource demand system:
 
 ### Known Issues
 
-1. **`SpecificBuildingEfficiencyBonus`** (bonus.js lines 128-154): adds modifier to `building.productivity` instead of `building.efficiency` — efficiency bonus actually changes productivity
-2. **`Building.canBuild()`** uses `resourceStorage.amount.baseValue` not `currentValue` — correct for Cumulators (baseValue = start of turn amount) but may be confusing
-3. **`ResourceBuilding.filledJobs` subscriber**: reduces `filledJobs` to `max` when size shrinks, but this fires synchronously during size change which may cause re-entrancy issues
-4. **`BuildingComponent` tooltip**: `extraVars` includes `outputPerWorker` calculation that divides by `filledJobs.currentValue` — will be `NaN` or `Infinity` when `filledJobs = 0`
+1. **`Building.canBuild()`** uses `resourceStorage.amount.baseValue` not `currentValue` — correct for Cumulators (baseValue = start of turn amount) but may be confusing
+2. **`ResourceBuilding.filledJobs` subscriber**: reduces `filledJobs` to `max` when size shrinks, but this fires synchronously during size change which may cause re-entrancy issues
+3. **`BuildingComponent` tooltip**: `extraVars` includes `outputPerWorker` calculation that divides by `filledJobs.currentValue` — will be `NaN` or `Infinity` when `filledJobs = 0`
 
 ---
 
@@ -682,7 +681,7 @@ Bonus (abstract)
 │   │   ├── HappinessBonus
 │   │   └── LocalLegitimacyBonus
 │   ├── SpecificBuildingProductivityBonus
-│   ├── SpecificBuildingEfficiencyBonus  ← BUG: modifies productivity not efficiency
+│   ├── SpecificBuildingEfficiencyBonus  (fewer inputs, same output)
 │   ├── SpecificBuildingMaxSizeBonus
 │   ├── SpecificBuildingChangeSizeBonus  (permanent)
 │   ├── UnlockBuildingBonus              (permanent)
@@ -726,11 +725,6 @@ It deliberately has no undo function: most events last a day, but their effects 
 ### `setOrigin(origin, rename=true)`
 
 Called on all bonuses when they are added to a `Trait` or `Event`. Appends `" from {origin}"` to the bonus name.
-
-### Known Issues
-
-1. **`SpecificBuildingEfficiencyBonus`**: adds modifier to `building.productivity` instead of `building.efficiency` — efficiency system is not functional
-
 
 ---
 

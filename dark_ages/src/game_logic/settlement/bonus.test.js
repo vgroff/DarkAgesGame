@@ -43,7 +43,7 @@ const REVERSIBLE_SETTLEMENT_BONUSES = [
     ['HappinessBonus', { amount: 1.1 }, s => s.happiness],
     ['LocalLegitimacyBonus', { amount: 1.1 }, s => s.localLegitimacy],
     ['SpecificBuildingProductivityBonus', { building: Farm.name, amount: 1.1 }, s => building(s, Farm).productivity],
-    ['SpecificBuildingEfficiencyBonus', { building: CharcoalKiln.name, amount: 1.1 }, s => building(s, CharcoalKiln).productivity],
+    ['SpecificBuildingEfficiencyBonus', { building: CharcoalKiln.name, amount: 1.1 }, s => building(s, CharcoalKiln).efficiency],
     ['SpecificBuildingMaxSizeBonus', { building: HuntingCabin.name, amount: 2 }, s => building(s, HuntingCabin).size.max],
 ];
 const CHARACTER_BONUSES = [
@@ -181,6 +181,20 @@ test('one bonus affects every building with that name', () => {
     expect(mines.map(mine => mine.size.max.currentValue)).toEqual(before.map(max => max + 2));
     settlements[0].deactivateBonus(bonus);
     expect(mines.map(mine => mine.size.max.currentValue)).toEqual(before);
+});
+
+test('"Using the shavings" makes the charcoal kiln use less wood for the same amount of coal', () => {
+    const settlement = settlements[0];
+    const kiln = building(settlement, CharcoalKiln);
+    kiln.setNewFilledJobs(3);
+    const getWoodDemand = () => settlement.resourceStorages.find(storage => storage.resource === Resources.wood)
+        .demands.find(demand => demand.totalDemand.owner === kiln).totalDemand.currentValue;
+    const [coalBefore, woodBefore] = [kiln.theoreticalProduction.currentValue, getWoodDemand()];
+    expect(coalBefore).toBeGreaterThan(0);
+    const research = settlement.research.charcoal.find(item => item.name === 'Using the shavings');
+    research.researchBonuses.forEach(bonus => settlement.activateBonus(bonus));
+    expect(kiln.theoreticalProduction.currentValue).toBe(coalBefore);
+    expect(getWoodDemand()).toBeCloseTo(woodBefore/1.1);
 });
 
 test('activating a bonus twice on the same target fails loudly', () => {

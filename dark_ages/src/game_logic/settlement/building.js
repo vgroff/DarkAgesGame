@@ -423,7 +423,7 @@ export class BuildingComponent extends UIBase {
                 extraVars.push(`Producing ${roundNumber(outputPerWorker, 3)} per worker`);
                 if (this.building.inputResources && this.building.inputResources.length > 0) {
                     this.building.inputResources.forEach(inputResource => {
-                        extraVars.push(`Need ${roundNumber(inputResource.multiplier*outputPerWorker, 3)} of ${inputResource.resource.name} per worker`)
+                        extraVars.push(`Need ${roundNumber(inputResource.multiplier*outputPerWorker/this.building.efficiency.currentValue, 3)} of ${inputResource.resource.name} per worker`)
                     });
                 }
             }
