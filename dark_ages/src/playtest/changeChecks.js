@@ -1,0 +1,251 @@
+/**
+ * Checks on what a day or an action changed, compared with a snapshot from just before it.
+ */
+import { Cumulator } from '../game_logic/UIUtils';
+import { isClose } from './problem';
+import { describeVariable } from './variablePaths';
+
+const getTreasuries = game => [...new Set(game.settlements.map(settlement => settlement.leader.faction.treasury))];
+const sum = flows => flows.reduce((total, { amount }) => total + amount, 0);
+
+/** The goods that go in and out of a storage today. */
+function readFlows(settlement, storage) {
+    const marketResource = settlement.market.marketResources.find(({ resource }) => resource === storage.resource);
+    return {
+        supplies: storage.supply.variable.modifiers.map(({ variable }) => ({ variable, amount: variable.currentValue })),
+        demands: storage.demands.map(({ totalDemand, actualDesiredPropFulfilled }) => (
+            { variable: totalDemand, amount: totalDemand.currentValue * actualDesiredPropFulfilled.currentValue }
+        )),
+        space: storage.resource.storageMultiplier ? storage.totalStorage.currentValue : Infinity,
+        trade: marketResource ? marketResource.netIncome.currentValue : 0,
+        sellPrice: marketResource ? marketResource.marketSellPrice.currentValue : 0,
+    };
+}
+
+/**
+ * Writes down what each storage and treasury does at the moment it goes to the next day, because the numbers have
+ * changed again by the time the whole day change is over. It wraps aggregate() on the Cumulators of this game.
+ */
+export class BankingRecorder {
+    constructor(game) {
+        this.game = game;
+        this.watched = new Set();
+        this.bankings = new Map(); // Cumulator -> { from, to, and the flows if it is a storage }
+        this.attach();
+    }
+    /** Again after a day, as a rebellion makes new Variables. */
+    attach() {
+        for (const settlement of this.game.settlements) {
+            settlement.resourceStorages.filter(({ cumulates }) => cumulates)
+                .forEach(storage => this._watch(storage.amount, () => readFlows(settlement, storage)));
+            this._watch(settlement.populationSizeInternal);
+            this._watch(settlement.totalRebellionSupport);
+        }
+        getTreasuries(this.game).forEach(treasury => this._watch(treasury));
+    }
+    _watch(variable, readExtra = () => ({})) {
+        if (this.watched.has(variable)) return;
+        this.watched.add(variable);
+        variable.aggregate = (...args) => {
+            const entry = { from: variable.baseValue, ...readExtra() };
+            Cumulator.prototype.aggregate.apply(variable, args);
+            // valueAtTurnStart, as the base value may already have changed again by what this sets off, e.g. a rebellion
+            this.bankings.set(variable, { ...entry, to: variable.valueAtTurnStart });
+        };
+    }
+    clear() {
+        this.bankings = new Map();
+    }
+    detach() {
+        this.watched.forEach(variable => { delete variable.aggregate; });
+        this.watched.clear();
+    }
+}
+
+/** What the change checks need to compare with later. `found` comes from findVariablesAndModifiers(). */
+export function takeSnapshot(game, { variables }) {
+    return {
+        day: game.gameClock.currentValue,
+        isStopped: game.gameClock.isForceStopped(),
+        values: new Map(variables.map(variable => [variable, { base: variable.baseValue, current: variable.currentValue }])),
+        other: readOtherState(game),
+    };
+}
+
+/** State that isn't in Variables, as { description: value } */
+function readOtherState(game) {
+    const state = { 'clock stops': game.gameClock.forceStops.join(', ') };
+    for (const settlement of game.settlements) {
+        settlement.getBuildings().forEach((building, i) => {
+            state[`${building.name} (building ${i} of ${settlement.name})`] = `${building.displayName}, upgrade ${building.currentUpgradeIndex}, `
+                + `${building.unlocked ? 'unlocked' : 'locked'}, makes ${building.outputResource ? building.outputResource.name : 'nothing'}`;
+        });
+        state[`leader of ${settlement.name}`] = settlement.leader.name;
+    }
+    const { faction, traits } = game.playerCharacter;
+    state.traits = traits.map(({ name }) => name).join(', ');
+    state.privileges = faction.privileges.map(({ num }) => num).join(', ');
+    state.research = Object.values(faction.researchTree).flat().filter(({ researched }) => researched).map(({ name }) => name).join(', ');
+    state['trade agreements'] = game.tradeAgreements.length;
+    return state;
+}
+
+// ─── A day ────────────────────────────────────────────────────────────────────
+
+export function checkDayChange(game, before, recorder, report) {
+    const day = game.gameClock.currentValue;
+    const expectedDay = before.day + (before.isStopped ? 0 : 1);
+    if (day !== expectedDay) report({ check: 'clock', severity: 'error', about: 'day', actual: day, expected: expectedDay });
+    if (before.isStopped) return;
+    for (const variable of recorder.watched) {
+        const banking = recorder.bankings.get(variable);
+        const shown = before.values.get(variable);
+        if (!shown) continue; // Made today
+        if (!banking) {
+            report({ check: 'day change', severity: 'error', about: describeVariable(game, variable), actual: 'not updated', expected: 'updated once a day' });
+        } else if (!isClose(banking.to, shown.current, 2e-3, 0.01)) {
+            report({
+                check: 'day change', severity: 'error', about: describeVariable(game, variable), actual: banking.to, expected: shown.current,
+                explanation: `The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}.`,
+            });
+        }
+    }
+    game.settlements.forEach(settlement => checkGoodsOfTheDay(game, settlement, recorder.bankings, report));
+    checkMoneyOfTheDay(game, recorder.bankings, report);
+}
+
+/** Stock changes by exactly what goes in and out, and each building really used the inputs for the output that arrived. */
+function checkGoodsOfTheDay(game, settlement, bankings, report) {
+    const prefix = settlement === game.settlements[0] ? '' : `${settlement.name}/`;
+    const getBanking = resource => bankings.get(settlement.resourceStorages.find(storage => storage.resource === resource).amount);
+    for (const { resource, amount } of settlement.resourceStorages) {
+        const banking = bankings.get(amount);
+        if (!banking) continue;
+        const { from, to, supplies, demands, space } = banking;
+        const expected = Math.min(space, from + sum(supplies) - sum(demands));
+        if (!isClose(to, expected, 2e-3, 0.02)) {
+            report({
+                check: 'goods conservation', severity: 'error', about: `${prefix}${resource.name} at the end of the day`, actual: to, expected,
+                explanation: `Started with ${from.toFixed(2)}, ${sum(supplies).toFixed(2)} made or bought, ${sum(demands).toFixed(2)} used or sold, space for ${space}.`,
+            });
+        }
+    }
+    for (const building of settlement.resourceBuildings) {
+        const output = getBanking(building.outputResource);
+        const arrived = output && output.supplies.find(({ variable }) => variable === building.totalProduction);
+        if (!arrived) continue; // Not something that is stored
+        for (const { resource, multiplier } of building.inputResources) {
+            const input = getBanking(resource);
+            const taken = input && input.demands.find(({ variable }) => variable.owner === building);
+            if (!taken) continue;
+            const needed = arrived.amount * multiplier / building.efficiency.currentValue;
+            if (!isClose(taken.amount, needed, 2e-2, 0.02)) {
+                report({
+                    check: taken.amount < needed ? 'output without input' : 'input without output', severity: 'error',
+                    about: `${resource.name} used up by the ${prefix}${building.name} at the end of the day`, actual: taken.amount, expected: needed,
+                    explanation: `${arrived.amount.toFixed(2)} ${building.outputResource.name} arrived in the storage.`,
+                });
+            }
+        }
+    }
+}
+
+/** The treasury gets the money for the goods that were really traded or didn't fit. */
+function checkMoneyOfTheDay(game, bankings, report) {
+    for (const treasury of getTreasuries(game)) {
+        const banking = bankings.get(treasury);
+        if (!banking) continue;
+        const settlements = game.settlements.filter(settlement => settlement.leader.faction.treasury === treasury);
+        let expected = 0;
+        for (const storage of settlements.flatMap(settlement => settlement.resourceStorages)) {
+            const flows = bankings.get(storage.amount);
+            if (!flows) continue;
+            const overflow = Math.max(0, flows.from + sum(flows.supplies) - sum(flows.demands) - flows.space);
+            expected += flows.trade + overflow * flows.sellPrice;
+        }
+        const actual = banking.to - banking.from;
+        if (!isClose(actual, expected, 1e-2, 0.05)) {
+            report({
+                check: 'money conservation', severity: 'error', about: `income of ${describeVariable(game, treasury)}`, actual, expected,
+                explanation: 'Expected is what the goods that left or arrived that day were worth.',
+            });
+        }
+    }
+}
+
+// ─── An action ────────────────────────────────────────────────────────────────
+
+/** Costs and gains in the texts of a button, as { name: change } with names such as "wood", "gold" or "population". */
+export function readPromisedChanges(lines) {
+    const changes = {};
+    const add = (name, change) => { changes[name] = (changes[name] || 0) + change; };
+    for (const line of lines.map(line => String(line).trim())) {
+        const cost = line.match(/^(?:Costs|Need) ([\d.]+) ([^,]+)/);
+        if (cost) add(cost[2].trim(), -Number(cost[1]));
+        const goldCost = line.match(/costs ([\d.]+) gold/);
+        if (goldCost) add('gold', -Number(goldCost[1]));
+        const goldGain = line.match(/gain ~?([\d.]+) gold/);
+        if (goldGain) add('gold', Number(goldGain[1]));
+        const population = line.match(/^Change population of settlement by (-?[\d.]+)/);
+        if (population) add('population', Number(population[1]));
+    }
+    return changes;
+}
+
+/**
+ * @param {object} before the snapshot
+ * @param {object} action
+ * @param {string} action.name
+ * @param {boolean} action.isAllowed whether the player may do this now. If not, it should change nothing
+ * @param {object} [action.changes] what it should do to the stock of the first settlement, "gold" and "population", as
+ * { name: change }. Everything that isn't mentioned should stay the same. Leave it out if it can't be known.
+ */
+export function checkAction(game, before, action, found, report) {
+    if (!action.isAllowed) {
+        const difference = findDifference(game, before, found);
+        if (difference) {
+            report({
+                check: 'refused action', severity: 'error', about: `${difference.about} after "${action.name}"`, actual: difference.actual, expected: difference.expected,
+                explanation: 'That is not allowed now, so it should change nothing.',
+            });
+        }
+    } else if (action.changes) {
+        checkPromisedChanges(game, before, action, report);
+    }
+}
+
+function checkPromisedChanges(game, before, { name: actionName, changes }, report) {
+    const [settlement] = game.settlements;
+    const stocks = new Map([
+        ...settlement.resourceStorages.filter(({ cumulates }) => cumulates).map(({ resource, amount }) => [resource.name, amount]),
+        ['gold', game.treasury],
+        ['population', settlement.populationSizeInternal],
+    ]);
+    for (const [name, variable] of stocks) {
+        const actual = variable.baseValue - before.values.get(variable).base;
+        const promised = changes[name] || 0;
+        if (!isClose(actual, promised, 1e-3, 5e-3)) {
+            report({
+                check: 'promised cost', severity: 'text', about: `change of ${name} by "${actionName}"`, actual, expected: promised,
+                explanation: promised === 0 ? 'No text mentions it.' : 'According to the text.',
+            });
+        }
+    }
+    Object.keys(changes).filter(name => !stocks.has(name)).forEach(name => report({
+        check: 'promised cost', severity: 'text', about: `"${actionName}"`, actual: `a change of ${name}`, expected: 'something that exists',
+    }));
+}
+
+/** The first thing that is different from the snapshot, or null. */
+function findDifference(game, before, { variables }) {
+    const other = readOtherState(game);
+    const key = Object.keys(before.other).find(key => before.other[key] !== other[key]);
+    if (key) return { about: key, actual: other[key], expected: before.other[key] };
+    const changed = variables.find(variable => {
+        const start = before.values.get(variable);
+        return start && !(isClose(start.base, variable.baseValue) && isClose(start.current, variable.currentValue));
+    });
+    return changed
+        ? { about: describeVariable(game, changed), actual: changed.currentValue, expected: before.values.get(changed).current }
+        : null;
+}
