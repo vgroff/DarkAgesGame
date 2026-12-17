@@ -6,7 +6,7 @@
  */
 
 import Game from './game';
-import { Farm } from './settlement/building';
+import { Farm, IronMine } from './settlement/building';
 import { Resources } from './settlement/resource';
 
 beforeAll(() => {
@@ -166,3 +166,44 @@ describe('tribute to bandits', () => {
     });
 });
 
+describe('MineShaftCollapse', () => {
+    function makeGameWithMine(size, workers) {
+        const game = makeGame();
+        const mine = game.settlements[0].getBuildingByName(IronMine.name);
+        mine.forceNewSize(size);
+        mine.setNewFilledJobs(workers);
+        return { game, mine };
+    }
+
+    test('the number of destroyed shafts depends on the size of the mine, not of the farm', () => {
+        const { game, mine } = makeGameWithMine(10, 0);
+        choose(fireEvent(game, 'iron mine shaft collapse'), 'Destroy the dangerous shafts');
+        expect(mine.size.currentValue).toBe(6); // 30% rounded up
+    });
+
+    test('never destroys more shafts than there are', () => {
+        const { game, mine } = makeGameWithMine(1, 0);
+        const event = fireEvent(game, 'iron mine shaft collapse');
+        expect(event.getEventChoices()[0].getText()).toContain('Change size of iron mine by -1');
+        choose(event, 'Destroy the dangerous shafts');
+        expect(mine.size.currentValue).toBe(0);
+    });
+
+    test.each([[0, 0], [1, 1], [20, 3]])('with %i workers, %i die', (workers, deaths) => {
+        const { game, mine } = makeGameWithMine(10, workers);
+        expect(mine.filledJobs.currentValue).toBe(workers);
+        const { populationSizeInternal, happiness } = game.settlements[0];
+        const before = populationSizeInternal.baseValue;
+        fireEvent(game, 'iron mine shaft collapse');
+        expect(before - populationSizeInternal.baseValue).toBeCloseTo(deaths);
+        expect(hasModifier(happiness, 'grieving death')).toBe(deaths > 0);
+    });
+});
+
+test.each([[4, 1], [10, 3], [20, 5]])('crop blight: with %i fields, %i are destroyed to limit the damage', (size, destroyed) => {
+    const game = makeGame();
+    const farm = game.settlements[0].getBuildingByName(Farm.name);
+    farm.forceNewSize(size);
+    choose(fireEvent(game, 'crop blight'), 'Destroy some fields');
+    expect(farm.size.currentValue).toBe(size - destroyed);
+});

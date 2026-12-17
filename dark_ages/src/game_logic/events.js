@@ -371,6 +371,12 @@ class RegularSettlementEvent extends SettlementEvent {
     }
 }
 
+/** A part of the building's size, rounded up: at least 1, but never more than there is. */
+function partOfBuildingSize(building, proportion) {
+    const size = building.size.currentValue;
+    return Math.min(size, Math.max(1, Math.round(0.5 + size * proportion)));
+}
+
 export class CropBlight extends RegularSettlementEvent {
     constructor(props) {
         super({
@@ -392,7 +398,7 @@ export class CropBlight extends RegularSettlementEvent {
         if (this.choiceApplied) {
             return [];
         }
-        let amount = -1 * Math.min(1, Math.round(0.5 + this.settlements[0].getBuildingByName(Farm.name).size.currentValue * 0.2));
+        let amount = -1 * partOfBuildingSize(this.settlements[0].getBuildingByName(Farm.name), 0.2);
         return [
             new EventChoice({name: "Wait it out", effects: []}),
             new EventChoice({name: "Destroy some fields to limit the damage", effects: [
@@ -454,7 +460,7 @@ export class MineShaftCollapse extends RegularSettlementEvent {
         if (!mine || mine.size.currentValue === 0) {
             return false;
         }
-        this.numWorkers = mine.filledJobs.currentValue;
+
         return successToTruthy(rollSuccess(0.2));
     }
     getEventChoices() {
@@ -464,7 +470,7 @@ export class MineShaftCollapse extends RegularSettlementEvent {
         if (this.choiceApplied) {
             return [];
         }
-        let amount = -1 * Math.max(1, Math.round(0.5 + this.settlements[0].getBuildingByName(Farm.name).size.currentValue * 0.3));
+        let amount = -1 * partOfBuildingSize(this.settlements[0].getBuildingByName(IronMine.name), 0.3);
         return [
             new EventChoice({name: "Destroy the dangerous shafts", effects: [
                 new SpecificBuildingChangeSizeBonus({building: IronMine.name, amount}),
@@ -480,7 +486,11 @@ export class MineShaftCollapse extends RegularSettlementEvent {
         ];
     }
     getBonuses() {
-        let numDied = Math.round(Math.min(5, Math.max(1, this.numWorkers*0.15)));
+        const numWorkers = this.settlements[0].getBuildingByName(IronMine.name).filledJobs.currentValue;
+        if (numWorkers === 0) {
+            return []; // Nobody was in there
+        }
+        let numDied = Math.round(Math.min(5, Math.max(1, numWorkers*0.15)));
         return [new ChangePopulationBonus({
             name: "death from mine collapse", 
             amount: -numDied
