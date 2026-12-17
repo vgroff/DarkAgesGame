@@ -12,7 +12,8 @@ const forceFireEvents = false; // Make events happen whenever they are checked
  * Something that can happen to a settlement, again and again. Every `checkEvery` days on average (it varies by the
  * proportion `variance`, so that the player can't predict it) there is a `chance` that it happens.
  *
- * A subclass passes these numbers to the constructor, and says in occur() what happens.
+ * A subclass passes these numbers to the constructor, and says in occur() what happens. It also needs a `static name`, which
+ * scenarios use to find it: a production build shortens the names of classes.
  */
 export class Event {
     constructor({ name, timer, settlements, checkEvery, variance = 0, chance = 1, eventDuration = checkEvery, forcePause = false, pause = false }) {

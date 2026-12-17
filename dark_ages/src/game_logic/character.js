@@ -520,11 +520,6 @@ export const CULTURE_RELIGION_COMPATIBILITY = {
  * Returns the allowed Religion classes for a given culture instance.
  */
 export function getAllowedReligions(culture) {
-    const entry = Object.entries(CULTURE_RELIGION_COMPATIBILITY).find(
-        ([, v]) => culture instanceof Cultures[Object.keys(Cultures).find(k => Cultures[k].name === culture.constructor.name) || ''] ||
-        culture.constructor === Cultures[Object.keys(Cultures).find(k => Cultures[k] === culture.constructor)]
-    );
-    // Simpler lookup: match by culture constructor name
     const key = Object.keys(Cultures).find(k => culture instanceof Cultures[k]);
     if (!key) return [CelticPagan]; // fallback
     return CULTURE_RELIGION_COMPATIBILITY[key]?.allowed || [CelticPagan];

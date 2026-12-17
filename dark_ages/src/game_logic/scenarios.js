@@ -90,7 +90,7 @@ export const TERRAIN_OPTIONS = [
     {
         id: Marshlands.name,
         label: 'Marshlands',
-        description: 'Bog iron pit and peat bog available. Good for apothecary and lumber. Weaker farming and construction.',
+        description: 'Bog iron pit and peat bog available. Good for apothecary. Weaker farming and construction.',
     },
     {
         id: Farmlands.name,

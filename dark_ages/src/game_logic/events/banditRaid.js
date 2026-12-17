@@ -7,6 +7,7 @@ import { Battle, buildBanditArmy, buildPlayerArmy } from "./battle";
 import { Event, EventChoice } from "./event";
 
 export class BanditRaid extends Event {
+    static name = "BanditRaid";
     constructor({ battleCasualtyDeathRate = 0.4, ...props }) {
         super({ name: "bandit raid", checkEvery: daysInYear*4, variance: 0.4, chance: 0.3, eventDuration: 1, forcePause: true, ...props });
         this.bannedUntil = daysInYear*2; // Not in the first two years

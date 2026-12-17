@@ -6,7 +6,7 @@
 
 import { TERRAIN_OPTIONS } from '../scenarios';
 import { Apothecary, BogIronPit, CoalMine, CoalPit, ConstructionSite, Farm, HuntingCabin, IronMine, LumberjacksHut, PeatBog } from './building';
-import { knownBug, makeVillage, setUpEnvironment } from './resourceTestHelpers';
+import { makeVillage, setUpEnvironment } from './resourceTestHelpers';
 
 setUpEnvironment();
 
@@ -43,12 +43,6 @@ describe.each(Object.entries(PROMISES))('%s', (terrain, { better, worse, availab
         [...better, ...worse, ...available].forEach(type => expect(effects.join('\n')).toContain(type.name));
         effects.forEach(text => expect(text).not.toMatch(/undefined|NaN/));
     });
-});
-
-knownBug('Marshlands are good for lumber, as the description says', () => {
-    // That bonus was removed when the terrains were rebalanced, but the description stayed
-    expect(TERRAIN_OPTIONS.find(option => option.id === 'Marshlands').description).toMatch(/lumber/);
-    expect(compare(makeSettlement('Marshlands'), LumberjacksHut)).toBeGreaterThan(1.01);
 });
 
 test('special mines and pits only exist on their own terrain', () => {
