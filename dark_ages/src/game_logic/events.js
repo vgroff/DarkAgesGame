@@ -3,6 +3,7 @@ import { rollSuccess, successToNumber, successToTruthy, majorFailureText, majorS
 import { daysInYear } from "./seasons";
 import { ChangePopulationBonus, ChangePriceBonus, GeneralProductivityBonus, HealthBonus, SettlementBonus, SimpleSettlementModifier, SpecificBuildingChangeSizeBonus, SpecificBuildingProductivityBonus, TemporaryGeneralProductivityBonus, TemporaryHappinessBonus, TemporaryHealthBonus, TemporaryLocalLegitimacyBonus } from "./settlement/bonus";
 import { Farm, HuntingCabin, IronMine } from "./settlement/building";
+import { MilitaryUnits } from "./settlement/military";
 import { Resources } from "./settlement/resource";
 import UIBase from "./UIBase";
 import { CustomTooltip, HTMLTooltip, percentagize, randomRange, roundNumber, titleCase } from "./utils";
@@ -1245,6 +1246,13 @@ export class BanditRaid extends RegularSettlementEvent {
         this._raidSummary = null;   // set when raid is applied without a battle (tribute/do-nothing)
         this._tributePaid = null;   // gold amount paid as tribute, if applicable
     }
+    fire() {
+        // Forget the reports of the last raid
+        this._battleState = null;
+        this._raidSummary = null;
+        this._tributePaid = null;
+        super.fire();
+    }
     eventShouldFire_() { return successToTruthy(rollSuccess(0.3)); }
     getBonuses() { return []; }
     getEventChoices() {
@@ -1301,15 +1309,15 @@ export class BanditRaid extends RegularSettlementEvent {
             // Don't unpause — battle continues
         } else {
             // Do nothing — apply raid
-            const summary = this._applyRaid(settlement, false, false);
+            const summary = this._applyRaid(settlement, false);
             this._raidSummary = summary;
             super.applyChoice(eventChoice);
         }
     }
-    _applyRaid(settlement, playerFled, lostFight) {
-        // Zero all resource storages
+    _applyRaid(settlement, playerFled) {
+        // Steal all physical goods: what is kept in the storage building. So not research, labour time or armed soldiers.
         for (const rs of settlement.resourceStorages) {
-            if (rs.amount.baseValue > 0) {
+            if (rs.resource.storageMultiplier) {
                 rs.oneOffDemand(rs.amount.baseValue, 'bandit raid');
             }
         }
@@ -1335,11 +1343,35 @@ export class BanditRaid extends RegularSettlementEvent {
         applyBattleAftermath(settlement, false, playerFled, civilianDeaths, this.timer);
         return { buildingsDestroyed, civilianDeaths };
     }
-    // Called from BattleUI to advance battle state
-    advanceBattle(choice) {
-        if (!this._battleState) return;
+    /** Deals with the casualties and the bandits' raid, after which the battle UI shows a report */
+    _endBattle(playerWon, playerFled=false) {
         const state = this._battleState;
         const settlement = this.settlements[0];
+        const { totalPlayerBowDead: bowCasualties, totalPlayerMeleeDead: meleeCasualties } = state;
+        const totalCasualties = bowCasualties + meleeCasualties;
+        const totalDead = Math.round(totalCasualties * this.battleCasualtyDeathRate);
+        const bowDead = Math.round(bowCasualties * this.battleCasualtyDeathRate);
+        settlement.killSoldiers(MilitaryUnits.bowUnitNames, bowDead);
+        settlement.killSoldiers(MilitaryUnits.meleeUnitNames, totalDead - bowDead);
+        Object.assign(state, { ended: true, playerWon, playerFled, totalCasualties, totalDead, totalInjured: totalCasualties - totalDead });
+        Logger.info(`Battle vs bandits ${playerWon ? 'won' : playerFled ? 'fled' : 'lost'}`, { round: state.round,
+            playerStrength: state.playerArmy.totalStrength.currentValue, enemyStrength: state.enemyArmy.totalStrength.currentValue,
+            totalCasualties, totalDead, totalInjured: state.totalInjured, day: this.timer.currentValue });
+        if (playerWon) {
+            applyBattleAftermath(settlement, true, false, 0, this.timer);
+        } else {
+            state.raidSummary = this._applyRaid(settlement, playerFled);
+        }
+    }
+    /** The clock stays stopped until the player has closed the report */
+    closeBattleReport() {
+        this._battleState = null;
+        this.timer.unforceStopTimer("Event: " + this.name);
+    }
+    // Called from BattleUI to advance battle state
+    advanceBattle(choice) {
+        if (!this._battleState || this._battleState.ended) return;
+        const state = this._battleState;
 
         if (choice === 'skirmish') {
             resolveSkirmishRound(state);
@@ -1389,20 +1421,7 @@ export class BanditRaid extends RegularSettlementEvent {
             };
             resolveMeleeRound(state, false);
         } else if (choice === 'flee') {
-            // Compute casualties before clearing state
-            const totalCasualties = (state.totalPlayerBowDead || 0) + (state.totalPlayerMeleeDead || 0);
-            const deathRate = this.battleCasualtyDeathRate;
-            const totalDead    = Math.round(totalCasualties * deathRate);
-            const totalInjured = totalCasualties - totalDead;
-            state.totalCasualties = totalCasualties;
-            state.totalDead       = totalDead;
-            state.totalInjured    = totalInjured;
-            const raidSummary = this._applyRaid(settlement, true, false);
-            state.raidSummary = raidSummary;
-            state.ended = true;
-            state.playerWon = false;
-            state.playerFled = true;
-            this._endEventCallback = () => this.timer.unforceStopTimer("Event: " + this.name);
+            this._endBattle(false, true);
             return;
         }
 
@@ -1413,38 +1432,11 @@ export class BanditRaid extends RegularSettlementEvent {
         const maxRounds = 8;
 
         if (enemyTotal <= 0 || enemyFled) {
-            // Player wins — mark ended but keep modal open for battle report
-            const totalCasualties = (state.totalPlayerBowDead || 0) + (state.totalPlayerMeleeDead || 0);
-            const deathRate = this.battleCasualtyDeathRate;
-            const totalDead    = Math.round(totalCasualties * deathRate);
-            const totalInjured = totalCasualties - totalDead;
-            state.totalCasualties = totalCasualties;
-            state.totalDead       = totalDead;
-            state.totalInjured    = totalInjured;
-            Logger.info('Battle won vs bandits', { round: state.round, playerStrength: playerTotal, totalCasualties, totalDead, totalInjured, day: this.timer.currentValue });
-            applyBattleAftermath(settlement, true, false, totalDead, this.timer);
+            this._endBattle(true);
             state.log.push({ text: enemyFled ? "⚔ The bandits flee! Victory!" : "⚔ The bandits are defeated! Victory!", vars: {} });
-            state.ended = true;
-            state.playerWon = true;
-            // Timer unforced when player clicks "Close battle report" in BattleUI
-            this._endEventCallback = () => this.timer.unforceStopTimer("Event: " + this.name);
         } else if (playerTotal <= 0 || state.round > maxRounds) {
-            // Player loses — mark ended but keep modal open for battle report
-            const totalCasualties = (state.totalPlayerBowDead || 0) + (state.totalPlayerMeleeDead || 0);
-            const deathRate = this.battleCasualtyDeathRate;
-            const totalDead    = Math.round(totalCasualties * deathRate);
-            const totalInjured = totalCasualties - totalDead;
-            state.totalCasualties = totalCasualties;
-            state.totalDead       = totalDead;
-            state.totalInjured    = totalInjured;
-            Logger.info('Battle lost vs bandits', { round: state.round, playerStrength: playerTotal, enemyStrength: enemyTotal, totalCasualties, totalDead, totalInjured, day: this.timer.currentValue });
-            const raidSummary = this._applyRaid(settlement, false, true);
-            state.raidSummary = raidSummary;
+            this._endBattle(false);
             state.log.push({ text: playerTotal <= 0 ? "💀 Your forces are overwhelmed!" : "💀 The battle drags on — your forces are exhausted and retreat.", vars: {} });
-            state.ended = true;
-            state.playerWon = false;
-            state.playerFled = false;
-            this._endEventCallback = () => this.timer.unforceStopTimer("Event: " + this.name);
         }
     }
 }
@@ -1795,17 +1787,10 @@ function resolveMeleeRound(state, firstRoundPenalty) {
     state.round++;
 }
 
-function applyBattleAftermath(settlement, playerWon, playerFled, totalPlayerDead, timer) {
+/** The effects on mood, health and legitimacy. The dead have already been removed from the population. */
+function applyBattleAftermath(settlement, playerWon, playerFled, civilianDeaths, timer) {
     const pop = settlement.populationSizeExternal.currentValue;
-    const deathRate = totalPlayerDead / Math.max(1, pop);
-
-    // Remove the dead from the settlement population immediately.
-    if (totalPlayerDead > 0) {
-        const currentPop = settlement.populationSizeInternal.baseValue;
-        const newPop = Math.max(1, currentPop - totalPlayerDead);
-        settlement.populationSizeInternal.setNewBaseValue(newPop, `${totalPlayerDead} killed in battle`);
-        Logger.info(`Battle: removed ${totalPlayerDead} dead from population (${Math.round(currentPop)} → ${Math.round(newPop)})`, { day: timer.currentValue });
-    }
+    const deathRate = civilianDeaths / Math.max(1, pop);
 
     if (playerWon) {
         settlement.activateBonus(new TemporaryHappinessBonus({
@@ -1962,7 +1947,7 @@ export class EventComponent extends UIBase {
                                 <span style={{ color: '#c62828' }}>⚰ {this.event._raidSummary.civilianDeaths} civilians killed</span>
                             </div>
                             <div style={{ marginBottom: '4px', color: '#555' }}>
-                                📦 All resources looted
+                                📦 All goods and weapons looted
                             </div>
                             {this.event._raidSummary.buildingsDestroyed.length > 0 ? (
                                 <div style={{ color: '#7a3800' }}>
@@ -1990,7 +1975,6 @@ export class EventComponent extends UIBase {
 class BattleUI extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { open: true };
         // Draggable state
         this._dragState = null;
         this._modalPos  = null; // { x, y } pixel offset from center
@@ -2158,7 +2142,7 @@ class BattleUI extends React.Component {
                                     <span style={{ color: '#c62828' }}>⚰ {raidSummary.civilianDeaths} civilians killed</span>
                                 </div>
                                 <div style={{ marginBottom: '4px', color: '#555' }}>
-                                    📦 All resources looted
+                                    📦 All goods and weapons looted
                                 </div>
                                 {raidSummary.buildingsDestroyed.length > 0 ? (
                                     <div style={{ color: '#7a3800' }}>
@@ -2175,9 +2159,8 @@ class BattleUI extends React.Component {
                             </div>
                         )}
                         <Button variant='outlined' onClick={() => {
-                            if (event._endEventCallback) event._endEventCallback();
-                            event._battleState = null;
-                            this.setState({ open: false });
+                            event.closeBattleReport();
+                            this.forceUpdate();
                         }}>Close battle report</Button>
                     </div>
                 );
@@ -2207,7 +2190,7 @@ class BattleUI extends React.Component {
                                 Move in (melee)
                             </Button>
                         </HTMLTooltip>
-                        <Button variant='outlined' color='error' onClick={() => { event.advanceBattle('flee'); this.setState({ open: false }); }}>
+                        <Button variant='outlined' color='error' onClick={() => { event.advanceBattle('flee'); this.forceUpdate(); }}>
                             Flee
                         </Button>
                     </div>
@@ -2244,7 +2227,7 @@ class BattleUI extends React.Component {
                                 Attempt a manoeuvre (strategy check)
                             </Button>
                         </HTMLTooltip>
-                        <Button variant='outlined' color='error' onClick={() => { event.advanceBattle('flee'); this.setState({ open: false }); }}>
+                        <Button variant='outlined' color='error' onClick={() => { event.advanceBattle('flee'); this.forceUpdate(); }}>
                             Flee
                         </Button>
                     </div>
@@ -2269,7 +2252,7 @@ class BattleUI extends React.Component {
                 resize: 'both', overflow: 'auto' };
 
         return (
-            <Modal open={this.state.open}>
+            <Modal open>
                 <Box sx={boxSx} onMouseDown={(e) => this._onMouseDown(e)}>
                     {/* Drag handle title bar */}
                     <div data-drag-handle style={{ cursor: 'move', padding: '12px 16px 8px 16px',

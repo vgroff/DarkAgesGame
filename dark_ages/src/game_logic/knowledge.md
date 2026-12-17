@@ -525,12 +525,12 @@ Holds `bowStrength`, `meleeStrength`, `totalStrength`, `strategySkill` Variables
 - `resolveMeleeRound(state, firstRoundPenalty)` — bow support + melee → casualties using **cost-per-casualty model** (`meleeCostPerCasualty = 4.0`): `dead = totalAttack / costPerCasualty`. Pushes `{text, vars}` log entry with per-round Variables for attack values and casualty counts. Accumulates `state.totalPlayerMeleeDead`.
 
 #### Casualty tracking
-`_battleState` tracks `totalPlayerBowDead` and `totalPlayerMeleeDead` (integer counts accumulated across all rounds). On battle end (win, loss, or flee), `advanceBattle` computes:
+`_battleState` tracks `totalPlayerBowDead` and `totalPlayerMeleeDead` (integer counts accumulated across all rounds). On battle end (win, loss, or flee), `_endBattle` computes:
 - `totalCasualties = totalPlayerBowDead + totalPlayerMeleeDead`
 - `totalDead = Math.round(totalCasualties * battleCasualtyDeathRate)` — permanent deaths
 - `totalInjured = totalCasualties - totalDead` — recover after battle
 
-These are stored on `state` and displayed in `BattleUI.renderChoices()` when `state.ended`.
+These are stored on `state` and displayed in `BattleUI.renderChoices()` when `state.ended`. `Settlement.killSoldiers()` removes the dead from both the army and the population, the injured just stay in the army. The dead are divided over archers and melee soldiers like the casualties were, and within those the type of unit is random. Their weapons are lost.
 
 `battleCasualtyDeathRate` is a `BanditRaid` instance property (default 0.4). Set via `props.battleCasualtyDeathRate` passed from `Settlement` constructor (which gets it from `Game` constructor, which reads it from `scenario.battleCasualtyDeathRate`). Controlled by the "Battle casualty death rate" difficulty slider in `ScenarioSelectUI`.
 
@@ -541,14 +541,17 @@ These are stored on `state` and displayed in `BattleUI.renderChoices()` when `st
 - Draggable via title bar (`data-drag-handle`), resizable via CSS `resize: both` on the `Box`.
 - `renderLogEntry(entry)` splits `{key}` tokens and renders inline `VariableComponent`s.
 - All numeric values use `VariableComponent` with `description` prop — **no `CustomTooltip` wrappers**.
-- End-of-battle: when `state.ended`, shows casualty summary panel (killed / injured / total) and "Close battle report" button. Clicking it calls `event._endEventCallback()` (which unforces the timer stop) and sets `event._battleState = null`.
+- End-of-battle: when `state.ended`, shows casualty summary panel (killed / injured / total) and "Close battle report" button. Clicking it calls `event.closeBattleReport()`, which unforces the timer stop and sets `event._battleState = null`.
 - `EventComponent` shows `BattleUI` whenever `event._battleState` is non-null (including after `ended`). Once `_battleState` is null, falls through to normal event modal.
 
 #### `BanditRaid.advanceBattle(choice)`
-Drives battle phase transitions. Enemy flees when `enemyTotal <= startingEnemyStrength * 0.25` (25% threshold). On battle end, sets `state.ended = true` and stores `this._endEventCallback = () => this.timer.unforceStopTimer(...)` — timer is NOT unforced until player clicks "Close battle report".
+Drives battle phase transitions. Enemy flees when `enemyTotal <= startingEnemyStrength * 0.25` (25% threshold). On battle end (also when fleeing), `_endBattle(playerWon, playerFled)` deals with the casualties and the raid and sets `state.ended = true` — timer is NOT unforced until player clicks "Close battle report".
+
+#### `BanditRaid._applyRaid(settlement, playerFled)`
+Used when the player does nothing, loses or flees. Takes all physical goods (resources with a `storageMultiplier`), including weapons, but not research, labour time or armed soldiers. Damages 1-3 flammable buildings and kills some civilians.
 
 #### `applyBattleAftermath`
-Happiness/legitimacy/health bonuses/penalties applied on battle end. Receives `totalPlayerDead` (permanent deaths only, after applying `battleCasualtyDeathRate`). The `deathRate` used for penalty scaling is `totalDead / population`.
+Happiness/legitimacy/health bonuses/penalties applied on battle end. Does not remove anyone from the population, that has already happened. The penalties for losing scale with `civilianDeaths / population` (the soldiers who died are not counted).
 
 #### `EventComponent` (updated)
 - Modal is now **draggable** (mouse events on `data-drag-handle` title bar) and **resizable** (`resize: both` CSS).

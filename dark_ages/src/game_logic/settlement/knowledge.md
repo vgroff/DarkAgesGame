@@ -141,11 +141,11 @@ Loop: repeatedly assigns/removes 1 worker to highest-priority building until une
 `recalculatePrices()` recomputes `idealPrices` and calls `market.setNewIdealPrices()`.
 
 ### Army Strength & Military System
-- `this.armyStrength` — `Variable` summing all armed unit attack values, modified by leader strategy via invLogit (bias=0.8, scale=0.45, speed=3, priority exponentiation+1)
+- `this.armyStrength` — `Variable` summing unit count × attack value over the storages of all unit types (so it always matches the units), modified by leader strategy via invLogit (bias=0.8, scale=0.45, speed=3, priority exponentiation+1)
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
-- `this._unitModifiers` — dict mapping unit resource name → array of `{ modifier, count }` entries for disarming
-- `armSoldiers(unitResource, count)` — converts weapons → armed soldiers, adds attack modifier to `armyStrength`
-- `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons, removes/shrinks modifier
+- `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
+- `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
+- `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population
 - `props.battleCasualtyDeathRate` — passed from `Game` constructor (from `scenario.battleCasualtyDeathRate`); forwarded to `BanditRaid` constructor. Controls what fraction of battle casualties are permanent deaths (default 0.4).
 
 ### Coal Demand Adjustment
@@ -361,7 +361,7 @@ Immediately reduces `amount.baseValue` by `amount`. Used for building costs and 
 
 ### `oneOffSupply(amount, explanation)`
 
-The opposite: adds goods that come from outside the settlement (trade agreements) to `amount.baseValue`. What doesn't fit in the storage is lost.
+The opposite: adds goods at once (trade agreements, weapons of disarmed soldiers) to `amount.baseValue`. What doesn't fit in the storage is lost.
 
 ### `addSupply(supplyVariable)` / `removeSupply(supplyVariable)`
 

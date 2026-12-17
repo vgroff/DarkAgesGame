@@ -5,7 +5,12 @@
  * and everything else is banned.
  */
 
+import React from 'react';
+import { render, screen, fireEvent as fireClick } from '@testing-library/react';
 import Game from './game';
+import { EventComponent } from './events';
+import { MilitaryUnits } from './settlement/military';
+import { VariableModifier, multiplication } from './UIUtils';
 import { Farm, IronMine } from './settlement/building';
 import { Resources } from './settlement/resource';
 
@@ -206,4 +211,115 @@ test.each([[4, 1], [10, 3], [20, 5]])('crop blight: with %i fields, %i are destr
     farm.forceNewSize(size);
     choose(fireEvent(game, 'crop blight'), 'Destroy some fields');
     expect(farm.size.currentValue).toBe(size - destroyed);
+});
+
+describe('BanditRaid', () => {
+    const SOLDIERS = [[Resources.ironSpears, 6], [Resources.shortbowmen, 4]];
+
+    function makeRaidGame(battleCasualtyDeathRate = 0.4, soldiers = SOLDIERS) {
+        const game = makeGame({ battleCasualtyDeathRate });
+        const settlement = game.settlements[0];
+        for (const resource of [Resources.ironWeaponry, Resources.bows]) {
+            getStorage(settlement, resource).amount.setNewBaseValue(20, 'test');
+        }
+        soldiers.forEach(([unit, count]) => expect(settlement.armSoldiers(unit, count)).toBe(true));
+        return { game, settlement };
+    }
+
+    const getAmount = (settlement, resource) => getStorage(settlement, resource).amount.baseValue;
+    const getUnits = settlement => MilitaryUnits.allUnitNames.map(name => ({
+        name, count: settlement.resourceStorages.find(storage => storage.resource.name === name).amount.baseValue,
+    }));
+    const countSoldiers = settlement => getUnits(settlement).reduce((sum, { count }) => sum + count, 0);
+
+    function expectStrengthToMatchUnits(settlement) {
+        const attack = getUnits(settlement).reduce((sum, { name, count }) => sum + count*MilitaryUnits.attackValues[name], 0);
+        const strategyEffect = settlement.armyStrengthStrategyModifier.variable.currentValue;
+        expect(settlement.armyStrength.currentValue).toBeCloseTo(attack*strategyEffect);
+    }
+
+    /** Fights until the end. `strength` decides who wins: the enemy's strength is divided by it. */
+    function fight(game, strength) {
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, 'Fight them off');
+        event._battleState.enemyArmy.meleeStrength.addModifier(new VariableModifier({ startingValue: 1/strength, type: multiplication }));
+        event.advanceBattle('move_in');
+        for (let i = 0; i < 20 && !event._battleState.ended; i++) event.advanceBattle('clash');
+        return event;
+    }
+
+    test('a raid takes goods and weapons, but not research, labour time or soldiers', () => {
+        const { game, settlement } = makeRaidGame();
+        const kept = [Resources.research, Resources.labourTime, ...SOLDIERS.map(([unit]) => unit)];
+        const getKept = () => kept.map(resource => getAmount(settlement, resource));
+        settlement.resourceStorages.filter(storage => storage.cumulates && !kept.includes(storage.resource))
+            .forEach(storage => storage.resource.storageMultiplier && storage.amount.setNewBaseValue(10, 'test'));
+        const before = getKept();
+        choose(fireEvent(game, 'bandit raid'), 'Do nothing');
+        for (const resource of [Resources.food, Resources.wood, Resources.ironWeaponry, Resources.bows]) {
+            expect(getAmount(settlement, resource)).toBe(0);
+        }
+        expect(getKept()).toEqual(before);
+        expect(before.every(amount => amount > 0)).toBe(true);
+        expectStrengthToMatchUnits(settlement);
+    });
+
+    test('civilians killed in a raid are removed from the population once', () => {
+        const { game, settlement } = makeRaidGame();
+        const before = settlement.populationSizeInternal.currentValue;
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, 'Do nothing');
+        expect(event._raidSummary.civilianDeaths).toBeGreaterThan(0);
+        expect(settlement.populationSizeInternal.baseValue).toBeCloseTo(before - event._raidSummary.civilianDeaths);
+    });
+
+    test.each([
+        ['won', 1.5, 1], ['won', 1.5, 0.4], ['won', 1.5, 0], ['lost', 0.2, 1], ['lost', 0.2, 0.4], ['lost', 0.2, 0],
+    ])('battle %s with strength %d and death rate %d: the dead leave the army and the population once', (result, strength, deathRate) => {
+        const { game, settlement } = makeRaidGame(deathRate);
+        const [soldiers, population] = [countSoldiers(settlement), settlement.populationSizeInternal.baseValue];
+        const event = fight(game, strength);
+        const { playerWon, totalCasualties, totalDead, totalInjured, raidSummary } = event._battleState;
+        expect(playerWon).toBe(result === 'won');
+        expect(totalCasualties).toBeGreaterThan(0);
+        expect(totalDead).toBe(Math.round(totalCasualties*deathRate));
+        expect(totalDead + totalInjured).toBe(totalCasualties);
+        expect(countSoldiers(settlement)).toBe(soldiers - totalDead);
+        expectStrengthToMatchUnits(settlement);
+        const civilianDeaths = raidSummary ? raidSummary.civilianDeaths : 0;
+        // A day's growth is less than 0.5
+        expect(Math.abs(settlement.populationSizeInternal.baseValue - (population - totalDead - civilianDeaths))).toBeLessThan(0.5);
+    });
+
+    test('only melee soldiers die if there were no archers among the casualties', () => {
+        const { game, settlement } = makeRaidGame(1);
+        const event = fight(game, 1.5);
+        expect(event._battleState.totalPlayerBowDead).toBe(0);
+        expect(getAmount(settlement, Resources.shortbowmen)).toBe(4);
+        expect(getAmount(settlement, Resources.ironSpears)).toBe(6 - event._battleState.totalDead);
+    });
+
+    test('fleeing shows the report, and the clock runs again once it is closed', () => {
+        const { game } = makeRaidGame();
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, 'Fight them off');
+        render(<EventComponent event={event} />);
+        fireClick.click(screen.getByText('Flee'));
+        expect(event._battleState.playerFled).toBe(true);
+        expect(event._battleState.raidSummary.civilianDeaths).toBeGreaterThan(0);
+        expect(game.gameClock.isForceStopped()).toBe(true);
+        fireClick.click(screen.getByText('Close battle report'));
+        expect(game.gameClock.isForceStopped()).toBe(false);
+        expect(screen.queryByText('Close battle report')).toBe(null);
+    });
+
+    test.each(['Pay tribute', 'Do nothing'])('the report of the last raid is gone in the next one (%s)', choice => {
+        const { game } = makeRaidGame();
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, choice);
+        expect(event._tributePaid !== null || event._raidSummary !== null).toBe(true);
+        tick(game, 2);
+        fireEvent(game, 'bandit raid');
+        expect([event._tributePaid, event._raidSummary, event._battleState]).toEqual([null, null, null]);
+    });
 });

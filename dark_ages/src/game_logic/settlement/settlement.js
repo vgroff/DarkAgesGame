@@ -280,8 +280,14 @@ export class Settlement {
         this.tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
 
         // §4.2 Army strength: sum of (unit count × attack value), modified by leader strategy (see setLeader)
-        this.armyStrength = new Variable({ name: "Army strength", owner: this, startingValue: 0 });
-        this._unitModifiers = {};
+        this.armyStrength = new Variable({ name: "Army strength", owner: this, startingValue: 0,
+            modifiers: this.resourceStorages.filter(rs => rs.resource.name in MilitaryUnits.attackValues).map(({ resource, amount }) =>
+                new VariableModifier({ name: `${resource.name} attack`, type: addition, startingValue: 0, modifiers: [
+                    new VariableModifier({ variable: amount, type: addition }),
+                    new VariableModifier({ name: "attack value", startingValue: MilitaryUnits.attackValues[resource.name], type: multiplication })
+                ]})
+            )
+        });
 
         if (!props.leader) {
             throw Error("no leader");
@@ -561,7 +567,7 @@ export class Settlement {
     }
 
     /**
-     * §4.2 Arm soldiers: convert weapons → armed unit resource, add attack modifier to armyStrength.
+     * §4.2 Arm soldiers: convert weapons → armed unit resource. armyStrength follows the number of units.
      * @param {Resource} unitResource - the unit type (e.g. Resources.ironSpears)
      * @param {number} count - number of soldiers to arm
      * @returns {boolean} true if successful
@@ -588,18 +594,7 @@ export class Settlement {
         weaponStorage.oneOffDemand(weaponCostEntry.amount * count, `arm ${unitResource.name}`);
         const unitStorage = this.resourceStorages.find(rs => rs.resource === unitResource);
         if (!unitStorage) return false;
-        unitStorage.amount.setNewBaseValue(unitStorage.amount.baseValue + count, `arm ${unitResource.name}`);
-        // Add attack modifier to armyStrength
-        const attackValue = MilitaryUnits.attackValues[unitResource.name];
-        const modifier = new VariableModifier({
-            name: `${unitResource.name} attack`,
-            startingValue: attackValue * count,
-            type: addition
-        });
-        this.armyStrength.addModifier(modifier);
-        // Store modifier reference for disarming
-        if (!this._unitModifiers[unitResource.name]) this._unitModifiers[unitResource.name] = [];
-        this._unitModifiers[unitResource.name].push({ modifier, count });
+        unitStorage.oneOffSupply(count, `arm ${unitResource.name}`);
         Logger.debug(`Armed soldiers: ${count}× ${unitResource.name}`, {
             settlement: this.name,
             unit: unitResource.name,
@@ -611,7 +606,7 @@ export class Settlement {
     }
 
     /**
-     * §4.2 Disarm soldiers: remove armed unit resource, return weapons to storage, remove attack modifier.
+     * §4.2 Disarm soldiers: remove armed unit resource, return weapons to storage.
      * @param {Resource} unitResource - the unit type
      * @param {number} count - number of soldiers to disarm
      * @returns {boolean} true if successful
@@ -625,37 +620,33 @@ export class Settlement {
             count,
             day: this.gameClock?.currentValue,
         });
-        unitStorage.amount.setNewBaseValue(unitStorage.amount.baseValue - count, `disarm ${unitResource.name}`);
+        unitStorage.oneOffDemand(count, `disarm ${unitResource.name}`);
         // Return weapons to storage
         const weaponCostEntry = MilitaryUnits.weaponCosts[unitResource.name];
         if (weaponCostEntry) {
             const weaponResource = Resources[weaponCostEntry.resourceName];
             const weaponStorage = this.resourceStorages.find(rs => rs.resource === weaponResource);
             if (weaponStorage) {
-                weaponStorage.amount.setNewBaseValue(
-                    weaponStorage.amount.baseValue + weaponCostEntry.amount * count,
-                    `disarm ${unitResource.name}`
-                );
-            }
-        }
-        // Remove attack modifier (remove oldest matching modifier entries first)
-        const modifierList = this._unitModifiers[unitResource.name] || [];
-        let remaining = count;
-        while (remaining > 0 && modifierList.length > 0) {
-            const entry = modifierList[modifierList.length - 1];
-            if (entry.count <= remaining) {
-                this.armyStrength.removeModifier(entry.modifier);
-                remaining -= entry.count;
-                modifierList.pop();
-            } else {
-                // Partial disarm: shrink the modifier's internal Variable
-                const attackValue = MilitaryUnits.attackValues[unitResource.name];
-                entry.modifier.variable.setNewBaseValue(attackValue * (entry.count - remaining), `partial disarm ${unitResource.name}`);
-                entry.count -= remaining;
-                remaining = 0;
+                weaponStorage.oneOffSupply(weaponCostEntry.amount * count, `disarm ${unitResource.name}`);
             }
         }
         return true;
+    }
+
+    /**
+     * Soldiers who die leave both the army and the population, and their weapons are lost.
+     * @param {string[]} unitNames - the units that the dead come from; each soldier is equally likely to die
+     * @param {number} count
+     */
+    killSoldiers(unitNames, count) {
+        if (count <= 0) return;
+        const soldiers = this.resourceStorages.filter(rs => unitNames.includes(rs.resource.name))
+            .flatMap(unitStorage => Array(Math.floor(unitStorage.amount.baseValue)).fill(unitStorage));
+        for (let i = 0; i < count; i++) {
+            const [unitStorage] = soldiers.splice(Math.floor(Math.random() * soldiers.length), 1);
+            unitStorage.oneOffDemand(1, 'killed in battle');
+        }
+        this.populationSizeInternal.setNewBaseValue(Math.max(1, this.populationSizeInternal.baseValue - count), `${count} killed in battle`);
     }
 }
 
