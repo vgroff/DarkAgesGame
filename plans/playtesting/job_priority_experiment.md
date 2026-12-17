@@ -90,7 +90,7 @@ I'm very sure that the plain swap is worse, and fairly sure about the reason. I'
 
 ## Also found: auto-assign can freeze the game
 
-`adjustJobs()` can loop forever. Near starvation, hiring or firing someone changes the population, so it flips between one worker too many and one too few. It happened with every version, including 3 of 90 games with the current one, but only when everyone was reassigned from scratch, which the game never does. The 540 auto and player games with the current formula were all fine. A cap on the number of rounds would prevent it.
+`adjustJobs()` can loop forever. Near starvation, hiring or firing someone changes the population, so it flips between one worker too many and one too few. It happened with every version, including 3 of 90 games with the current one, but only when everyone was reassigned from scratch, which the game never does. The 540 auto and player games with the current formula were all fine. Fixed since, with a limit on the number of hires.
 
 ## Limits
 

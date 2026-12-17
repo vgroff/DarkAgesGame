@@ -542,7 +542,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
-- `Settlement.adjustJobs()` can loop forever near starvation, when hiring or firing one person changes the population. Only seen when reassigning everyone from scratch, which the game never does. See `plans/playtesting/job_priority_experiment.md`.
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 
 ## Unit Testing Ideas

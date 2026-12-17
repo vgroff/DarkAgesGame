@@ -131,6 +131,8 @@ Priority calculation per building:
 
 Loop: repeatedly assigns/removes 1 worker to highest-priority building until unemployed=0 or no valid moves. Checks `alerts` before/after to avoid assigning workers to buildings that would trigger an alert.
 
+Near starvation, hiring someone can cost a life and firing them can save one. So the number of hires per call is limited (`hiresLeft`, 100 + twice the unemployed), or it would go on forever. Firing isn't limited, so there are never more workers than people, but a few people can be left without a job.
+
 This looks backwards, but **don't simply swap it: tested, and it plays worse**. See `plans/playtesting/job_priority_experiment.md`.
 
 #### Job priority experiment

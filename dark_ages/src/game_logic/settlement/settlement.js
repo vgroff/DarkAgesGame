@@ -22,6 +22,7 @@ export class Settlement {
         // Used by Character.changeCulture() to auto-rename when culture changes.
         this._nameIsDefault = props._nameIsDefault !== undefined ? props._nameIsDefault : true;
         this.autoManageUnemployed = false;
+        this.hiresLeft = null; // Only used while adjustJobs() is running
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
 
@@ -417,33 +418,51 @@ export class Settlement {
             priority
         }
     }
+    /** Gives the unemployed a job, or takes jobs away if there are more workers than people */
     adjustJobs() {
         if (this.unemployed.currentValue === 0) {
             return
         }
-        let allJobsFilled = false;
-        while (this.unemployed.currentValue !== 0 && !allJobsFilled) {
-            let unemployed = this.unemployed.currentValue;
-            let direction = this.unemployed.currentValue / Math.abs(this.unemployed.currentValue);
-            let priorities = this.resourceBuildings.map((building, i) => {
-                return this.calculateBuildingJobPriority(building, i);
-            });
-            priorities = priorities.sort((a, b) => {return direction*(b.priority - a.priority)});
-            allJobsFilled = true;
-            for (const priority of priorities) {
-                if (priority.building.emptyJobs.currentValue >= direction && priority.building.filledJobs.currentValue >= -direction) {
-                    let alertsBefore = priority.building.alerts.length;
-                    this.addWorkersToBuilding(priority.building, direction);
-                    let alertsAfter = priority.building.alerts.length;
-                    if  (alertsBefore < alertsAfter) {
-                        this.addWorkersToBuilding(priority.building, -direction);
-                    } else if (this.unemployed.currentValue !== unemployed) {
-                        allJobsFilled = false;
-                        break;
-                    }
+        // Near starvation, hiring someone can cost a life and firing them can save one, which would go on forever. So there is
+        // a limit on hiring, far above what is normally needed. Firing has none, so there are never more workers than people.
+        // A change of the population calls this again while it is still running, and then both share the limit.
+        const isOutermostCall = this.hiresLeft === null;
+        if (isOutermostCall) {
+            this.hiresLeft = 100 + 2*Math.abs(this.unemployed.currentValue);
+        }
+        try {
+            while (this.unemployed.currentValue < 0 || (this.unemployed.currentValue > 0 && this.hiresLeft > 0)) {
+                const direction = Math.sign(this.unemployed.currentValue);
+                if (direction > 0) {
+                    this.hiresLeft -= 1;
+                }
+                if (!this.adjustOneJob(direction)) {
+                    break;
+                }
+            }
+        } finally {
+            if (isOutermostCall) {
+                this.hiresLeft = null;
+            }
+        }
+    }
+    /** Hires (direction 1) or fires (-1) someone where that has the highest priority. Returns whether that was possible. */
+    adjustOneJob(direction) {
+        const unemployed = this.unemployed.currentValue;
+        const priorities = this.resourceBuildings.map((building, i) => this.calculateBuildingJobPriority(building, i));
+        priorities.sort((a, b) => direction*(b.priority - a.priority));
+        for (const { building } of priorities) {
+            if (building.emptyJobs.currentValue >= direction && building.filledJobs.currentValue >= -direction) {
+                const alertsBefore = building.alerts.length;
+                this.addWorkersToBuilding(building, direction);
+                if (alertsBefore < building.alerts.length) {
+                    this.addWorkersToBuilding(building, -direction);
+                } else if (this.unemployed.currentValue !== unemployed) {
+                    return true;
                 }
             }
         }
+        return false;
     }
     addToDesiredRation(ration, amount) {
         ration.setNewBaseValue(ration.currentValue + amount, "user set new ration", 0);
