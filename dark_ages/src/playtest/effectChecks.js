@@ -79,7 +79,8 @@ export class EffectTracker {
         const modifiersBefore = new Map(getTargets(owner).map(variable => [variable, variable.modifiers]));
         const population = owner.populationSizeInternal;
         const [populationBefore, growth] = population ? [population.baseValue, population.currentValue - population.baseValue] : [];
-        const buildingBefore = bonus.buildingName && owner.getBuildingByName(bonus.buildingName);
+        // A change of size is for one building, by its id. For the others, the first of the kind has the kind as its id
+        const buildingBefore = bonus.buildingName && owner.getBuildingById(bonus.buildingName);
         const sizeBefore = buildingBefore && buildingBefore.size.currentValue;
 
         ActiveBonuses.prototype.activate.call(owner.activeBonuses, bonus);

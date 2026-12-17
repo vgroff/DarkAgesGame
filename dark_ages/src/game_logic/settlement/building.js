@@ -13,7 +13,8 @@ const outputResourceChange = "new output resource";
 const inputResourceChange = "new input resource";
 export class Building {
     constructor(props) {
-        this.name = props.name;
+        this.name = props.name; // The kind of building, which effects of research, terrain and traits are for
+        this.id = props.id || props.name; // This one building. Only differs from the name if a settlement has two of a kind
         this.displayName = props.displayName || props.name;
         this.currentUpgradeIndex = 0;
         let zero = new Variable({startingValue: 0});

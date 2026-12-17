@@ -1,5 +1,6 @@
 import {VariableModifier, multiplication, subtraction, division, makeTextFile, priority, roundTo, scaledAddition, UnaryModifier, scaledMultiplication, invLogit, min, Variable, castInt, addition, TrendingVariable, Cumulator} from '../UIUtils.js';
 import { Logger } from '../logger.js';
+import { roundNumber } from '../utils.js';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
 import { bankingOrder, ResourceAllocator, usePriority } from './allocation.js';
 import { Resources, ResourceStorage } from './resource.js';
@@ -117,6 +118,7 @@ export class Settlement {
     }
     setupBuildings() {
         this.otherBuildings = [];
+        this.resourceBuildings = []; // Kept separately for jobsTaken
         const [[StorageType, storageSize], ...resourceBuildings] = startingBuildings;
         let storageBuilding = new StorageType({startingSize: storageSize});
         this.addBuilding(storageBuilding);
@@ -125,7 +127,6 @@ export class Settlement {
         this.resourceStorages = Object.entries(Resources).map(([resourceName, resource]) => {
             return new ResourceStorage({resource: resource, size: this.storageSize, startingAmount: 0, gameClock: this.gameClock, allocator})
         });
-        this.resourceBuildings = [] // Keep resource buildings separate for jobsTaken
         this.totalJobs = new SumAggModifier(
             {
                 name: "Total Jobs",
@@ -299,6 +300,9 @@ export class Settlement {
         this.market = new Market({population: this.populationSizeExternal, idealPrices: this.idealPrices, resourceStorages: this.resourceStorages, tradeFactor: this.tradeFactor, bankrupt: this.bankrupt});
     }
     addBuilding(building) {
+        if (this.getBuildingById(building.id)) {
+            throw Error(`${this.name} already has a building with the id ${building.id}`);
+        }
         if (building instanceof ResourceBuilding) {
             this.resourceBuildings.push(building);
             building.productivity.addModifier(this.generalProductivityModifier);
@@ -474,7 +478,8 @@ export class Settlement {
         return false;
     }
     addToDesiredRation(ration, amount) {
-        ration.setNewBaseValue(ration.currentValue + amount, "user set new ration", 0);
+        // Rounded to the smallest step (0.01), as steps of 0.1 add up to 0.9999999999999999 instead of a full ration
+        ration.setNewBaseValue(roundNumber(ration.currentValue + amount, 2), "user set new ration", 0);
     }
     addToBuildingSize(building, direction) {
         if (direction === 1) {
@@ -534,6 +539,7 @@ export class Settlement {
     getBuildings() {
         return this.otherBuildings.concat(this.resourceBuildings);
     }
+    /** The first building of this kind. A settlement can have two of a kind (the Mountains add a coal mine), see getBuildingById() */
     getBuildingByName(name) {
         for (const building of this.resourceBuildings) {
             if (building.name === name) {
@@ -546,6 +552,10 @@ export class Settlement {
             }
         }
         return null;
+    }
+    /** One building. Its id is its name, unless it is a second one of its kind */
+    getBuildingById(id) {
+        return this.getBuildings().find(building => building.id === id) || null;
     }
 
     // The army, see army.js

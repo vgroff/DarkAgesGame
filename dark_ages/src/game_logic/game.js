@@ -132,8 +132,9 @@ class Game {
         // §1.1 NPC auto-research: buy cheapest available item each year
         this.gameClock.subscribe(() => {
             if (this.gameClock.currentValue % daysInYear !== 0) return;
-            const npcFaction = this.npcCharacter.faction;
-            if (!npcFaction) return;
+            // The faction of whoever leads the NPC settlement now, which changes after a rebellion
+            const npcFaction = npcSettlement.leader?.faction;
+            if (!npcFaction || npcSettlement.leader.isPlayer) return;
             const allItems = Object.values(npcFaction.researchTree).flat();
             const available = allItems.filter(item => npcFaction.canResearch(item));
             if (available.length === 0) {
@@ -314,7 +315,7 @@ class Game {
         // We use forceNewSize() to bypass resource cost checks.
         if (scenario.startingBuildingSizes) {
             for (const [buildingName, targetSize] of Object.entries(scenario.startingBuildingSizes)) {
-                const building = playerSettlement.getBuildings().find(b => b.name === buildingName);
+                const building = playerSettlement.getBuildingById(buildingName); // By id, so that each of two coal mines can be set
                 if (building) {
                     if (targetSize !== building.size.currentValue) {
                         building.forceNewSize(targetSize);
@@ -335,7 +336,7 @@ class Game {
         // stone→iron destroys all stone weaponry in storage — we add weapons after.
         if (scenario.startingBuildingUpgrades) {
             for (const [buildingName, upgradeIndex] of Object.entries(scenario.startingBuildingUpgrades)) {
-                const building = playerSettlement.getBuildings().find(b => b.name === buildingName);
+                const building = playerSettlement.getBuildingById(buildingName);
                 if (!building) {
                     console.warn(`[Scenario] Building not found for upgrade: "${buildingName}"`);
                     continue;

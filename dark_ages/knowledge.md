@@ -216,8 +216,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 | `startingPopulation` | number | Player settlement starting population (default 37) |
 | `startingTreasury` | number | Starting gold (default 10) |
 | `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default: one day of food and coal) |
-| `startingBuildingSizes` | `{[buildingName]: number}` | Force building sizes (uses building `.name` static strings) |
-| `startingBuildingUpgrades` | `{[buildingName]: number}` | Force upgrades by index (0 = first upgrade) |
+| `startingBuildingSizes` | `{[buildingId]: number}` | Force building sizes. The id is the building's static `.name`, except for the coal mine of the Mountains (`Mountains.coalMineId`) |
+| `startingBuildingUpgrades` | `{[buildingId]: number}` | Force upgrades by index (0 = first upgrade) |
 | `startingArmy` | `{[unitResourceName]: number}` | Pre-arm soldiers (weapon resources must be in `startingResources`) |
 | `preResearched` | `string[]` | Research item names to pre-activate (bypasses cost) |
 | `skipTraitSelection` | boolean | Auto-fill player traits so game doesn't force-stop on day 1 |
@@ -551,16 +551,11 @@ Decides who works where in a settlement. Not used by the game yet: it runs in sc
 ### Moderate
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
-- **The population can go below 0**: events that kill people (fire, wolves, bandits) don't stop at 0, and a village near 0 that starves then has -4 people, with production below 0. Found by the random games in `src/playtest/` (seed 39, day 50, before the rework of goods).
-
 ### Minor
 - A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
 - Found by the random games in `src/playtest/` (each is in `src/playtest/knownProblems.js`):
-  - On the Mountains a settlement has two coal mines: every settlement gets one, and the terrain adds another. `getBuildingByName()` only finds the first, so an event that changes the size of the coal mine only changes that one.
-  - Adding up ration steps of 0.1 can leave a ration at 0.9999999999999999. "More" is then allowed, but the change to 1 is below what `Variable` notices, so nothing happens.
   - (**ask**) Effects on happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added, so later multiplications change them: "Legitimacy changed by -8%" of a trait gave -2%, "Trade factor changed by 0.3" gave 0.24.
   - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools). (A disarmed soldier's weapons that don't fit are no longer lost: they are sold like other overflow.) When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
-  - The tooltip of the population change on day 0 can miss its line "Maxed with day 1 pop freeze", e.g. after demolishing the mud huts in a new game.
 
 ## Unit Testing Ideas
 

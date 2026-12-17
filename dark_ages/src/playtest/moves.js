@@ -16,13 +16,14 @@ const toNames = list => list.map(({ name }) => name);
 const combine = options => Object.entries(options).reduce(
     (combinations, [key, values]) => combinations.flatMap(params => values.map(value => ({ ...params, [key]: value }))), [{}]
 );
-const listBuildings = game => toNames(getSettlement(game).getBuildings().filter(({ unlocked }) => unlocked));
+/** By id, which is the name unless there are two of a kind (the coal mine of the Mountains) */
+const listBuildings = game => getSettlement(game).getBuildings().filter(({ unlocked }) => unlocked).map(({ id }) => id);
 const listTradable = game => getSettlement(game).market.marketResources.map(({ resource }) => resource.name);
 const getResearchLists = game => Object.values(game.playerCharacter.faction.researchTree);
 const findEvent = (game, name) => findByName(getSettlement(game).settlementEvents, name);
 
 const findBuilding = (game, { building, ...params }) => {
-    const found = findByName(getSettlement(game).getBuildings(), building);
+    const found = getSettlement(game).getBuildingById(building);
     return found && { settlement: getSettlement(game), building: found, ...params };
 };
 const findTraded = (game, { resource, amount }) => ({ settlement: getSettlement(game), resource: findResource(resource), amount });

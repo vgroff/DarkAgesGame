@@ -157,7 +157,9 @@ That is two processes; don't start many more, as the machine has run out of memo
 
 ### Building Management
 
-- `addBuilding(building)`: if `ResourceBuilding`, adds to `resourceBuildings` and adds `generalProductivityModifier`; otherwise adds to `otherBuildings`
+- `addBuilding(building)`: if `ResourceBuilding`, adds to `resourceBuildings` and adds `generalProductivityModifier`; otherwise adds to `otherBuildings`. Refuses a second building with the same `id`
+- `name` is the kind of building, which effects of research, terrain, traits and events are for (all buildings of that kind). `id` is one building: the same as the name, unless a settlement has two of a kind. Only the Mountains do: their extra coal mine is `Mountains.coalMineId` ("mountain coal mine"). Vincent decided both coal mines stay (2026-12-17)
+- `getBuildingById(id)`: one building. Use it for anything about one building: moves, scenarios, a change of size. `getBuildingByName(name)`: the first of a kind
 - These don't check whether the player is allowed to do it; `playerActions.js` does
 - `addToBuildingSize(building, direction)`: calls `build()` or `demolish()`
 - `upgradeBuilding(building, direction)`: calls `upgrade()` or `downgrade()`
@@ -585,7 +587,7 @@ For each effect in `demand.effects`, creates a Variable with the appropriate mod
 ### `RationingComponent`
 
 Shows `idealRation`, `demandedRation`, `recievedRation` (note: misspelled) with +/- buttons, disabled at a ration of 1 and 0.
-Amount per click: 0.01, Ctrl=0.05, Shift=0.10.
+Amount per click: 0.01, Ctrl=0.05, Shift=0.10. `Settlement.addToDesiredRation()` rounds the new ration to 0.01, so that steps add up to exactly 1.
 
 ### Known Issues
 
@@ -662,7 +664,7 @@ Props: `name`, `bonuses`. Calls `bonus.setOrigin("terrain {name}")` on all bonus
 - Apothecary productivity ×1.2
 
 **`Mountains`**:
-- Adds `CoalMine` (size 1, unlocked)
+- Adds `CoalMine` (size 1, unlocked), with the id `Mountains.coalMineId`, as every settlement already has a coal mine
 - CoalMine max size +5
 - Farm productivity ×0.9
 - ConstructionSite productivity ×0.85
@@ -676,9 +678,8 @@ Simple tooltip showing effect list, clicking sets Logger inspect to terrain obje
 
 ### Known Issues
 
-- **ask**: in the Mountains there are two coal mines, the one that every settlement has (size 0) and an extra one (size 1). Both can grow to 9. `getBuildingByName()` and scenarios only find the first.
 - "Surface Mining" does nothing in the Woodlands and Mountains, which don't have a bog iron pit or coal pit, but is needed for "Deep Mining". Decided: it stays, and its tooltip says that it does nothing there.
-- **ask**: the Mountains add a second coal mine (unlocked, size 1) next to the normal one (locked, size 0), so after "Deep Mining" there are two coal mines.
+- In the Mountains there are two coal mines, the one that every settlement has (size 0, locked until "Deep Mining") and the terrain's (size 1). Both can grow to 9, and effects on coal mines are on both. Decided: both stay. Each has its own `id` (see Building Management). On the screen both are called "coal mine".
 
 ---
 
@@ -783,7 +784,7 @@ Bonus (abstract)
 │   │   ├── TemporaryHealthBonus
 │   │   ├── TemporaryLocalLegitimacyBonus
 │   │   └── TemporaryGeneralProductivityBonus
-│   └── ChangePopulationBonus            (permanent)
+│   └── ChangePopulationBonus            (permanent; never kills more than there are, see countDeaths())
 └── CharacterBonus (abstract)
     ├── SimpleCharacterModifier
     │   ├── LegitimacyBonus

@@ -239,6 +239,20 @@ test('the NPC researches the cheapest thing it can, once a year, without helping
     expect(allItems({ researchTree: settlement.research }).filter(item => item.researched)).toEqual([]);
 });
 
+test('after a rebellion in the NPC settlement, the NPC research is done for the faction of the new leader', () => {
+    const village = makeVillage({ population: 30, stock: { food: 400, coal: 200 } });
+    const npcSettlement = village.game.settlements[1];
+    const oldFaction = npcSettlement.leader.faction;
+    npcSettlement.rebel();
+    const rebels = npcSettlement.leader.faction;
+    expect(rebels).not.toBe(oldFaction);
+    setResearch(npcSettlement, 1e6);
+    const countResearched = faction => allItems(faction).filter(item => item.researched).length;
+    for (let day = 1; day <= 12; day++) nextDay(village);
+    expect(countResearched(rebels)).toBe(1);
+    expect(countResearched(oldFaction)).toBe(0);
+});
+
 test('the mines and pits that research can unlock are the ones that exist', () => {
     // Deep mining unlocks the coal mine everywhere, the others only exist on their own terrain
     const pits = [BogIronPit, CoalPit, PeatBog, CoalMine].map(type => type.name);

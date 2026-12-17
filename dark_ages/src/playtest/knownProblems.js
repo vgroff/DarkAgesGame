@@ -15,24 +15,14 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, explanation }) => check === 'outdated value' && explanation.includes(NOT_SETTLED),
     },
     {
-        id: 'ration a hair below full', where: 'here',
-        description: 'Adding up steps of 0.1 can leave a ration at 0.9999999999999999. Then "more" is allowed, but the change to 1 is too small for Variable to notice, so nothing happens.',
-        matches: ({ check, about }) => check === 'action without effect' && /^"changeRation [\w ]+ 0\.\d+"$/.test(about),
-    },
-    {
         id: 'soldiers disarmed when people leave', where: 'here',
         description: 'If there are more soldiers than people, e.g. after an event killed some or homes were lost, soldiers are disarmed and their weapons go back to the storage. No text says so.',
-        matches: ({ check, about }) => check === 'promised cost' && /^change of ([\w ]+ weaponry|[\w ]*(bows|spears|swords)) by "(?!arm |disarm )/.test(about),
+        matches: ({ check, about }) => check === 'promised cost' && /^change of ([\w ]+ weaponry|[\w ]*(bows|spears|swords)) by "(?!arm |disarm |upgrade |downgrade )/.test(about),
     },
     {
         id: 'unlocks a building that is not here', where: 'plans/open_questions.md, 5',
         description: 'Research can unlock a building that the terrain of the settlement doesn\'t have, like the coal pit, and then does nothing.',
         matches: ({ check, about }) => check === 'effect' && about.startsWith('"Unlock '),
-    },
-    {
-        id: 'pop freeze missing in the tooltip', where: 'Known Bugs, "the tooltip of the population change"',
-        description: 'On day 0 the tooltip of the population change can miss its line "Maxed with day 1 pop freeze".',
-        matches: ({ check, about, expected }) => check === 'outdated tooltip' && about.endsWith('population size change') && expected.includes('pop freeze'),
     },
     {
         id: 'slow day', where: 'Known Bugs, "the game can freeze"',
@@ -55,20 +45,10 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about }) => check === 'effect size' && /^effect of .* on (\S+ \d\/)?(leader\/)?(happiness|health|local legitimacy|legitimacy|strategy|diplomacy|administration|trade factor|rations\/[\w ]+\/ideal)( in %)?$/.test(about),
     },
     {
-        id: 'two coal mines', where: 'here',
-        description: 'Every settlement has a coal mine, and the Mountains add another one. Looking it up by name only finds the first one, so an event that changes the size of the coal mine only changes that one.',
-        matches: ({ check, about }) => check === 'building' && about.endsWith('coal mine'),
-    },
-    {
-        id: 'negative population', where: 'here',
-        description: 'Events can kill more people than there are, or someone starves from a population of almost 0.',
-        matches: ({ check, about, actual, expected }) => ['people', 'army'].includes(check)
-            && ((about.endsWith('population') && actual < 0) || (about.endsWith('housed + homeless') && expected < 0) || /the population, -/.test(expected)),
-    },
-    {
         id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
         description: 'What does not fit in the storage is lost, e.g. after a downgrade. No text says so. (The weapons of a soldier who is disarmed are sold instead, as far as the trade limit allows, but this check only sees that the stock did not grow.)',
-        matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
+        // An upgrade or downgrade destroys the stock of the goods that the building no longer makes (quirks 4.8 and 4.9)
+        matches: ({ check, about, explanation }) => check === 'promised cost' && (explanation.includes(NO_SPACE) || / by "(upgrade|downgrade) /.test(about)),
     },
 ];
 

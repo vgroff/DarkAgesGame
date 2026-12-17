@@ -217,7 +217,7 @@ function checkGoodsOfTheDay(game, settlement, bankings, report) {
             if (!isClose(taken.amount, needed, 1e-2, 0.02)) {
                 report({
                     check: taken.amount < needed ? 'output without input' : 'input without output', severity: 'error',
-                    about: `${resource.name} used up by the ${prefix}${building.name} at the end of the day`, actual: taken.amount, expected: needed,
+                    about: `${resource.name} used up by the ${prefix}${building.id} at the end of the day`, actual: taken.amount, expected: needed,
                     explanation: `${arrived.amount.toFixed(2)} ${building.outputResource.name} arrived in the storage.`,
                 });
             }
