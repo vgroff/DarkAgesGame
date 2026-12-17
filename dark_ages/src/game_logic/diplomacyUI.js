@@ -1,12 +1,12 @@
 import React from 'react';
 import Grid from '@mui/material/Grid';
 import { Modal, Box, Typography } from '@mui/material';
-import { TradeAgreement, npcWillAcceptTrade } from './diplomacy';
+import { MAX_TRADE_AGREEMENTS, MAX_TRADE_AMOUNT, getTradeGoods, playerActions } from './playerActions';
 
 /**
  * §5 Diplomacy section — shown in NPC settlement Production tab.
  * Allows player to propose resource trade deals with the NPC settlement.
- * Max 2 active agreements simultaneously.
+ * The rules are in playerActions.js.
  */
 export class DiplomacyComponent extends React.Component {
     state = {};
@@ -16,40 +16,18 @@ export class DiplomacyComponent extends React.Component {
         if (!playerSettlement) return null;
 
         const activeAgreements = (game.tradeAgreements || []).filter(a => a.active);
-        const atCap = activeAgreements.length >= 2;
+        const atCap = activeAgreements.length >= MAX_TRADE_AGREEMENTS;
 
-        // Build list of tradeable resources (player produces them)
-        const playerResources = playerSettlement.resourceBuildings
-            .filter(b => b.unlocked && b.size.currentValue > 0)
-            .map(b => b.outputResource);
-        const npcResources = npcSettlement.resourceBuildings
-            .filter(b => b.unlocked && b.size.currentValue > 0)
-            .map(b => b.outputResource);
+        const playerResources = getTradeGoods(playerSettlement);
+        const npcResources = getTradeGoods(npcSettlement);
 
         const tradeModalOpen = this.state.tradeModalOpen || false;
         const tradeOffer = this.state.tradeOffer || { offerResource: null, offerAmount: 5, requestResource: null, requestAmount: 5 };
 
-        const willAccept = tradeOffer.offerResource && tradeOffer.requestResource
-            ? npcWillAcceptTrade(npcSettlement, tradeOffer.offerResource, tradeOffer.requestResource)
-            : null;
-
+        const isComplete = tradeOffer.offerResource && tradeOffer.requestResource;
+        const { allowed: canPropose, reason } = playerActions.proposeTrade.can(game, { settlement: npcSettlement, ...tradeOffer });
         const proposeTrade = () => {
-            if (!tradeOffer.offerResource || !tradeOffer.requestResource) return;
-            if (!willAccept) return;
-            const agreement = new TradeAgreement({
-                fromSettlement: playerSettlement,
-                toSettlement: npcSettlement,
-                fromResource: tradeOffer.offerResource,
-                fromAmount: tradeOffer.offerAmount,
-                toResource: tradeOffer.requestResource,
-                toAmount: tradeOffer.requestAmount,
-                gameClock: game.gameClock,
-                onCancel: (a, reason) => {
-                    game.addGameMessage(`Trade agreement cancelled: ${reason}.`);
-                    game.tradeAgreements = game.tradeAgreements.filter(x => x !== a);
-                }
-            });
-            game.tradeAgreements.push(agreement);
+            playerActions.proposeTrade.do(game, { settlement: npcSettlement, ...tradeOffer });
             this.setState({ tradeModalOpen: false });
         };
 
@@ -60,7 +38,7 @@ export class DiplomacyComponent extends React.Component {
                 : activeAgreements.map((a, i) => (
                     <div key={i} style={{ fontSize: '0.8rem', marginBottom: '2px' }}>
                         📦 {a.fromAmount} {a.fromResource.name}/yr → {a.toAmount} {a.toResource.name}/yr
-                        <button style={{ marginLeft: '6px', fontSize: '0.7rem' }} onClick={() => { a.cancel('you ended it'); this.forceUpdate(); }}>Cancel</button>
+                        <button style={{ marginLeft: '6px', fontSize: '0.7rem' }} onClick={() => { playerActions.cancelTrade.do(game, { agreement: a }); this.forceUpdate(); }}>Cancel</button>
                     </div>
                 ))
             }
@@ -70,7 +48,7 @@ export class DiplomacyComponent extends React.Component {
                 style={{ fontSize: '0.75rem', padding: '2px 8px', cursor: atCap ? 'not-allowed' : 'pointer', opacity: atCap ? 0.5 : 1 }}
                 onClick={() => this.setState({ tradeModalOpen: true })}
             >
-                {atCap ? 'Trade cap reached (2/2)' : 'Propose Trade'}
+                {atCap ? `Trade cap reached (${MAX_TRADE_AGREEMENTS}/${MAX_TRADE_AGREEMENTS})` : 'Propose Trade'}
             </button>
 
             {/* Trade proposal modal */}
@@ -100,7 +78,7 @@ export class DiplomacyComponent extends React.Component {
                             {playerResources.map(r => <option key={r.name} value={r.name}>{r.name}</option>)}
                         </select>
                         <input
-                            type="number" min="1" max="100"
+                            type="number" min="1" max={MAX_TRADE_AMOUNT}
                             value={tradeOffer.offerAmount}
                             onChange={e => this.setState({ tradeOffer: { ...tradeOffer, offerAmount: parseInt(e.target.value) || 1 } })}
                             style={{ width: '60px' }}
@@ -121,22 +99,22 @@ export class DiplomacyComponent extends React.Component {
                             {npcResources.map(r => <option key={r.name} value={r.name}>{r.name}</option>)}
                         </select>
                         <input
-                            type="number" min="1" max="100"
+                            type="number" min="1" max={MAX_TRADE_AMOUNT}
                             value={tradeOffer.requestAmount}
                             onChange={e => this.setState({ tradeOffer: { ...tradeOffer, requestAmount: parseInt(e.target.value) || 1 } })}
                             style={{ width: '60px' }}
                         /> /yr
                     </div>
 
-                    {willAccept !== null && (
-                        <Typography sx={{ mb: 1, color: willAccept ? 'green' : 'red', fontWeight: 'bold' }}>
-                            {willAccept ? '✓ The NPC will accept this deal.' : '✗ The NPC will not accept this deal.'}
+                    {isComplete && (
+                        <Typography sx={{ mb: 1, color: canPropose ? 'green' : 'red', fontWeight: 'bold' }}>
+                            {canPropose ? '✓ The NPC will accept this deal.' : `✗ ${reason}`}
                         </Typography>
                     )}
 
                     <button
-                        disabled={!willAccept}
-                        style={{ marginRight: '8px', padding: '4px 12px', cursor: willAccept ? 'pointer' : 'not-allowed', opacity: willAccept ? 1 : 0.5 }}
+                        disabled={!canPropose}
+                        style={{ marginRight: '8px', padding: '4px 12px', cursor: canPropose ? 'pointer' : 'not-allowed', opacity: canPropose ? 1 : 0.5 }}
                         onClick={proposeTrade}
                     >Confirm</button>
                     <button style={{ padding: '4px 12px' }} onClick={() => this.setState({ tradeModalOpen: false })}>Cancel</button>

@@ -122,12 +122,13 @@ test('a leader is in the faction only once', () => {
 
 describe('FactionComponent', () => {
     test('privileges stay between none and the highest level', () => {
-        const { faction } = makeGame().playerCharacter;
+        const game = makeGame();
+        const { faction } = game.playerCharacter;
         const getNums = () => faction.privileges.map(privilege => privilege.num);
-        const { rerender } = render(<FactionComponent faction={faction} />);
+        const { rerender } = render(<FactionComponent game={game} faction={faction} />);
         const click = (label, index) => {
             fireEvent.click(screen.getAllByText(label)[index]);
-            rerender(<FactionComponent faction={faction} />);
+            rerender(<FactionComponent game={game} faction={faction} />);
         };
         expect(getNums()).toEqual([4, 0, 0]);
         click('-', 1);

@@ -1,5 +1,6 @@
 import React from 'react';
 import Grid from '@mui/material/Grid';
+import { playerActions } from '../playerActions';
 import { VariableComponent } from '../UIUtils';
 import { MilitaryUnits } from './military';
 import { Resources } from './resource';
@@ -7,7 +8,7 @@ import { Resources } from './resource';
 /** Military tab: weapon stockpiles, unit conversion, army strength */
 export class MilitaryComponent extends React.Component {
     render() {
-        const s = this.props.settlement;
+        const { game, settlement: s } = this.props;
         const isPlayer = s.leader.isPlayer;
 
         // Weapon stockpile resources
@@ -98,31 +99,25 @@ export class MilitaryComponent extends React.Component {
                             const unitStorage = getStorage(unitResource);
                             if (!unitStorage) return null;
                             const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
-                            const weaponStorage = weaponCost ? getStorage(Resources[weaponCost.resourceName]) : null;
-                            const peopleLeft = s.populationSizeExternal.currentValue - s.soldiers.currentValue;
-                            const canArm = peopleLeft >= 1 && weaponStorage && weaponStorage.amount.currentValue >= weaponCost.amount;
-                            const canArm5 = peopleLeft >= 5 && weaponStorage && weaponStorage.amount.currentValue >= 5*weaponCost.amount;
+                            const button = (text, action, amount) => {
+                                const args = { settlement: s, unit: unitResource, amount };
+                                const { allowed, reason } = action.can(game, args);
+                                return <button
+                                    disabled={!allowed}
+                                    title={reason || ''}
+                                    style={{ fontSize: '0.7rem', padding: '1px 6px', marginRight: '2px', cursor: allowed ? 'pointer' : 'not-allowed', opacity: allowed ? 1 : 0.4 }}
+                                    onClick={() => { action.do(game, args); this.forceUpdate(); }}
+                                >{text}</button>;
+                            };
                             const armed = Math.floor(unitStorage.amount.currentValue);
                             const attackVal = MilitaryUnits.attackValues[unitResource.name];
                             return <Grid item xs={4} key={unitResource.name} style={{ textAlign: 'center', fontSize: '0.75rem' }}>
                                 <span style={{ color: '#333' }}>{unitResource.name.replace(/\b\w/g, c => c.toUpperCase())}</span><br />
                                 <span style={{ color: '#888' }}>atk {attackVal} · cost {weaponCost ? weaponCost.amount : '?'}</span><br />
                                 <span style={{ fontWeight: 'bold' }}>{armed} armed</span><br />
-                                <button
-                                    disabled={!canArm}
-                                    style={{ fontSize: '0.7rem', padding: '1px 6px', marginRight: '2px', cursor: canArm ? 'pointer' : 'not-allowed', opacity: canArm ? 1 : 0.4 }}
-                                    onClick={() => { s.armSoldiers(unitResource, 1); this.forceUpdate(); }}
-                                >+1</button>
-                                <button
-                                    disabled={!canArm5}
-                                    style={{ fontSize: '0.7rem', padding: '1px 6px', marginRight: '2px', cursor: canArm5 ? 'pointer' : 'not-allowed', opacity: canArm5 ? 1 : 0.4 }}
-                                    onClick={() => { s.armSoldiers(unitResource, 5); this.forceUpdate(); }}
-                                >+5</button>
-                                <button
-                                    disabled={armed <= 0}
-                                    style={{ fontSize: '0.7rem', padding: '1px 6px', cursor: armed > 0 ? 'pointer' : 'not-allowed', opacity: armed > 0 ? 1 : 0.4 }}
-                                    onClick={() => { s.disarmSoldiers(unitResource, 1); this.forceUpdate(); }}
-                                >-1</button>
+                                {button('+1', playerActions.arm, 1)}
+                                {button('+5', playerActions.arm, 5)}
+                                {button('-1', playerActions.disarm, 1)}
                             </Grid>;
                         })}
                     </Grid>

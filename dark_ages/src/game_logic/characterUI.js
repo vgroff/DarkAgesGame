@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button, FormControl, Grid, InputLabel, MenuItem, Select, TextField } from '@mui/material';
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from './character';
+import { playerActions } from './playerActions';
 import { ResearchComponent } from './settlement/research';
 import { ThemeContext } from './theme';
 import UIBase from './UIBase';
@@ -79,30 +80,36 @@ export class FactionComponent extends UIBase {
         super(props);
         this.addVariables([props.faction.leader.legitimacy]);
     }
+    can(action, args) {
+        return playerActions[action].can(this.props.game, { faction: this.faction, ...args }).allowed;
+    }
+    do(action, args) {
+        playerActions[action].do(this.props.game, { faction: this.faction, ...args });
+        this.forceUpdate();
+    }
     childRender() {
         this.faction = this.props.faction;
         let privileges = this.faction.privileges;
-        let hasMaxPrivileges = this.faction.getNumPrivileges() >= this.faction.numPrivilegesAllowed;
         return <div>
-            <div onClick = {() => !this.state.editName ? this.setState({editName: !this.state.editName}) : null}>
+            <div onClick = {() => this.faction.leader.isPlayer ? this.setState({editName: true}) : null}>
                 {this.state.editName ? 
                     <TextField id="outlined-basic" label="Name" variant="outlined" defaultValue={this.faction.name} 
-                        onChange={(e) => {this.faction.name = e.target.value}} onKeyUp={(event) => event.key==="Enter" ? this.setState({editName: false}) : null}/>
+                        onChange={(e) => this.do('renameFaction', { name: e.target.value })} onKeyUp={(event) => event.key==="Enter" ? this.setState({editName: false}) : null}/>
                     : <CustomTooltip items={this.faction.getText()} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
                         <span>Faction: {titleCase(this.faction.name)}<br /><br /></span>
                     </CustomTooltip>}
             </div>
-            {privileges.map((privilege, i) => {
+            {privileges.map(privilege => {
                 return <span key={`privilege_${privilege.name}`}>{titleCase(privilege.name)}: {privilege.num ? 
                     <CustomTooltip items={privilege.traits[privilege.num - 1].getText()} style={{textAlign:'center', alignItems: "center", justifyContent: "center"}}>
                         <span>{titleCase(privilege.traits[privilege.num - 1].name)} ({privilege.num}/{privilege.traits.length})</span>
                     </CustomTooltip>
                     : <span>None ({privilege.num}/{privilege.traits.length})</span>} 
-                <Button variant="outlined" disabled={hasMaxPrivileges || privilege.num >= privilege.traits.length} onClick={(e) => this.faction.changePrivilegeTentatively(i, 1)} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>+</Button>
-                <Button variant="outlined" disabled={!privilege.num} onClick={(e) => this.faction.changePrivilegeTentatively(i, -1)} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>-</Button>    
+                <Button variant="outlined" disabled={!this.can('changePrivilege', { privilege, change: 1 })} onClick={() => this.do('changePrivilege', { privilege, change: 1 })} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>+</Button>
+                <Button variant="outlined" disabled={!this.can('changePrivilege', { privilege, change: -1 })} onClick={() => this.do('changePrivilege', { privilege, change: -1 })} sx={{minHeight: "100%", maxHeight: "100%", minWidth: "6px", maxWidth: "6px"}}>-</Button>    
                 <br /> </span>
             })}
-            <Button variant="outlined" disabled={!this.faction.tentativelyChanged} onClick={(e) => this.faction.confirmPrivilegeChanges()}>
+            <Button variant="outlined" disabled={!this.can('confirmPrivileges')} onClick={() => this.do('confirmPrivileges')}>
                 Confirm Privilege Changes
             </Button>
         </div>
@@ -121,7 +128,8 @@ export class FactionResearchComponent extends UIBase {
         this.addVariables([props.internalTimer]);
     }
     childRender() {
-        const faction = this.props.faction;
+        const { game } = this.props;
+        const { faction } = game.playerCharacter;
         const totalResearch = faction.getTotalResearch();
         return <div>
             <div style={{ marginBottom: '8px', color: '#555', fontSize: '13px' }}>
@@ -136,9 +144,9 @@ export class FactionResearchComponent extends UIBase {
                             return visible ? <ResearchComponent
                                 key={j}
                                 research={research}
-                                canResearch={faction.canResearch(research)}
+                                canResearch={playerActions.research.can(game, { research }).allowed}
                                 visible={visible}
-                                activateResearch={() => faction.activateResearch(research)}
+                                activateResearch={() => { playerActions.research.do(game, { research }); this.forceUpdate(); }}
                             /> : null;
                         })}
                     </Grid>
@@ -156,27 +164,9 @@ export class CharacterComponent extends UIBase {
             { key: 'legitimacy', get: (p) => p.character.legitimacy }
         ]);
     }
-    handleTraitChange(newTrait, oldTrait) {
-        if (oldTrait) {
-            this.character.removeTrait(oldTrait);
-        }
-        this.character.addTrait(newTrait);
-    }
-    handleCultureChange(newCulture, oldCulture) {
-        this.character.changeCulture(newCulture);
-        this.setState({}); // force re-render so religion dropdown updates to new allowed list
-    }
-    handleReligionChange(newReligion, oldReligion) {
-        this.character.changeReligion(newReligion);
-    }
-    applyPreset(preset) {
-        const groupKeys = Object.keys(this.character.traitGroups);
-        preset.traits.forEach((TraitClass, i) => {
-            const groupKey = groupKeys[i];
-            const oldTrait = this.character.traitGroups[groupKey].trait;
-            this.handleTraitChange(new TraitClass(), oldTrait || null);
-        });
-        this.setState({}); // force re-render to show updated trait selections
+    do(action, args) {
+        playerActions[action].do(this.props.game, { character: this.character, ...args });
+        this.forceUpdate(); // E.g. the allowed religions depend on the culture
     }
     childRender() {
         this.character = this.props.character;
@@ -236,16 +226,12 @@ export class CharacterComponent extends UIBase {
             {sectionLabel('Identity')}
             <div style={{ marginBottom: '4px' }}>
                 <span style={{ fontSize: '13px', color: c ? c.textMuted : '#888', marginRight: '6px' }}>Name:</span>
-                <span onClick={() => !this.state.editName ? this.setState({editName: !this.state.editName}) : null}
+                <span onClick={() => this.character.isPlayer ? this.setState({editName: true}) : null}
                       style={{ cursor: this.character.isPlayer ? 'pointer' : 'default' }}>
                     {this.state.editName
                         ? <TextField id="outlined-basic" label="Name" variant="outlined" size="small"
                             defaultValue={this.character.name}
-                            onChange={(e) => {
-                                this.character.name = e.target.value;
-                                // Mark name as no longer default once the player edits it
-                                this.character._nameIsDefault = false;
-                            }}
+                            onChange={(e) => this.do('renameCharacter', { name: e.target.value })}
                             onKeyUp={(event) => event.key === "Enter" ? this.setState({editName: false}) : null} />
                         : <span style={{ fontWeight: 'bold' }}>{this.character.name}</span>
                     }
@@ -258,7 +244,7 @@ export class CharacterComponent extends UIBase {
                     choices={Object.values(Cultures).map(choice => new choice())}
                     groupName={null}
                     extensive={true}
-                    handleChange={(newCulture, oldCulture) => this.handleCultureChange(newCulture, oldCulture)} />
+                    handleChange={culture => this.do('chooseCulture', { culture })} />
             </div>
             <div style={{ ...statRowStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '13px', color: c ? c.textMuted : '#888', minWidth: '52px' }}>Religion:</span>
@@ -267,7 +253,7 @@ export class CharacterComponent extends UIBase {
                     choices={getAllowedReligions(this.character.culture).map(R => new R())}
                     groupName={null}
                     extensive={true}
-                    handleChange={(newReligion, oldReligion) => this.handleReligionChange(newReligion, oldReligion)} />
+                    handleChange={religion => this.do('chooseReligion', { religion })} />
             </div>
 
             {/* ── Cultural & Religious Traits ───────────────────────────────── */}
@@ -311,7 +297,7 @@ export class CharacterComponent extends UIBase {
                 <span style={presetLabelStyle}>Quick Presets:</span>
                 {LEADER_PRESETS.map(preset =>
                     <CustomTooltip key={preset.name} items={[preset.description]} style={{textAlign: 'center'}}>
-                        <Button variant="outlined" size="small" onClick={() => this.applyPreset(preset)} sx={presetBtnSx}>
+                        <Button variant="outlined" size="small" onClick={() => this.do('choosePreset', { preset })} sx={presetBtnSx}>
                             {preset.name}
                         </Button>
                     </CustomTooltip>
@@ -322,7 +308,7 @@ export class CharacterComponent extends UIBase {
                     ? <div key={`trait_group_${key}_${i}`} style={statRowStyle}>
                         <ChoiceComponent editable={this.character.isPlayer} chosen={traitGroup.trait}
                             choices={traitGroup.choices.map(choice => new choice())} groupName={traitGroup.name}
-                            handleChange={(newTrait, oldTrait) => this.handleTraitChange(newTrait, oldTrait)} />
+                            handleChange={trait => this.do('chooseTrait', { trait })} />
                       </div>
                     : null
             )}
@@ -343,7 +329,7 @@ export class CharacterComponent extends UIBase {
             {/* ── Faction ──────────────────────────────────────────────────── */}
             {sectionDivider}
             {sectionLabel('Faction')}
-            <FactionComponent faction={this.character.faction} />
+            <FactionComponent game={this.props.game} faction={this.character.faction} />
 
         </div>
     }

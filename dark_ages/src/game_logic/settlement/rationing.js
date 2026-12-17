@@ -321,8 +321,8 @@ export class RationingComponent extends UIBase {
             <VariableComponent variable={this.demandedRation} /><br/>
             <VariableComponent variable={this.recievedRation} /><br/>
             </div>
-            <Button variant={"outlined"} onClick={(e) => this.props.addRations(e, 1)} sx={btnSx}>+</Button>
-            <Button variant={"outlined"} onClick={(e) => this.props.addRations(e, -1)} sx={btnSx}>-</Button>
+            <Button variant={"outlined"} disabled={!this.props.canIncrease} onClick={(e) => this.props.addRations(e, 1)} sx={btnSx}>+</Button>
+            <Button variant={"outlined"} disabled={!this.props.canDecrease} onClick={(e) => this.props.addRations(e, -1)} sx={btnSx}>-</Button>
         </span>
     }
 }

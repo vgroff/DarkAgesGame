@@ -7,6 +7,7 @@ import { Variable, TrendingVariableComponent, VariableComponent, CumulatorCompon
 import { ThemeContext } from '../theme';
 import { EventComponent } from '../events';
 import { DiplomacyComponent } from '../diplomacyUI';
+import { canMake, playerActions } from '../playerActions';
 import { BuildingComponent, ResourceBuilding, Roads } from './building';
 import { MarketResourceComponent } from './market';
 import { MilitaryComponent } from './militaryUI';
@@ -22,43 +23,19 @@ export class SettlementComponent extends UIBase {
         // Default to Production tab (index 0)
         this.state = { ...this.state, tab: 0 };
     }
-    getAmount(event, direction, multiplier) {
+    /** How much one click changes: 1, or 5 with ctrl, or 10 with shift */
+    getAmount(event) {
         event.stopPropagation();
-        let amount = 1;
-        if (event.ctrlKey) {
-            amount = 5;
-        } else if (event.shiftKey) {
-            amount = 10;
-        }
-        return amount*multiplier*direction;
+        if (event.ctrlKey) return 5;
+        return event.shiftKey ? 10 : 1;
     }
-    addToBuilding(event, building, direction) {
-        this.settlement.addWorkersToBuilding(building, this.getAmount(event, direction, 1));
+    can(action, args) {
+        return playerActions[action].can(this.props.game, { settlement: this.settlement, ...args }).allowed;
     }
-    addToBuildingSize(event, building, direction) {
-        this.settlement.addToBuildingSize(building, direction);
-    }
-    upgradeBuilding(event, building, direction) {
-        this.settlement.upgradeBuilding(building, direction);
-    }
-    addToRation(event, ration, direction) {
-        this.settlement.addToDesiredRation(ration, this.getAmount(event, direction, 0.01));
-    }
-    buyFromMarket(event, marketResource, direction) {
-        let amount = this.getAmount(event, direction, 0.01);
-        if (amount > 0) {
-            if (marketResource.buyProp.currentValue > 0 || marketResource.desiredSellProp.currentValue === 0) {
-                marketResource.buyProp.setNewBaseValue(marketResource.buyProp.baseValue + amount, 'set by player');
-            } else {
-                marketResource.desiredSellProp.setNewBaseValue(marketResource.desiredSellProp.baseValue - amount, 'set by player');
-            }
-        } else {
-            if (marketResource.desiredSellProp.currentValue > 0 || marketResource.buyProp.currentValue === 0) {
-                marketResource.desiredSellProp.setNewBaseValue(marketResource.desiredSellProp.baseValue - amount, 'set by player');
-            } else {
-                marketResource.buyProp.setNewBaseValue(marketResource.buyProp.baseValue + amount, 'set by player');
-            }
-        }
+    /** @param {string} action one of playerActions */
+    do(action, args) {
+        playerActions[action].do(this.props.game, { settlement: this.settlement, ...args });
+        this.forceUpdate();
     }
     /** Render the settlement header: name, leader, terrain, key stats, events */
     renderHeader() {
@@ -167,48 +144,32 @@ export class SettlementComponent extends UIBase {
 
                 {/* Controls */}
                 {Variable.logging && <><a href={s.logHref}>Calculation Log</a><br /></>}
-                {isPlayer ? <FormControlLabel control={<Checkbox onChange={(e, value) => {
-                    s.autoManageUnemployed = value;
-                    if (s.autoManageUnemployed) s.adjustJobs();
-                }}/>} label="Auto-assign unemployed" style={{maxHeight:'80%', minHeight:'80%'}}/> : null}
+                {isPlayer ? <FormControlLabel control={<Checkbox checked={s.autoManageUnemployed} onChange={(e, on) => this.do('setAutoAssign', { on })}/>} label="Auto-assign unemployed" style={{maxHeight:'80%', minHeight:'80%'}}/> : null}
             </Grid>
             {/* §5 Diplomacy section — shown on NPC settlement view when game prop is available */}
             {!isPlayer && this.props.game && <DiplomacyComponent key={s.name} game={this.props.game} npcSettlement={s} />}
             <Grid item xs={12} style={{border:"1px solid grey", padding:"5px", textAlign:"center"}}>
                 <Grid container spacing={3} justifyContent="center" alignItems="center" style={{textAlign:"center"}}>
                     {s.getBuildings().filter(b => b.unlocked).map((building, i) => {
-                        const outputStorage = building instanceof ResourceBuilding
-                            ? s.resourceStorages.find(rs => rs.resource === building.outputResource)
-                            : null;
+                        const isResourceBuilding = building instanceof ResourceBuilding;
                         return <Grid item xs={4} key={building.name} style={{alignItems:"center", justifyContent:"center"}}>
-                            {building instanceof ResourceBuilding
-                                ? <BuildingComponent building={building}
-                                    buildText={building.getBuildText(s.resourceStorages)}
-                                    canBuild={building.canBuild(s.resourceStorages)}
-                                    canDemolish={building.size.currentValue > 0}
-                                    canAddWorkers={building.totalJobs.currentValue > 0 && s.unemployed.currentValue > 0}
-                                    canRemoveWorkers={building.filledJobs.currentValue > 0}
-                                    addWorkers={(e, direction) => this.addToBuilding(e, building, direction)}
-                                    addToBuildingSize={(e, direction) => this.addToBuildingSize(e, building, direction)}
-                                    canUpgrade={building.canUpgrade(s.resourceStorages)}
-                                    canDowngrade={building.canDowngrade(s.resourceStorages)}
-                                    isPlayerOwned={isPlayer}
-                                    upgradeBuilding={(e, direction) => this.upgradeBuilding(e, building, direction)}
-                                    upgradeText={building.getUpgradeText(s.resourceStorages, building)}
-                                    outputStorage={outputStorage}
-                                />
-                                : <BuildingComponent building={building}
-                                    buildText={building.getBuildText(s.resourceStorages)}
-                                    canBuild={building.canBuild(s.resourceStorages)}
-                                    canDemolish={building.size.currentValue > 0}
-                                    addToBuildingSize={(e, direction) => this.addToBuildingSize(e, building, direction)}
-                                    canUpgrade={building.canUpgrade(s.resourceStorages)}
-                                    canDowngrade={building.canDowngrade(s.resourceStorages)}
-                                    isPlayerOwned={isPlayer}
-                                    upgradeBuilding={(e, direction) => this.upgradeBuilding(e, building, direction)}
-                                    upgradeText={building.getUpgradeText(s.resourceStorages, building)}
-                                />
-                            }
+                            <BuildingComponent building={building}
+                                isPlayerOwned={isPlayer}
+                                buildText={building.getBuildText(s.resourceStorages)}
+                                upgradeText={building.getUpgradeText(s.resourceStorages)}
+                                canBuild={this.can('build', { building })}
+                                canDemolish={this.can('demolish', { building })}
+                                addToBuildingSize={(e, direction) => this.do(direction > 0 ? 'build' : 'demolish', { building })}
+                                canUpgrade={this.can('upgrade', { building })}
+                                canDowngrade={this.can('downgrade', { building })}
+                                upgradeBuilding={(e, direction) => this.do(direction > 0 ? 'upgrade' : 'downgrade', { building })}
+                                canAddWorkers={this.can('addWorkers', { building })}
+                                canRemoveWorkers={this.can('removeWorkers', { building })}
+                                addWorkers={isResourceBuilding
+                                    ? (e, direction) => this.do(direction > 0 ? 'addWorkers' : 'removeWorkers', { building, amount: this.getAmount(e) })
+                                    : null}
+                                outputStorage={isResourceBuilding ? s.resourceStorages.find(rs => rs.resource === building.outputResource) : null}
+                            />
                         </Grid>;
                     })}
                 </Grid>
@@ -219,21 +180,23 @@ export class SettlementComponent extends UIBase {
                     <span style={{fontWeight:'bold', color:'#555'}}>Rationing</span>
                 </Grid>
                 {s.rationsDemanded.map((ration, i) =>
-                    s.resourceBuildings.find(b => b.outputResource === s.rationResources[i] && b.unlocked)
+                    canMake(s, s.rationResources[i])
                         ? <Grid item xs={4} key={s.rationResources[i].name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
                             <RationingComponent
                                 resource={s.rationResources[i]}
                                 demandedRation={ration}
                                 recievedRation={s.rationsAchieved[i]}
                                 idealRation={s.idealRations[i]}
-                                addRations={(e, direction) => this.addToRation(e, ration, direction)}
+                                canIncrease={this.can('changeRation', { resource: s.rationResources[i], change: 0.01 })}
+                                canDecrease={this.can('changeRation', { resource: s.rationResources[i], change: -0.01 })}
+                                addRations={(e, direction) => this.do('changeRation', { resource: s.rationResources[i], change: this.getAmount(e) * 0.01 * direction })}
                             />
                           </Grid>
                         : null
                 )}
                 <Grid item xs={12}><span style={{fontWeight:'bold', color:'#555'}}>Resources</span></Grid>
                 {s.resourceStorages.filter(rs =>
-                    rs.amount.currentValue !== 0 || s.resourceBuildings.find(b => b.outputResource === rs.resource && b.unlocked)
+                    rs.amount.currentValue !== 0 || canMake(s, rs.resource)
                 ).map((rs, i) =>
                     <Grid item xs={4} key={rs.resource.name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
                         <ResourceStorageComponent resourceStorage={rs} />
@@ -253,15 +216,15 @@ export class SettlementComponent extends UIBase {
             return <Grid container spacing={1}><Grid item xs={12}><span style={{color:'#888'}}>Build Roads to unlock trading.</span></Grid></Grid>;
         }
         return <Grid container justifyContent="center" alignItems="center" spacing={1}>
-            {s.market.marketResources.filter(mr =>
-                s.resourceBuildings.find(b => b.outputResource === mr.resource && b.unlocked)
-            ).map((mr, i) => {
+            {s.market.marketResources.filter(mr => canMake(s, mr.resource)).map(mr => {
                 const resourceStorage = s.resourceStorages.find(rs => rs.resource === mr.resource);
                 return <Grid item xs={4} key={mr.resource.name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
                     <MarketResourceComponent
                         marketResource={mr}
                         resourceStorage={resourceStorage}
-                        buyFromMarket={(e, direction) => this.buyFromMarket(e, mr, direction)}
+                        canBuy={this.can('buy', { resource: mr.resource, amount: 0.01 })}
+                        canSell={this.can('sell', { resource: mr.resource, amount: 0.01 })}
+                        buyFromMarket={(e, direction) => this.do(direction > 0 ? 'buy' : 'sell', { resource: mr.resource, amount: this.getAmount(e) * 0.01 })}
                     />
                 </Grid>;
             })}
@@ -303,7 +266,7 @@ export class SettlementComponent extends UIBase {
             <Grid item xs={12} style={{ paddingTop: '8px' }}>
                 {tab === 0 && this.renderProductionTab()}
                 {tab === 1 && this.renderTradingTab()}
-                {tab === 2 && <MilitaryComponent settlement={this.settlement} />}
+                {tab === 2 && <MilitaryComponent game={this.props.game} settlement={this.settlement} />}
             </Grid>
         </Grid>;
     }
