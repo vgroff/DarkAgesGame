@@ -1,0 +1,114 @@
+/** Plays short games through the command line, and checks that playing them again gives exactly the same game. */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { listVariables } from '../playtest/variablePaths';
+import { main } from './main';
+import { findOption } from './names';
+import { CliError, Session } from './session';
+
+// jsdom doesn't have these, and variable.js uses them
+global.URL.createObjectURL = () => 'blob:mock';
+global.URL.revokeObjectURL = () => {};
+
+let folder;
+beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'dark-ages-cli-'));
+});
+afterEach(() => {
+    jest.restoreAllMocks();
+    fs.rmSync(folder, { recursive: true, force: true });
+});
+
+const play = command => main(command.split(' '), { cwd: folder });
+const readFile = () => JSON.parse(fs.readFileSync(path.join(folder, 'game.json'), 'utf8'));
+/** Every Variable of the game, the messages and the events, as text */
+const describe = game => [
+    ...listVariables(game).map(({ path, variable }) => `${path} = ${variable.baseValue} ${variable.currentValue}`),
+    ...game.messageLog.map(({ text, day }) => `${day}: ${text}`),
+    ...game.settlements[0].settlementEvents.map(event => `${event.name}: ${event.read} ${event.lastTriggered} ${event.appliedChoice?.name}`),
+].join('\n');
+
+function expectOk(command, pattern = /./) {
+    const { output, exitCode } = play(command);
+    if (exitCode !== 0) throw Error(output);
+    expect(output).toMatch(pattern);
+    return output;
+}
+
+test('a short game, played again to exactly the same state', () => {
+    expectOk('new --seed 5 --terrain Farmlands', /The clock is stopped: Player must choose all character traits/);
+    expect(play('advance').output).toMatch(/Can't advance: There are unread messages/);
+    expectOk('read', /Done/);
+    expectOk('preset chieftain', /Done/);
+    expectOk('ration food 0.6', /Done/);
+    expectOk('ration coal -0.1', /Done/);
+    expectOk('build farm', /Done/);
+    expectOk('assign farm +2', /Done|Not allowed/);
+    expectOk('upgrade farm', /Not allowed: There is no further upgrade/);
+    expectOk('advance 3', /days? passed/);
+    for (let i = 0; i < 40 && readFile().day < 13; i++) {
+        // Messages and events stop the clock until they are read or answered
+        const status = play('status').output;
+        if (/Choose with: choose/.test(status)) expectOk('choose 1');
+        else if (/unread message|\(new\)/.test(status)) expectOk('read');
+        else expectOk('advance --until-event');
+    }
+    expect(play('history').output).toMatch(/choosePreset The Chieftain/);
+
+    const file = readFile();
+    expect(file.steps.length).toBeGreaterThan(5);
+    expect(file.steps.some(step => step.refused)).toBe(true);
+    expect(file.day).toBeGreaterThan(10);
+
+    // The same moves, live with all checks, and played again without them
+    const live = new Session({ ...file, steps: [], day: 0, problems: [] });
+    file.steps.forEach(({ day, move }) => {
+        while (live.game.gameClock.currentValue < day) live.nextDay('advance');
+        live.act(move, 'test');
+    });
+    while (live.game.gameClock.currentValue < file.day) live.nextDay('advance');
+    const again = new Session({ ...file, checks: false });
+    expect(describe(again.game)).toBe(describe(live.game));
+    expect(live.file.steps).toEqual(file.steps);
+    live.close();
+    again.close();
+}, 120000);
+
+test('mistakes get an explanation, and change nothing', () => {
+    expect(play('status')).toMatchObject({ exitCode: 1, output: expect.stringMatching(/There is no game/) });
+    expectOk('new --seed 1');
+    const before = fs.readFileSync(path.join(folder, 'game.json'), 'utf8');
+    expect(play('new --seed 2')).toMatchObject({ exitCode: 1, output: expect.stringMatching(/--replace/) });
+    expect(play('dance')).toMatchObject({ exitCode: 1, output: expect.stringMatching(/no command "dance"/) });
+    expect(play('build castle')).toMatchObject({ exitCode: 1, output: expect.stringMatching(/no building "castle". Choose one of: .*Farm/) });
+    expect(play('ration food lots')).toMatchObject({ exitCode: 1, output: expect.stringMatching(/has to be a number/) });
+    expect(fs.readFileSync(path.join(folder, 'game.json'), 'utf8')).toBe(before);
+}, 60000);
+
+test('screens and help show what the player would see', () => {
+    expectOk('new --seed 3 --scenario test');
+    expectOk('status', /Popular support: .* \| Happiness: .* \| Health: /);
+    expectOk('buildings', /Build: Will increase size by 1/);
+    expectOk('market', /Food market sell price/);
+    expectOk('army', /Army strength/);
+    expectOk('character', /Personal traits/);
+    expectOk('research', /Pooled research/);
+    expectOk('neighbours', /They make/);
+    expectOk('options', /You can:\n.*\n[\s\S]*You can't:/);
+    expectOk('inspect happiness --depth 2', /^happiness\nHappiness: [\s\S]*\n {8}\S/);
+    expectOk('inspect farm productivity', /^buildings\/farm\/productivity/);
+    expectOk('help', /advance/);
+    expectOk('help assign', /assign <building>/);
+    expectOk('tutorial', /How to Play[\s\S]*Struggling on the intended start/);
+}, 60000);
+
+test('names can be shortened while only one thing fits', () => {
+    const options = [{ names: ["Lumberjack's hut"], value: 1 }, { names: ['Library'], value: 2 }, { names: ['Farm', 'farm'], value: 3 }];
+    expect(findOption('lumberjack', options, 'building')).toBe(1);
+    expect(findOption('LUMBERJACKS HUT', options, 'building')).toBe(1);
+    expect(findOption('farm', options, 'building')).toBe(3);
+    expect(() => findOption('l', options, 'building')).toThrow(CliError);
+    expect(() => findOption('l', options, 'building')).toThrow(/could be: Lumberjack's hut, Library/);
+});

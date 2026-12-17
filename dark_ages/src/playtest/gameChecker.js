@@ -107,11 +107,12 @@ export class GameChecker {
             this._checkState();
         });
     }
-    nextDay() {
+    /** @param {function} [tick] goes to the next day, for a caller that has to wrap that */
+    nextDay(tick = () => this.game.gameClock.forceTick()) {
         return this._collect(() => {
             const before = takeSnapshot(this.game, this.found);
             this.recorder.start();
-            this._run('next day', () => this.game.gameClock.forceTick());
+            this._run('next day', tick);
             this.found = findVariablesAndModifiers(this.game);
             checkDayChange(this.game, before, this.recorder, this.report);
             this._checkState();

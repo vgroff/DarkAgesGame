@@ -106,6 +106,9 @@ In `src/playtest/` (see `src/playtest/knowledge.md`):
 - `inspect.test.js` — finding Variables by path, showing them as text the way their tooltips do, and repeating games from a seed
 - `randomPlay.test.js` — a few short games with random moves and all checks. `node src/playtest/run.js` plays many, and reports the problems with the shortest moves that lead to them
 
+In `src/cli/` (the command line for testers, see `src/cli/knowledge.md`):
+- `cli.test.js` — plays a short game through the command line, and checks that playing it again gives exactly the same game; mistakes, and every screen
+
 To run only specific test files:
 
 ```sh
@@ -130,6 +133,7 @@ dark_ages/
     index.js                      # ReactDOM entry point
     ai/                           # Settlement AI: who works where. Not used in the game yet (see its knowledge.md)
     playtest/                     # Checks that look for problems while the game is played, a random player, and Variables as text (see its knowledge.md)
+    cli/                          # The command line for testers: play.js, README.md (how to play) and knowledge.md
     game_logic/
       config.js                   # Global UI config (buttonVariant)
       game.js                     # Game class: top-level orchestrator; accepts scenario config
@@ -152,6 +156,7 @@ dark_ages/
       utils.js                    # titleCase, roundNumber, HTMLTooltip, CustomTooltip
       gameUI.js                   # Top-level game layout component
       hud.js                      # HUD: timer display, play/pause/next-day, treasury
+      warnings.js                 # updateWarnings(): the warning banner's warnings, and their first-time messages
       mainUI.js                   # Main panel: renders Settlement or Character view
       sidePanelUI.js              # Side panel: settlement/character navigation list
       TutorialUI.js               # In-game tutorial / how-to-play page
