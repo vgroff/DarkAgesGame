@@ -65,7 +65,22 @@ Run after every action and every day. Worth spending time on. First ideas:
 - **Odd inputs:** strange orders, extremes, doing and undoing things
 - **New player:** reports what is confusing
 
-Testers get only what a real player would: a CLI version of the in-game tutorial. They don't see the source code or these notes. Each writes a short review at the end: what happened, what was fun, what was confusing, and suspected bugs with seed and day. Reproduce a reported bug before treating it as real.
+Testers get only what a real player would: a CLI version of the in-game tutorial. They don't see the source code or these notes. Reproduce a reported bug before treating it as real.
+
+### Review
+
+Each tester writes a review at the end, with the sections below. Leave out any that don't apply.
+
+1. **Story** (50-100 words): how their character and settlement evolved, whether they think they did well, whether it was hard or easy, whether it was fun.
+2. **Potential bugs, issues and exploits**, each with the seed, the day and the actions that led to it, and what they expected instead
+3. **Difficult, unclear or annoying things**
+4. **Things they learnt that should have been clear from the start**
+5. **Things they learnt by playing that shouldn't be spelt out**, because working them out is part of the game
+6. **Suggestions and recommendations**
+
+Tell them, roughly: "Be critical and honest, not polite. The developer wants to know what is wrong with the game, and praise is only useful if it is specific. Don't pad: an empty section is better than a made-up problem. Back up claims with numbers from your game, and say when you are guessing."
+
+Sections 4 and 5 show what belongs in the tutorial and tooltips, and what should stay a discovery. Compare them between testers: what several of them list in 4 is probably a real gap.
 
 ## Data
 
