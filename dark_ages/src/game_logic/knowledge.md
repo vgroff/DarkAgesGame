@@ -126,7 +126,7 @@ Called every tick. Iterates `globalEvents` and calls `event.fire()` if `eventSho
 Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
 
 ### `addToTreasury(amount, reason)`
-Adds `amount` directly to `treasury.baseValue`. Used for **one-off, irregular income** that cannot be modelled as a standing Variable modifier — specifically: bandit tribute payments (negative), nomad robbery gold (positive). Only acts if `amount > 0` (negative amounts are handled by callers directly). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
+Adds `amount` directly to `treasury.baseValue`. Intended for **one-off, irregular income** that cannot be modelled as a standing Variable modifier, e.g. nomad robbery gold. Only acts if `amount > 0`. **BUG**: `BanditRaid` passes a negative amount for tribute, so it is silently ignored and tribute is never charged. **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
 
 Auto-sell overflow income no longer uses `addToTreasury()` — it flows through `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` → `treasury` modifier chain.
 
@@ -590,6 +590,7 @@ Duration: `[0.417, 0.5, 0.583][severity-1] × 12` → **[5, 6, 7] ticks** (was [
 
 ### `HarvestEvent`
 - Fires every year (not a `RegularSettlementEvent`)
+- **BUG**: throws every year when its bonuses are deactivated, which also loses the following day and leaves the weather modifier at its first value. See "Known Bugs" in the top-level `knowledge.md`.
 - `harvestSuccess = rollSuccess(0.7)` — 70% base success chance
 - `harvestModifier = 0.95 + 0.05 * successToNumber(result, 3)` — ranges ~0.8 to ~1.1
 - Applies `SpecificBuildingProductivityBonus` to Farm and `ChangePriceBonus` to food (inverse of harvest modifier)
@@ -689,6 +690,8 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
 ---
 
 ## `save_load.js` — Serialization
+
+> **Known not to work, and not needed yet (developer, 2026-12-17).** Do not fix unless asked. See "Save/Load System" in the top-level `knowledge.md` for why loading fails. This section describes the intended design.
 
 ### `CLASS_MAP`
 Maps class name strings to `{ constructor, hasInit }`. `hasInit: true` means `instance.init()` is called after deserialization.

@@ -545,8 +545,8 @@ Returns object with 12 research categories, each an ordered array of `Research` 
 
 ### Known Issues
 
-1. **"Bowyery and Fletching"** (military research): unlocks `WeaponMaker` again — but `WeaponMaker` is already unlocked by "Stone Weaponry". This research has no effect.
-2. **Research is not saved/loaded**: `researched` is a plain boolean on the `Research` instance; `Research` is not in `CLASS_MAP` in `save_load.js` — research progress will be lost on save/load
+1. ~~**"Bowyery and Fletching"** unlocks `WeaponMaker` again~~ — fixed in code.
+2. **Research is not saved/loaded** (save/load as a whole does not work and is not needed yet): `researched` is a plain boolean on the `Research` instance; `Research` is not in `CLASS_MAP` in `save_load.js` — research progress will be lost on save/load
 
 ---
 
@@ -715,7 +715,7 @@ Interpolates effect from full to zero over `duration` ticks:
 
 Self-removes via timer subscription that returns `false` when `durationFactor >= 1`.
 
-**Note**: `deactivate()` is a no-op — the timer callback handles removal. If the event ends before the timer fires, the modifier persists until the timer naturally expires.
+**Note**: `deactivate()` removes the modifier immediately (since commit 18dbee6). Because event `end()` deactivates its bonuses, the effect lasts only as long as the event, even if `duration` is years. It is an open question whether this is intended: see "Known Bugs" in the top-level `knowledge.md`.
 
 ### `ChangePopulationBonus` / `SpecificBuildingChangeSizeBonus`
 
