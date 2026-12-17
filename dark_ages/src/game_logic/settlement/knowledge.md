@@ -20,6 +20,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 |------|---------|
 | `settlement.js` | `Settlement` class + `SettlementComponent` (tabbed UI) |
 | `building.js` | `Building`, `ResourceBuilding`, all concrete building classes |
+| `allocation.js` | `ResourceAllocator`: when the goods of a settlement are shared out; `bankingOrder` of a tick |
 | `resource.js` | `Resource`, `ResourceStorage`, `Resources` constants |
 | `military.js` | `MilitaryUnits` static class — attack values, weapon costs, unit name lists |
 | `bonus.js` | `Bonus` hierarchy: settlement bonuses, character bonuses, temporary bonuses |
@@ -343,7 +344,7 @@ Key Variables:
 - `amount`: `Cumulator` (if cumulates) or `Variable` (if not); min=0, max=totalStorage (if storageMultiplier set)
 - `expectedExcess`: reactive `Variable` — `max(0, baseValue + supply - demand - totalStorage)`. Updated immediately whenever `amount`, `supply`, `demand`, or `totalStorage` changes (via subscriptions). Used by `Market` to compute `autoSellIncome` reactively without waiting for a timer tick.
 
-On each timer tick: `updateDemands(0)` is called to redistribute supply.
+At a tick (`ResourceAllocator` in `allocation.js`, one per settlement, order in `bankingOrder`): the population is banked and its new demand shared out → sharing stops → every storage banks what was shown → the treasury banks what was sold → everything else of that tick (events, trade agreements, happiness and health, ...) → all storages share out again, and `expectedExcess` is updated. So what is banked is exactly what was shown during the day, apart from newcomers. Anything that changes a price or a stock at a tick belongs in the default priority 0.
 Also subscribes to `supply` and `demand` changes to call `updateDemands`.
 
 ### `addDemand(name, totalDemand, idealDesiredProp, actualDesiredProp, priority)`
@@ -462,9 +463,9 @@ All military unit data lives in `MilitaryUnits` as static class members. Import 
 
 ### Catalogue of quirks
 
-Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group with the same number, with exact numbers. Planned: (a) at a tick, bank every storage before sharing out again (but after the population is banked and its new demand shared out, otherwise people eat more than there is, see `resource_flow.test.js`); (b) one allocation pass per settlement, producers before consumers. After fixing one, its `knownBug` test says so: make it a normal `test` and delete the "today" test.
+Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group with the same number, with exact numbers. Planned: (b) one allocation pass per settlement, producers before consumers. After fixing one, its `knownBug` test says so: make it a normal `test` and delete the "today" test.
 
-**1. Bugs that (a) should fix**
+**1. ~~Bugs~~, all fixed by banking every storage before sharing out again**
 1. The output of the day on which an input runs out is lost, for every building whose output comes after its input in `Resources`: all except the charcoal kiln. The input is gone.
 2. If the first of two inputs (by that order) runs out, it is used up, but the second isn't and nothing is made.
 3. The treasury banks after the storages have shared out again, so it gets the market income of the next day. Selling out 14 iron pays for tomorrow's 4. Needs the treasury to bank along with the storages.
@@ -476,8 +477,8 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 3. If using a resource changes its own supply (tools → productivity → production), used and available differ slightly, at most a few tenths of a percent. A pass needs to repeat, or use yesterday's productivity.
 
 **3. Other bugs**
-1. `expectedExcess` isn't updated when a storage fills up at a tick: 5 of 10 is sold on the first day, and also on every day after. This partly hides 1.3 for overflow.
-2. For the same reason, demolishing a full storage building sells the same goods again every day, forever.
+1. ~~`expectedExcess` isn't updated when a storage fills up at a tick.~~ Fixed, together with 1.3.
+2. ~~Demolishing a full storage building sells the same goods again every day, forever.~~ Fixed: once.
 3. Setting `amount` directly (only the starting resources of a scenario still do) doesn't share out the new stock until something else changes or the next tick.
 4. After an upgrade or downgrade the "Insufficient input" alert only updates when the number of workers changes.
 5. An upgrade or downgrade moves a building to the end of the queue for its inputs, so the order of upgrading decides who gets a scarce input.

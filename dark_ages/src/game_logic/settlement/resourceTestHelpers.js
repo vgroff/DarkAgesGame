@@ -8,6 +8,7 @@ import { Timer } from '../timer';
 import { Variable } from '../variable/variable';
 import { VariableModifier } from '../variable/modifier';
 import { max, min } from '../UIUtils';
+import { ResourceAllocator } from './allocation';
 import { Resource, Resources, ResourceStorage } from './resource';
 
 /** Call once at the top of a test file. jsdom has no object URLs, and no real time should pass. */
@@ -76,7 +77,8 @@ export const setValue = (variable, value) => variable.setNewBaseValue(value, 'te
 export function makeWorkshop({ buildings, stock = {}, storageSize = 10 }) {
     const clock = new Timer({ name: 'test clock', every: 1000 });
     const size = new Variable({ name: 'storage size', startingValue: storageSize });
-    const storages = Object.values(Resources).map(resource => new ResourceStorage({ resource, size, gameClock: clock }));
+    const allocator = new ResourceAllocator(clock);
+    const storages = Object.values(Resources).map(resource => new ResourceStorage({ resource, size, gameClock: clock, allocator }));
     const storage = resource => storages.find(s => s.resource === resource);
     storages.filter(s => s.cumulates).forEach(s => setValue(s.amount, 0));
     const built = buildings.map(([BuildingClass, workers]) => {

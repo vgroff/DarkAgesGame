@@ -130,16 +130,12 @@ describe('when nothing runs out', () => {
         for (let day = 0; day < 12; day++) {
             const shown = storages.map(storage => storage.amount.currentValue);
             const gold = game.treasury.currentValue;
-            const overflow = settlement.market.totalAutoSellIncome.currentValue;
             nextDay(village);
             storages.forEach((storage, i) => {
                 const error = Math.abs(storage.amount.baseValue - shown[i]) / Math.max(1, shown[i]);
                 expect([storage.resource.name, error < 1e-4]).toEqual([storage.resource.name, true]);
             });
-            // Overflow has its own quirks
-            if (overflow === 0 && settlement.market.totalAutoSellIncome.currentValue === 0) {
-                expect(game.treasury.baseValue).toBeCloseTo(gold);
-            }
+            expect(game.treasury.baseValue).toBeCloseTo(gold);
         }
     });
 

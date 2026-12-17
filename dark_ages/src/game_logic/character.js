@@ -11,6 +11,7 @@ import { addition, Cumulator, multiplication, Variable, VariableComponent, Varia
 import { SumAggModifier } from "./variable/sumAgg";
 import { CustomTooltip, HTMLTooltip, titleCase } from "./utils";
 import { createResearchTree, ResearchComponent } from "./settlement/research";
+import { bankingOrder } from "./settlement/allocation";
 import { Resources } from "./settlement/resource";
 import { ThemeContext } from "./theme";
 import { Logger } from "./logger";
@@ -78,7 +79,7 @@ export class Faction {
             name: "Total auto-sell overflow income", aggregate: this, keys: [["settlements"], ["market", "totalAutoSellIncome"]], type: addition
         });
         this.treasury = new Cumulator({name: 'Treasury', startingValue: 0, timer: this.gameClock,
-            timerPriority: -1, // Bank the income after the settlements have updated their storages
+            timerPriority: bankingOrder.treasury,
             modifiers: [this.totalMarketIncome, this.totalAutoSellIncome]
         });
         this.bankrupt = new Variable({name: 'bankruptcy (binary)', startingValue: 0});

@@ -6,7 +6,7 @@
  * wanted, then update or delete the test.
  *
  * Grouped by what we think of it:
- *   1. Bugs that banking every storage first should fix        (planned change "a")
+ *   1. Bugs that banking every storage first has fixed (these now test how it should work)
  *   2. Bugs that one allocation pass per settlement should fix (planned change "b")
  *   3. Bugs that neither of them fixes
  *   4. Unclear: ask Vincent
@@ -56,40 +56,34 @@ function expectNumbers(actual, expected) {
     actual.forEach((value, i) => expect(value).toBeCloseTo(expected[i], 4));
 }
 
-// ═══ 1. Bugs that banking every storage first should fix ══════════════════════
+// ═══ 1. Fixed by banking every storage first (see ResourceAllocator) ══════════
 
 describe('1. fixed by banking every storage first', () => {
-    // Why: at the tick each storage banks and shares out again before the next one banks, in the order of
-    // `Resources`. Once the input is banked, the building has nothing left and its output drops, before it is banked.
-    describe('the output of the day on which an input runs out is lost', () => {
+    // Before, each storage banked and shared out again before the next one banked. Once the input was banked, the
+    // building had nothing left, and its output dropped before that was banked.
+    describe('the output of the day on which an input runs out is kept', () => {
         const brewLastFood = () => makeWorkshop({ buildings: [[Brewery, 3]], stock: { food: 1, beer: 10 } });
 
-        test('today: 5 beer was shown, the food is gone, and there is no beer', () => {
-            const { expected, stock, clock } = brewLastFood();
-            expectNumbers([expected(food), expected(beer)], [0, 15]);
-            clock.forceTick();
-            expectNumbers([stock(food), stock(beer)], [0, 10]);
-        });
-        knownBug('the beer is there the next day', () => {
+        test('the beer is there the next day', () => {
             const { stock, clock } = brewLastFood();
             clock.forceTick();
             expectNumbers([stock(food), stock(beer)], [0, 15]);
         });
     });
 
-    describe('every building that makes something later in the list than its input loses it', () => {
-        // Every building with an accumulating output, one day of its input, and whether it loses the output
+    describe('also for every other building, whatever the order of the resources', () => {
+        // Every building with an accumulating output, one day of its input, and what it makes
         const CASES = [
-            ['Charcoal kiln', CharcoalKiln, 0, { wood: 0.9 }, coal, 3, false], // Only coal comes before its input (wood)
-            ['Brewery', Brewery, 0, { food: 0.8 }, beer, 4, true],
-            ["Stonecutter's workshop", Stonecutters, 0, { stone: 2, wood: 2 }, stoneBricks, 1, true],
-            ['Bowyer', Bowyer, 0, { wood: 0.2 }, Resources.bows, 1, true],
-            ['Toolmaker', Toolmaker, 0, { stone: 1, wood: 1 }, stoneTools, 20, true],
-            ['Blacksmith (Iron)', Toolmaker, 1, { iron: 1, coal: 2, wood: 1 }, ironTools, 20, true],
-            ['Blacksmith (Steel)', Toolmaker, 2, { iron: 1, coal: 4, wood: 1 }, steelTools, 20, true],
-            ['Stone weapon maker', WeaponMaker, 0, { stone: 0.2, wood: 0.15 }, Resources.stoneWeaponry, 1, true],
-            ['Military blacksmith (Iron)', WeaponMaker, 1, { iron: 0.5, coal: 0.5 }, ironWeaponry, 1, true],
-            ['Military blacksmith (Steel)', WeaponMaker, 2, { iron: 0.5, coal: 0.5 }, Resources.steelWeaponry, 1, true],
+            ['Charcoal kiln', CharcoalKiln, 0, { wood: 0.9 }, coal, 3],
+            ['Brewery', Brewery, 0, { food: 0.8 }, beer, 4],
+            ["Stonecutter's workshop", Stonecutters, 0, { stone: 2, wood: 2 }, stoneBricks, 1],
+            ['Bowyer', Bowyer, 0, { wood: 0.2 }, Resources.bows, 1],
+            ['Toolmaker', Toolmaker, 0, { stone: 1, wood: 1 }, stoneTools, 20],
+            ['Blacksmith (Iron)', Toolmaker, 1, { iron: 1, coal: 2, wood: 1 }, ironTools, 20],
+            ['Blacksmith (Steel)', Toolmaker, 2, { iron: 1, coal: 4, wood: 1 }, steelTools, 20],
+            ['Stone weapon maker', WeaponMaker, 0, { stone: 0.2, wood: 0.15 }, Resources.stoneWeaponry, 1],
+            ['Military blacksmith (Iron)', WeaponMaker, 1, { iron: 0.5, coal: 0.5 }, ironWeaponry, 1],
+            ['Military blacksmith (Steel)', WeaponMaker, 2, { iron: 0.5, coal: 0.5 }, Resources.steelWeaponry, 1],
         ];
         const bankLastInputs = (BuildingClass, upgrades, inputs, output) => {
             const workshop = makeWorkshop({ buildings: [[BuildingClass, 1]] });
@@ -100,37 +94,23 @@ describe('1. fixed by banking every storage first', () => {
             return { shown, banked: workshop.stock(output) };
         };
 
-        test.each(CASES)('today: %s', (_, BuildingClass, upgrades, inputs, output, amount, isLost) => {
+        test.each(CASES)('%s', (_, BuildingClass, upgrades, inputs, output, amount) => {
             const { shown, banked } = bankLastInputs(BuildingClass, upgrades, inputs, output);
-            expectNumbers([shown, banked], [amount, isLost ? 0 : amount]);
-        });
-        CASES.filter(([, , , , , , isLost]) => isLost).forEach(([name, BuildingClass, upgrades, inputs, output, amount]) => {
-            knownBug(`${name} keeps its output`, () => {
-                expect(bankLastInputs(BuildingClass, upgrades, inputs, output).banked).toBeCloseTo(amount);
-            });
+            expectNumbers([shown, banked], [amount, amount]);
         });
     });
 
-    describe('if the first of two inputs runs out, it is used up but the second is not', () => {
-        // Why: wood is banked before stone. By the time stone is banked, the workshop has stopped for lack of wood.
+    describe('if one of two inputs runs out, both are used that day', () => {
         const cutLastWood = () => makeWorkshop({ buildings: [[Stonecutters, 5]], stock: { wood: 4, stone: 100 } });
 
-        test('today: the wood is gone, no stone was used, no bricks were made', () => {
-            const { expected, stock, clock } = cutLastWood();
-            expectNumbers([expected(wood), expected(stone), expected(stoneBricks)], [0, 96, 2]);
-            clock.forceTick();
-            expectNumbers([stock(wood), stock(stone), stock(stoneBricks)], [0, 100, 0]);
-        });
-        knownBug('both inputs are used for the bricks', () => {
+        test('both inputs are used for the bricks', () => {
             const { stock, clock } = cutLastWood();
             clock.forceTick();
             expectNumbers([stock(wood), stock(stone), stock(stoneBricks)], [0, 96, 2]);
         });
     });
 
-    describe('the treasury gets the market income of the next day', () => {
-        // Why: it banks after all storages have shared out the new stock. (a) only fixes this if the treasury
-        // banks together with the storages, or at least before they share out again.
+    describe('the treasury gets the market income of the day itself', () => {
         function sellOut() {
             const village = makeQuietVillage({ stock: { iron: 10 } });
             supplyTo(village.storage(iron), 4);
@@ -139,24 +119,14 @@ describe('1. fixed by banking every storage first', () => {
             return { village, price: market.marketSellPrice.currentValue, sold: market.actualSellAmount.currentValue };
         }
 
-        test('today: 14 iron leaves, but only tomorrow\'s 4 are paid for', () => {
-            const { village, price, sold } = sellOut();
-            expect(sold).toBeCloseTo(14);
-            expect(village.game.treasury.currentValue).toBeCloseTo(1000 + 14 * price);
-            nextDay(village);
-            expect(village.storage(iron).amount.baseValue).toBeCloseTo(0);
-            expect(village.game.treasury.baseValue).toBeCloseTo(1000 + 4 * price);
-        });
-        knownBug('all 14 are paid for', () => {
+        test('all 14 are paid for', () => {
             const { village, price } = sellOut();
             nextDay(village);
             expect(village.game.treasury.baseValue).toBeCloseTo(1000 + 14 * price);
         });
     });
 
-    describe('on day 1 a shortage already hurts the production of that same day', () => {
-        // Why: on day 1 happiness and health jump to their target instead of trending. Food is banked first, people
-        // are hungry, productivity drops, and then the other storages are banked.
+    describe('on day 1, when happiness and health jump, a shortage only hurts the production of the next day', () => {
         function runDayOne() {
             const village = makeVillage({
                 population: 40, sizes: { [Farm.name]: 12, [Housing.name]: 9 }, stock: { food: 40, coal: 40 }, freezePopulation: true,
@@ -169,11 +139,7 @@ describe('1. fixed by banking every storage first', () => {
             return { shown, banked: amount.baseValue - before };
         }
 
-        test('today: less labour time than was shown', () => {
-            const { shown, banked } = runDayOne();
-            expectNumbers([shown, banked], [4.3, 1.135]);
-        });
-        knownBug('as much as was shown', () => {
+        test('as much as was shown', () => {
             const { shown, banked } = runDayOne();
             expect(banked).toBeCloseTo(shown);
         });
@@ -298,9 +264,7 @@ describe('2. fixed by one allocation pass per settlement', () => {
 // ═══ 3. Bugs that neither planned change fixes ════════════════════════════════
 
 describe('3. other bugs', () => {
-    describe('overflow is out of date once the storage is full', () => {
-        // Why: expectedExcess is updated when `amount` changes its current value. A storage that fills up at the tick was
-        // already shown as full, so nothing changes, and the last partial overflow stays.
+    describe('(fixed) overflow on the day on which the storage fills up, and after it', () => {
         const fillUp = () => {
             const { storage, clock } = makeStorage({ storageMultiplier: 100 });
             storage.oneOffSupply(95, 'test');
@@ -311,18 +275,12 @@ describe('3. other bugs', () => {
                 return overflow;
             });
         };
-        test('today: 5 of the 10 overflow on the first day, and on every day after it', () => {
-            expectNumbers(fillUp(), [5, 5, 5]);
-        });
-        // Watch out: this hides that the treasury banks the overflow of the next day. Fixing only one of them
-        // makes the first day wrong.
-        knownBug('5 on the first day, then all 10', () => {
+        test('5 on the first day, then all 10', () => {
             expectNumbers(fillUp(), [5, 10, 10]);
         });
     });
 
-    describe('demolishing a full storage building earns gold every day, forever', () => {
-        // Why: the same as above. The goods that no longer fit are gone after a day, but are sold again every day.
+    describe('(fixed) demolishing a full storage building sells what no longer fits', () => {
         function demolishStorage() {
             const village = makeQuietVillage({ stock: { iron: 300 } });
             village.building(Storage).demolish();
@@ -333,12 +291,7 @@ describe('3. other bugs', () => {
             });
             return { goods, stock: village.storage(iron).amount.baseValue };
         }
-        test('today: 100 iron too many is sold 3 times in 3 days', () => {
-            const { goods, stock } = demolishStorage();
-            expect(stock).toBe(200);
-            expectNumbers(goods, [100, 200, 300]);
-        });
-        knownBug('it is sold once', () => {
+        test('it is sold once', () => {
             expectNumbers(demolishStorage().goods, [100, 100, 100]);
         });
     });

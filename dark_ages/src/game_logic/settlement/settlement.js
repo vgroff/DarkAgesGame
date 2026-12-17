@@ -7,6 +7,7 @@ import React from 'react';
 import UIBase from '../UIBase';
 import { ThemeContext } from '../theme';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, BuildingComponent, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
+import { bankingOrder, ResourceAllocator } from './allocation.js';
 import { Resources, ResourceStorage, ResourceStorageComponent } from './resource.js';
 import { MilitaryUnits } from './military.js';
 import { SumAggModifier } from '../variable/sumAgg.js';
@@ -64,7 +65,8 @@ export class Settlement {
                 new VariableModifier({variable: this.populationSizeChange, type: multiplication}),
                 new VariableModifier({startingValue: 4, type: roundTo, customPriority: 99}),
             ],
-            timer: this.gameClock
+            timer: this.gameClock,
+            timerPriority: bankingOrder.population
         });
         this.populationSizeExternal = new Variable({owner:this, name:"population size", startingValue: 0,
             modifiers: [
@@ -76,8 +78,9 @@ export class Settlement {
         let storageBuilding = new Storage({startingSize: 1});
         this.addBuilding(storageBuilding);
         this.storageSize = storageBuilding.size;
+        const allocator = new ResourceAllocator(this.gameClock);
         this.resourceStorages = Object.entries(Resources).map(([resourceName, resource]) => {
-            return new ResourceStorage({resource: resource, size: this.storageSize, startingAmount: 0, gameClock: this.gameClock})
+            return new ResourceStorage({resource: resource, size: this.storageSize, startingAmount: 0, gameClock: this.gameClock, allocator})
         });
         this.resourceBuildings = [] // Keep resource buildings separate for jobsTaken
         this.totalJobs = new SumAggModifier(
