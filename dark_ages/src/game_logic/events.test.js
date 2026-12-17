@@ -157,3 +157,12 @@ test('the outcome of a choice is rolled once, not again when the event ends', ()
     expect(hasModifier(game.settlements[0].localLegitimacy, 'consolidated power')).toBe(true);
 });
 
+describe('tribute to bandits', () => {
+    test.each([[100, 100 - 48, 0], [10, 10 - 48, 1]])('with %i gold leaves %i', (gold, goldAfter, bankrupt) => {
+        const game = makeGame({ startingTreasury: gold });
+        choose(fireEvent(game, 'bandit raid'), 'Pay tribute (costs 48 gold)');
+        expect(game.treasury.baseValue).toBe(goldAfter);
+        expect(game.bankrupt.currentValue).toBe(bankrupt);
+    });
+});
+

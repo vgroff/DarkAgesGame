@@ -126,7 +126,7 @@ Called every tick. Iterates `globalEvents` and calls `event.fire()` if `eventSho
 Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
 
 ### `addToTreasury(amount, reason)`
-Adds `amount` directly to `treasury.baseValue`. Intended for **one-off, irregular income** that cannot be modelled as a standing Variable modifier, e.g. nomad robbery gold. Only acts if `amount > 0`. **BUG**: `BanditRaid` passes a negative amount for tribute, so it is silently ignored and tribute is never charged. **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
+Adds `amount` directly to `treasury.baseValue`. Intended for **one-off, irregular income or costs** that cannot be modelled as a standing Variable modifier, e.g. nomad robbery gold, or bandit tribute (negative `amount`, which can leave the treasury negative, i.e. bankrupt). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
 
 Auto-sell overflow income no longer uses `addToTreasury()` — it flows through `marketResource.autoSellIncome` → `market.totalAutoSellIncome` → `game.totalAutoSellIncome` → `treasury` modifier chain.
 

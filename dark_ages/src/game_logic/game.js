@@ -769,14 +769,12 @@ class Game {
     }
 
     /**
-     * Add an amount directly to the treasury base value.
-     * Used by settlements to credit auto-sold excess goods income.
-     * @param {number} amount
+     * Add an amount directly to the treasury base value, for one-off income and costs.
+     * @param {number} amount can be negative, and can leave the treasury negative (bankrupt)
      * @param {string} reason
      */
     addToTreasury(amount, reason) {
-        if (!this.treasury || amount <= 0) return;
-        Logger.debug('Treasury: one-off addition', { amount, reason, day: this.gameClock?.currentValue });
+        Logger.debug('Treasury: one-off change', { amount, reason, day: this.gameClock?.currentValue });
         this.treasury.setNewBaseValue(
             this.treasury.baseValue + amount,
             reason || 'treasury addition'

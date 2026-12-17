@@ -519,7 +519,7 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - ~~**Subscription leak.**~~ Fixed 2026-12-17: removed modifiers now unsubscribe, and `SumAggModifier` reuses its modifiers. Changing a building's workers no longer adds subscriptions and takes ~0.5ms however often it is done. The leaked duplicates had been hiding notifications lost to the depth guard, so `Variable` now notifies again until its value settles (see `variable/knowledge.md`).
 - ~~**Subscriber priority is unreliable.**~~ Fixed 2026-12-17: the default priority is 0, so the clock's priority 1000/999 subscribers run first as intended. One effect is that the day 1 population freeze now ends just before the day 2 population change instead of just after it.
 
-- **Bandit tribute is never charged**: `addToTreasury()` ignores amounts <= 0.
+
 - **Trade agreements give the player nothing**: the requested goods are added to the NPC's storage, and the offered goods disappear.
 - **NPC overflow sales are paid into the player's treasury**: income sums over all settlements. **ask**
 - **`tradeFactor` is linear**: `market.js` passes `exp: 0.75` but the modifier reads `exponent`. If corrected, guard against a negative `tradeFactor` (Blizzard), which would give NaN. **ask**
