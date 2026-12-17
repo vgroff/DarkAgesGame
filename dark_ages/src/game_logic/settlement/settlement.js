@@ -298,7 +298,7 @@ export class Settlement {
             this.removeLeader()
         }
         this.leader = leader;
-        this.bankrupt.setModifiers([new VariableModifier({variable: leader.faction.bankrupt, type: addition})]);
+        this.followFaction();
         this.army.setLeader(leader);
         this.localLegitimacy = new Variable({name: "Local legitimacy", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.leader.legitimacy, type: addition})
@@ -333,6 +333,10 @@ export class Settlement {
         // trait bonuses targeting rebellionSupport (a settlement variable) are applied to the
         // correct (newly created) Variable instance.
         this.leader.addSettlement(this);
+    }
+    /** Its market stops buying while the faction of its leader is bankrupt. Called again when the leader changes faction */
+    followFaction() {
+        this.bankrupt.setModifiers([new VariableModifier({variable: this.leader.faction.bankrupt, type: addition})]);
     }
     /** One-off income or cost, for the faction that this settlement belongs to */
     addToTreasury(amount, reason) {

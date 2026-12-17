@@ -443,6 +443,7 @@ Maps culture key → `{ allowed: Religion[], default: Religion }`:
 - `changePrivilegeTentatively(index, change)`: pauses game clock via `forceStopTimer`
 - `confirmPrivilegeChanges()`: applies `TemporaryLegitimacyBonus(-0.05, 5 years)`, unpauses
 - `updatePrivileges()`: calls `member.updateFactionTraits()` for all members
+- `Character.setFaction(faction)`: leaves the old faction (`leaveFaction`), joins the new one (`joinFaction`) with all its settlements, whose income and bankruptcy then belong to the new faction (`Settlement.followFaction()`), and swaps the faction traits. The research of the settlements stays as it was. Nothing in the game changes faction yet
 
 ### `checkTraitsComplete()`
 - Called after every `addTrait` and `removeTrait` on the player character
@@ -484,7 +485,6 @@ Tested in `faction.test.js`.
 - Names change while you type. An empty name is refused, so then the last letter stays. Names that you chose no longer follow the culture (`_nameIsDefault = false`)
 
 ### Known Issues
-- `addTrait()` throws if a trait group already has a trait — but `updateFactionTraits()` calls `removeTrait` then `addTrait` which should be safe; however if `factionTraits` is undefined on first call, `forEach` on undefined throws
 - `copyCulture(character)` / `copyReligion(character)` create new instances by finding the matching class — works but creates a fresh instance losing any runtime state
 
 ---
