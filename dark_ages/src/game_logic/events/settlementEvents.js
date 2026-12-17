@@ -1,10 +1,11 @@
 import { Logger } from "../logger";
-import { chooseRandomly, failureText, majorFailureText, majorSuccessText, rollSuccess, successText, successToNumber, successToTruthy } from "../rolling";
+import { chooseRandomly, majorSuccessText, rollSuccess, successText, successToNumber, successToQualityText, successToTruthy } from "../rolling";
 import { daysInYear, winter } from "../seasons";
 import { ChangePopulationBonus, ChangePriceBonus, CoalDemandBonus, GeneralProductivityBonus, HealthBonus, SimpleSettlementModifier, SpecificBuildingChangeSizeBonus, SpecificBuildingProductivityBonus, TemporaryGeneralProductivityBonus, TemporaryHappinessBonus, TemporaryLocalLegitimacyBonus } from "../settlement/bonus";
 import { Farm, HuntingCabin, IronMine } from "../settlement/building";
 import { Resources } from "../settlement/resource";
 import { Variable, VariableModifier, addition, max, multiplication, subtraction } from "../UIUtils";
+import { titleCase } from "../utils";
 import { ChangeEventDuration, Event, EventChoice, ProbabilisticEventChoice, TemporaryEventDisabled, getSkillChance } from "./event";
 
 /** Destroys a part of the building, rounded up: at least 1, but never more than there is. */
@@ -246,7 +247,7 @@ export class HarvestEvent extends Event {
         const harvestSuccess = this.forceGoodNextHarvest ? successText : rollSuccess(0.7);
         this.forceGoodNextHarvest = false;
         const amount = 0.95 + 0.05*successToNumber(harvestSuccess, 3); // 1.15, 1, 0.9 or 0.75
-        const quality = { [majorSuccessText]: 'Excellent', [successText]: 'Good', [failureText]: 'Poor', [majorFailureText]: 'Very Poor' }[harvestSuccess];
+        const quality = titleCase(successToQualityText(harvestSuccess)); // The same words as the top bar
         const percentage = Math.round((amount - 1) * 100);
         this.addGameMessage(`🌾 Harvest: ${quality} (farm productivity ${percentage >= 0 ? '+' : ''}${percentage}%)`);
         return {

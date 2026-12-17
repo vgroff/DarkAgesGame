@@ -13,9 +13,10 @@ import { MilitaryUnits } from '../settlement/military';
 import { VariableModifier, multiplication } from '../UIUtils';
 import { Farm, HuntingCabin, IronMine } from '../settlement/building';
 import { Resources } from '../settlement/resource';
-import { roundNumber } from '../utils';
+import { roundNumber, titleCase } from '../utils';
 import { ChangePopulationBonus } from '../settlement/bonus';
-import { getProbabilities } from '../rolling';
+import { getProbabilities, successToQualityText } from '../rolling';
+import { HarvestEvent } from './settlementEvents';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -84,6 +85,17 @@ describe('HarvestEvent', () => {
                 // Scarce food is expensive
                 expect(settlement.localPriceModifiers[Resources.food.name].currentValue).toBeCloseTo(1/expected);
             }
+        }
+    });
+
+    test('the message calls the harvest the same as the top bar', () => {
+        const game = makeGame();
+        const harvest = game.globalEvents.find(event => event instanceof HarvestEvent);
+        for (const roll of [0.01, 0.69, 0.99, 0.71]) {
+            jest.spyOn(Math, 'random').mockReturnValue(roll);
+            tick(game, 12);
+            const quality = titleCase(successToQualityText(harvest.occurrence.harvestSuccess)); // As in hud.js
+            expect(game.messageLog[game.messageLog.length - 1].text).toMatch(new RegExp(`^🌾 Harvest: ${quality} \\(`));
         }
     });
 });

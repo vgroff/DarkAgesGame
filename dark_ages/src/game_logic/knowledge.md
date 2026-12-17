@@ -614,7 +614,7 @@ Rolls a severity of 1-3 and a success roll, and calculates the damage with Varia
 - `occurrence.harvestSuccess = rollSuccess(0.7)`, shown in the HUD
 - Farm productivity is `0.95 + 0.05 * successToNumber(result, 3)`: 1.15 / 1.0 / 0.9 / 0.75 for major success / success / failure / major failure. The food price changes by the inverse
 - `forceGoodNextHarvest`: the next harvest is a success, but not a major one. For the `goodFirstYearHarvest` scenario field
-- Tells the player about it with `addGameMessage`
+- Tells the player about it with `addGameMessage`, with the same words as the top bar (`successToQualityText()`: Great, Good, Poor, Very poor)
 
 ### Bandit raid and battles (§4.4+4.5)
 
