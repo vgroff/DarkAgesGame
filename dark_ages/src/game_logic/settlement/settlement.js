@@ -281,13 +281,18 @@ export class Settlement {
 
         // §4.2 Army strength: sum of (unit count × attack value), modified by leader strategy (see setLeader)
         this.armyStrength = new Variable({ name: "Army strength", owner: this, startingValue: 0,
-            modifiers: this.resourceStorages.filter(rs => rs.resource.name in MilitaryUnits.attackValues).map(({ resource, amount }) =>
+            modifiers: this.getUnitStorages().map(({ resource, amount }) =>
                 new VariableModifier({ name: `${resource.name} attack`, type: addition, startingValue: 0, modifiers: [
                     new VariableModifier({ variable: amount, type: addition }),
                     new VariableModifier({ name: "attack value", startingValue: MilitaryUnits.attackValues[resource.name], type: multiplication })
                 ]})
             )
         });
+
+        this.soldiers = new Variable({ name: "soldiers", owner: this, startingValue: 0, modifiers: this.getUnitStorages().map(({ resource, amount }) =>
+            new VariableModifier({ name: resource.name, variable: amount, type: addition })
+        )});
+        this.populationSizeExternal.subscribe(() => this.disarmSurplusSoldiers());
 
         if (!props.leader) {
             throw Error("no leader");
@@ -394,8 +399,12 @@ export class Settlement {
         let newLeader = new Character({name: newLeaderName, culture: newLeaderCulture, religion: newLeaderReligion, gameClock: this.gameClock});
         let oldLeader = this.leader;
         this.setLeader(newLeader);
+        // The rebels take half of the gold, but none of the debt
+        const goldTaken = Math.max(0, oldLeader.faction.treasury.baseValue) / 2;
+        oldLeader.faction.addToTreasury(-goldTaken, `taken by the rebels of ${this.name}`);
+        this.addToTreasury(goldTaken, `taken from ${oldLeader.name}`);
         if (oldLeader.isPlayer) {
-            this.handleRebellion(this);
+            this.handleRebellion(this, goldTaken);
         }
         this.rebellionOngoing = false;
     }
@@ -566,8 +575,27 @@ export class Settlement {
         return null;
     }
 
+    getUnitStorages() {
+        return this.resourceStorages.filter(rs => MilitaryUnits.allUnitNames.includes(rs.resource.name));
+    }
+
+    /** If there are more soldiers than people, the weakest hand in their weapons */
+    disarmSurplusSoldiers() {
+        let surplus = this.soldiers.currentValue - this.populationSizeExternal.currentValue;
+        const attackValue = unitStorage => MilitaryUnits.attackValues[unitStorage.resource.name];
+        const weakestFirst = this.getUnitStorages().sort((a, b) => attackValue(a) - attackValue(b));
+        for (const { resource, amount } of weakestFirst) {
+            const count = Math.min(surplus, amount.baseValue);
+            if (count > 0) {
+                this.disarmSoldiers(resource, count);
+                surplus -= count;
+            }
+        }
+    }
+
     /**
      * §4.2 Arm soldiers: convert weapons → armed unit resource. armyStrength follows the number of units.
+     * There can't be more soldiers than people.
      * @param {Resource} unitResource - the unit type (e.g. Resources.ironSpears)
      * @param {number} count - number of soldiers to arm
      * @returns {boolean} true if successful
@@ -589,6 +617,10 @@ export class Settlement {
         const haveCurrentValue = weaponStorage.amount.currentValue;
         if (have < needed) {
             Logger.warn(`armSoldiers: insufficient ${weaponCostEntry.resourceName} — need ${needed}, have baseValue=${have} currentValue=${haveCurrentValue}`, { unit: unitResource.name });
+            return false;
+        }
+        if (this.soldiers.currentValue + count > this.populationSizeExternal.currentValue) {
+            Logger.warn(`armSoldiers: not enough people for ${count} more soldiers`, { unit: unitResource.name });
             return false;
         }
         weaponStorage.oneOffDemand(weaponCostEntry.amount * count, `arm ${unitResource.name}`);
@@ -1097,7 +1129,8 @@ export class SettlementComponent extends UIBase {
             <Grid item xs={12}>
                 <span style={{ fontWeight: 'bold', color: '#555' }}>Army</span><br />
                 <VariableComponent showOwner={false} variable={s.armyStrength} /><br />
-                <span style={{ fontSize: '0.75rem', color: '#666' }}>{armyStrengthSummary}</span>
+                <span style={{ fontSize: '0.75rem', color: '#666' }}>{armyStrengthSummary}</span><br />
+                <VariableComponent showOwner={false} variable={s.soldiers} description="There can't be more soldiers than people." />
             </Grid>
 
             {/* Weapon stockpiles */}
@@ -1137,7 +1170,9 @@ export class SettlementComponent extends UIBase {
                             if (!unitStorage) return null;
                             const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
                             const weaponStorage = weaponCost ? getStorage(Resources[weaponCost.resourceName]) : null;
-                            const canArm = weaponStorage && weaponStorage.amount.currentValue >= weaponCost.amount;
+                            const peopleLeft = s.populationSizeExternal.currentValue - s.soldiers.currentValue;
+                            const canArm = peopleLeft >= 1 && weaponStorage && weaponStorage.amount.currentValue >= weaponCost.amount;
+                            const canArm5 = peopleLeft >= 5 && weaponStorage && weaponStorage.amount.currentValue >= 5*weaponCost.amount;
                             const armed = Math.floor(unitStorage.amount.currentValue);
                             const attackVal = MilitaryUnits.attackValues[unitResource.name];
                             return <Grid item xs={4} key={unitResource.name} style={{ textAlign: 'center', fontSize: '0.75rem' }}>
@@ -1150,8 +1185,8 @@ export class SettlementComponent extends UIBase {
                                     onClick={() => { s.armSoldiers(unitResource, 1); this.forceUpdate(); }}
                                 >+1</button>
                                 <button
-                                    disabled={!canArm}
-                                    style={{ fontSize: '0.7rem', padding: '1px 6px', marginRight: '2px', cursor: canArm ? 'pointer' : 'not-allowed', opacity: canArm ? 1 : 0.4 }}
+                                    disabled={!canArm5}
+                                    style={{ fontSize: '0.7rem', padding: '1px 6px', marginRight: '2px', cursor: canArm5 ? 'pointer' : 'not-allowed', opacity: canArm5 ? 1 : 0.4 }}
                                     onClick={() => { s.armSoldiers(unitResource, 5); this.forceUpdate(); }}
                                 >+5</button>
                                 <button

@@ -123,7 +123,7 @@ Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog`
 
 
 
-### `handleRebellion(settlement)`
+### `handleRebellion(settlement, goldTaken)`
 Calls `addGameMessage()` with rebellion text. If `playerCharacter.settlements.length === 0`, calls `addGameMessage()` with game-over text, calls `gameClock.forceStopTimer("game over")`, and sets `isGameOver = true`.
 
 ### Known Issues
@@ -419,7 +419,7 @@ Each faction has its own gold, the player's just happens to be shown in the HUD.
 - `settlements`: getter, all settlements of all members. `settlementsChanged()` has to be called when that list changes; `Character.addSettlement()`/`removeSettlement()` do
 - `treasury`: `Cumulator` with two `SumAggModifier`s, `totalMarketIncome` and `totalAutoSellIncome`, which sum the `market` of each settlement. It has `timerPriority: -1`, so that it banks the income after the settlements have updated
 - `bankrupt`: Variable, 1 while the treasury is negative, back to 0 once it is above 0. Each settlement has its own `bankrupt` Variable that follows the one of its leader's faction, and stops market purchases
-- NPC factions start with 0 gold. After a rebellion the settlement belongs to a new faction with 0 gold: the player keeps the treasury
+- NPC factions start with 0 gold. After a rebellion the settlement belongs to a new faction, which takes half of the gold of the old one (but none of its debt)
 - `addToTreasury(amount, reason)` (also on `Settlement`, for the faction it belongs to): adds `amount` directly to `treasury.baseValue`. For **one-off income or costs** only, e.g. nomad robbery gold, or bandit tribute (negative `amount`, which can leave the treasury negative, i.e. bankrupt). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
 
 Tested in `faction.test.js`.

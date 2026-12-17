@@ -524,7 +524,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
 
 ### Minor
-- More soldiers can be armed than there are people.
 - A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members.
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.

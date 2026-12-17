@@ -107,7 +107,8 @@ totalRebellionSupport (Cumulator, min=0) += rebellionSupport each tick
 When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 - Creates a new `Character` with the same culture AND religion as the old leader (via `copyCulture` + `copyReligion`), with a culture-appropriate random name (via `getRandomCharacterName`)
 - Calls `setLeader(newLeader)` — replaces leader and re-creates support/rebellion Variables
-- If old leader was the player, calls `handleRebellion(this)`
+- The new leader's faction takes half of the old faction's gold, but none of its debt
+- If old leader was the player, calls `handleRebellion(this, goldTaken)`
 
 `localLegitimacy` = leader's `legitimacy` Variable (additive). Leader's `diplomacy` adds a scaled bonus to `support` (scale=0.1).
 
@@ -143,6 +144,7 @@ Loop: repeatedly assigns/removes 1 worker to highest-priority building until une
 ### Army Strength & Military System
 - `this.armyStrength` — `Variable` summing unit count × attack value over the storages of all unit types (so it always matches the units), modified by leader strategy via invLogit (bias=0.8, scale=0.45, speed=3, priority exponentiation+1)
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
+- `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `disarmSurplusSoldiers()` disarms the weakest
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
 - `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
 - `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population

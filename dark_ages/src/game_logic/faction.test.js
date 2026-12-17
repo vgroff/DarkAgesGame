@@ -68,7 +68,7 @@ describe('Faction treasury', () => {
         expect(bought.currentValue).toBeGreaterThan(0);
     });
 
-    test('after a rebellion the settlement trades for its new faction, and the player keeps the gold', () => {
+    test('after a rebellion the settlement trades for its new faction, which takes half of the gold', () => {
         const game = makeGame();
         const village = game.settlements[0];
         game.settlements[1].setLeader(game.playerCharacter); // So that it is not game over
@@ -81,15 +81,25 @@ describe('Faction treasury', () => {
         const rebels = village.leader.faction;
         expect(rebels === player).toBe(false);
         expect(getNames(player.settlements)).toEqual(['Village 2']);
-        expect(player.treasury.baseValue).toBe(100);
+        expect(player.treasury.baseValue).toBe(50);
         expect(player.treasury.modifiers[0].variable.currentValue).toBe(0);
-        expect(rebels.treasury.baseValue).toBe(0);
+        expect(rebels.treasury.baseValue).toBe(50);
         expect(rebels.treasury.modifiers[0].variable.currentValue).toBeCloseTo(netIncome.currentValue);
 
         game.settlements[1].addToTreasury(-150, 'test');
         expect(buyAmount.currentValue).toBeGreaterThan(0);
-        village.addToTreasury(-1, 'test');
+        village.addToTreasury(-51, 'test');
         expect(buyAmount.currentValue).toBe(0);
+    });
+
+    test('rebels do not take over any debt', () => {
+        const game = makeGame();
+        const village = game.settlements[0];
+        game.settlements[1].setLeader(game.playerCharacter);
+        village.addToTreasury(-120, 'test');
+        village.rebel();
+        expect(game.treasury.baseValue).toBe(-20);
+        expect(village.leader.faction.treasury.baseValue).toBe(0);
     });
 
     test('market income is banked every day', () => {
