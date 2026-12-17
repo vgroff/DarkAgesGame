@@ -128,11 +128,11 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 ### `_applyScenario(scenario)`
 Called at the end of the constructor when a scenario is provided. All game systems are fully wired before this runs. Steps (in order):
 
-1. **Starting resources** — for each `[resourceName, amount]` in `scenario.startingResources`, finds the matching `ResourceStorage` and calls `rs.amount.setNewBaseValue(baseValue + amount)`
-2. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
-3. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
+1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
+2. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
+3. **Starting resources** — sets the amount of each resource in `scenario.startingResources` (not on top of the default). After the upgrades, as those can destroy the old output resource
 4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `settlement.activateBonus()` for each bonus on the matching settlement research item
-5. **Pre-arm soldiers** — calls `settlement.armSoldiers(unitResource, count)` for each entry in `scenario.startingArmy` (weapon resources must already be in storage from step 1)
+5. **Pre-arm soldiers** — calls `settlement.armSoldiers(unitResource, count)` for each entry in `scenario.startingArmy` (weapon resources must already be in storage from step 3)
 6. **Player traits** — if `skipTraitSelection`, fills all 5 trait groups using `scenario.playerTraits` names (looked up case-insensitively) or falls back to first available trait in each group
 6b. **Player religion** — if `scenario.playerReligion` is set, looks up the religion class by name across all Religion subclasses and calls `playerCharacter.changeReligion(new ReligionClass())`
 7. **Bandit raid ban** — if `scenario.banditRaidBanDays !== null`, sets `banditRaidEvent.bannedUntil`
@@ -688,7 +688,7 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
 - "Go Back" button calls `logger.backOne()`
 
 ### Known Issues
-- `backOne()` pops twice from `inspects` (once explicitly, once via `setInspect`) — the history navigation is off by one
+- `backOne()` pops twice from `inspects` (once explicitly, once via `setInspect`) — the history navigation is off by one (known bug in `logger.test.js`)
 
 ---
 

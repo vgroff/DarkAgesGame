@@ -627,7 +627,7 @@ This is a design idea — the implementation approach is not specified. Ask befo
 
 9. **`Variable.defaultProps`** and **`VariableComponent.defaultProps`** are set after class definition — this is the old React pattern; modern React uses static class properties or function component defaults.
 
-10. **`VariableComponent.ingestProps()`**: if `wasSubscribed` is true and `forceSubscribe` is false, it unsubscribes but does not re-subscribe. This means if `props.variable` changes while the component is mounted, it will unsubscribe from the old variable but not subscribe to the new one until `componentDidUpdate` calls `ingestProps` with `forceSubscribe` defaulting to false — actually `componentDidUpdate` calls `ingestProps(this.props)` without the second argument, so `forceSubscribe=false`. The component will stop updating after a variable prop change. **This is the UIBase bug noted in the handwritten notes.**
+10. **`VariableComponent` with another `variable` prop**: it subscribes to the new one in `componentDidUpdate`, so after it was rendered with the old one. It shows the old one until the next render. See the known bugs in `variable_display.test.js`, which also has those of stale tooltips, `Cumulator.expectedChange` and `trendingSpeed`.
 
 11. **`SumAggModifier` with `useModifiers=false`** (known bug, discovered during unit testing): the `aggregatorCallback` returns `{ value, text }` but `AggregatorModifier.aggregate()` reads `result.explanation` (undefined), causing a "Need explanation" throw. The `useModifiers=false` path is therefore broken. `useModifiers=true` (the default) works correctly. Documented in `variable.test.js` `SumAggModifier — extended` suite.
 

@@ -585,11 +585,11 @@ For each effect in `demand.effects`, creates a Variable with the appropriate mod
 | religion | +additive (coeff=0.15, exp=0.8) | — | — |
 | entertainment | +additive (coeff=0.1, exp=0.65) | — | — |
 | dirtPathAccess | — | — | +additive (coeff=0.05, exp=0.75) + tradeFactor +additive (coeff=0.2, exp=0.4) |
-| gravelPathAccess | — | — | +additive (coeff=0.125, exp=0.75) + tradeFactor +additive (coeff=0.35, exp=0.4) |
+| gravelPathAccess | — | — | +additive (coeff=0.13, exp=0.75) + tradeFactor +additive (coeff=0.35, exp=0.4) |
 | brickRoadAccess | — | — | +additive (coeff=0.2, exp=0.75) + tradeFactor +additive (coeff=0.5, exp=0.4) |
-| stoneTools | — | — | +additive (coeff=0.2, exp=0.8) |
-| ironTools | — | — | +additive (coeff=0.3, exp=0.8) |
-| steelTools | — | — | +additive (coeff=0.4, exp=0.8) |
+| stoneTools | — | — | +additive (coeff=0.15, exp=0.8) |
+| ironTools | — | — | +additive (coeff=0.25, exp=0.8) |
+| steelTools | — | — | +additive (coeff=0.35, exp=0.8) |
 
 ### `RationingComponent`
 
@@ -656,20 +656,19 @@ Props: `name`, `bonuses`. Calls `bonus.setOrigin("terrain {name}")` on all bonus
 - LumberjacksHut productivity ×0.85
 
 **`Woodlands`**:
-- Farm productivity ×0.9
-- ConstructionSite productivity ×0.9
-- HuntingCabin productivity ×1.25, max size +3
-- Apothecary productivity ×1.35
-- LumberjacksHut productivity ×1.25
+- Farm productivity ×0.85
+- ConstructionSite productivity ×0.85
+- HuntingCabin productivity ×1.2, max size +3
+- Apothecary productivity ×1.25
+- LumberjacksHut productivity ×1.2
 
 **`Marshlands`**:
 - Adds `BogIronPit` (size 0, locked)
-- Adds `PeatBog` (size 1, unlocked)
+- Adds `PeatBog` (size 2, unlocked)
 - CoalMine max size +3
-- Farm productivity ×0.93
+- Farm productivity ×0.95
 - ConstructionSite productivity ×0.8
 - Apothecary productivity ×1.2
-- LumberjacksHut productivity ×1.25
 
 **`Mountains`**:
 - Adds `CoalMine` (size 1, unlocked)
@@ -686,7 +685,8 @@ Simple tooltip showing effect list, clicking sets Logger inspect to terrain obje
 
 ### Known Issues
 
-*(none remaining — `SpecificBuildingMaxSizeBonus` now correctly modifies `building.size.max`; `BogIronPit`, `CoalPit`, `PeatBog` are now in `CLASS_MAP`)*
+- **ask**: in the Mountains there are two coal mines, the one that every settlement has (size 0) and an extra one (size 1). Both can grow to 9. `getBuildingByName()` and scenarios only find the first.
+- **ask**: "Surface Mining" does nothing in the Woodlands and Mountains, which don't have a bog iron pit or coal pit, but is needed for "Deep Mining".
 
 ---
 

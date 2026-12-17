@@ -79,7 +79,13 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `events/events.test.js` — every event and choice on a real game: the effects, what the player reads, and when they happen
 - `events/battle.test.js` — whole battles with a fixed random seed, including the log
 - `events/eventsUI.test.js` — clicks through the pop-ups of events and battles
-- `diplomacy.test.js` — trade agreements
+- `diplomacy.test.js` — trade agreements, and which ones the NPC accepts
+- `game.test.js` — messages, game over, the first day, every field of a scenario, and whether the scenarios and difficulties are consistent
+- `character_traits.test.js` — every trait, culture, religion and privilege does what its text says and can be undone exactly; the clock waits for choices
+- `timer.test.js` (with the calendar), `rolling.test.js` (exact probabilities), `logger.test.js`, `utils.test.js` (with tooltips and themes), `UIBase.test.js` — the small helpers
+- `variable/variable_display.test.js` — what the player sees of a Variable and in its tooltip
+- `ScenarioSelectUI.test.js`, `TutorialUI.test.js`, `../App.test.js` — light tests that click through the first screen, the tutorial and the app
+- `settlement/market.test.js`, `settlement/research.test.js`, `settlement/rationing.test.js`, `settlement/terrain.test.js` — the rules of each, and that everything does what its text says
 - `faction.test.js` — faction treasuries, bankruptcy and privileges
 - `settlement/building.test.js` — upgrades, downgrades and the buttons of buildings
 - `settlement/bonus.test.js` — applies every bonus class to two targets at once, and undoes it on each of them separately
@@ -204,7 +210,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 |-------|------|-------------|
 | `startingPopulation` | number | Player settlement starting population (default 37) |
 | `startingTreasury` | number | Starting gold (default 10) |
-| `startingResources` | `{[resourceName]: number}` | Extra resources added to player settlement |
+| `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default) |
 | `startingBuildingSizes` | `{[buildingName]: number}` | Force building sizes (uses building `.name` static strings) |
 | `startingBuildingUpgrades` | `{[buildingName]: number}` | Force upgrades by index (0 = first upgrade) |
 | `startingArmy` | `{[unitResourceName]: number}` | Pre-arm soldiers (weapon resources must be in `startingResources`) |
@@ -550,10 +556,22 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 - **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
 
+- **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
+- **The NPC accepts the wrong trades** (**ask**): the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
+- **The player is shown wrong chances if a skill pushes them above 100% or below 0%**: `getProbabilities()` limits the chance to 0-1 and `rollSuccess()` doesn't. At 150%, a major success is shown as 33% but is 49.5%. In `rolling.test.js`.
+
 ### Minor
-- **In a production build, forcing one event on day 1 forces all of them** (`npm start` is fine). `forceEventsOnDayOne` uses the names of the classes, and the build shortens those to the same letter. Use something other than `constructor.name` there, e.g. a static id.
+- A tooltip can be out of date: if the base value of a Variable changes but the result doesn't, it still shows the old base value (e.g. changing how much to buy while bankrupt). In `variable/variable_display.test.js`, like the next four.
+- The "(+5)" of a `Cumulator` is wrong if its base value changes while it stays at its maximum, and is 0 at first if it is created with modifiers.
+- A `TrendingVariable` with only `trendingSpeed` goes down slowly but up at once. Happiness and health have two speeds, so only the tutorial uses this.
+- A `VariableComponent` that gets another Variable keeps showing the old one until it is rendered again, e.g. for up to half a second after choosing another settlement.
+- On the first day, health doesn't jump all the way when rations change (1.315 instead of 1.375), until the next day. In `game.test.js`.
+- In a Custom Scenario, buildings that the preset doesn't mention (library, hunting cabin) are shown as "None" but have size 1, and the slider of the hunting cabin goes to 6 where the maximum is 3. In `ScenarioSelectUI.test.js`.
+- The description of the Marshlands says "good for lumber", but that bonus was removed. In `settlement/terrain.test.js`.
+- `Timer.unforceStopTimer()` with a reason that isn't there makes a running clock tick twice as fast. Nothing does this now. In `timer.test.js`.
+- **In a production build, forcing one event on day 1 forces all of them, and the chosen terrain is ignored** (`npm start` is fine). `forceEventsOnDayOne` and `TERRAIN_OPTIONS` use the names of the classes, and the build shortens those to the same letter. No terrain is recognised then, so the player always gets Marshlands. Use something other than the name of a class there, e.g. a static id.
 - If two things force the clock to stop at the same time, it doesn't start again by itself after both are done: the player has to press play.
-- A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members.
+- A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members. Changing to another faction later throws too, as the traits of the old one are removed twice (in `character_traits.test.js`).
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
 - After an upgrade or downgrade that changes a building's inputs, the "Insufficient input resources" alert still listens to the old inputs. It only corrects itself when the number of workers changes.
 - `src/ai/jobAllocator.js` ignores a building's `efficiency`, so after the "Using the shavings" research it overestimates the wood that a charcoal kiln needs.
