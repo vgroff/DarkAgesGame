@@ -4,7 +4,7 @@ import { DraggableModal } from "../DraggableModal";
 import { playerActions } from "../playerActions";
 import { failureText, majorSuccessText, successText } from "../rolling";
 import { VariableComponent } from "../UIUtils";
-import { HTMLTooltip } from "../utils";
+import { HTMLTooltip, roundNumber } from "../utils";
 import { RaidReport, ReportPanel } from "./RaidReport";
 
 const grey = { color: '#888' };
@@ -100,8 +100,9 @@ function BattleReport({ battle: { playerWon, playerFled, report: { casualties, d
             <span style={{ color: '#c62828' }}>⚰ {dead} killed</span>{separator}
             <span style={{ color: '#b26a00' }}>🩹 {injured} injured (will recover)</span>{separator}
             <span style={{ color: '#555' }}>{casualties} total casualties</span>
-            {weapons.map(({ name, recovered, broken }) =>
-                <div key={name} style={{ marginTop: '4px' }}>⚒ {name} of the dead: {recovered} recovered, {broken} broken</div>)}
+            {weapons.map(({ name, recovered, broken, didNotFit }) =>
+                <div key={name} style={{ marginTop: '4px' }}>⚒ {name} of the dead: {recovered} recovered, {broken} broken
+                    {didNotFit > 0 && ` (${roundNumber(didNotFit)} did not fit in the storage, and are sold as far as the trade limit allows)`}</div>)}
         </ReportPanel>}
         {casualties === 0 && playerWon && <div style={{ fontSize: '13px', color: '#2e7d32', marginBottom: '10px' }}>
             No casualties — your forces emerged unscathed!

@@ -100,11 +100,12 @@ export class ResourceStorage {
     /**
      * Goods that arrive from elsewhere. What fits is stored. The rest is there for one day, like what is made that day:
      * it can be used, and what is left is overflow, which is sold.
+     * @returns what didn't fit in the storage
      */
     deliver(amount, explanation) {
         const room = this.resource.storageMultiplier ? Math.max(0, this.totalStorage.currentValue - this.amount.baseValue) : Infinity;
         this.oneOffSupply(Math.min(amount, room), explanation);
-        if (amount <= room) return;
+        if (amount <= room) return 0;
         const doesNotFit = new Variable({ name: `${explanation}, what did not fit`, startingValue: amount - room });
         this.addSupply(doesNotFit);
         const today = this.gameClock.currentValue;
@@ -113,6 +114,7 @@ export class ResourceStorage {
             this.removeSupply(doesNotFit);
             return false; // Unsubscribes
         }, bankingOrder.treasury, 'end of a delivery'); // When all storages have banked it
+        return amount - room;
     }
     updateExpectedExcess() {
         if (this.allocator.isBanking || this.allocator.isSharing || !this.cumulates || !this.resource.storageMultiplier) {

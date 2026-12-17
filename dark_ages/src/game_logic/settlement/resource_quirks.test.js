@@ -414,14 +414,13 @@ describe('4. unclear', () => {
         });
     });
 
-    test('weapons of disarmed soldiers that do not fit are lost', () => {
-        // Why: only trade agreements use deliver(), the rest uses oneOffSupply()
+    test('(decided) weapons of disarmed soldiers that do not fit are sold too', () => {
         const { storage, settlement, marketFor } = makeQuietVillage({ stock: { ironWeaponry: 5 } });
         settlement.armSoldiers(ironSpears, 5);
         storage(ironWeaponry).oneOffSupply(98, 'test'); // There is room for 100
         settlement.disarmSoldiers(ironSpears, 5);
         expect(storage(ironWeaponry).amount.baseValue).toBe(100);
-        expectNumbers(readSalesOf(marketFor(ironWeaponry)), [0, 0]);
+        expectNumbers(readSalesOf(marketFor(ironWeaponry)), [3, 0]);
     });
 
     describe('(decided) overflow is sold, but it counts for the trade limit', () => {
