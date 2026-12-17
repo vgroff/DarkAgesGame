@@ -5,7 +5,7 @@
  * `where` says where it is described: "quirk 1.3" is in the catalogue of quirks in game_logic/settlement/knowledge.md,
  * "Known Bugs" is in the knowledge.md of dark_ages, and "here" means that these checks found it.
  */
-import { NEW_NUMBERS } from './changeChecks';
+import { GROWTH_TOO, NEW_NUMBERS, NO_SPACE } from './changeChecks';
 
 export const KNOWN_PROBLEMS = [
     {
@@ -36,8 +36,7 @@ export const KNOWN_PROBLEMS = [
     {
         id: 'growth counted twice', where: 'Known Bugs, ChangePopulationBonus',
         description: 'When an event adds or kills people, the growth of that day is added as well.',
-        matches: ({ check, about, actual, expected }) => ['effect size', 'promised cost'].includes(check) && /^(population change|change of population)/.test(about)
-            && typeof expected === 'number' && expected !== 0 && Math.abs(actual - expected) < Math.max(1, 0.05 * Math.abs(expected)),
+        matches: ({ check, explanation }) => ['effect size', 'promised cost'].includes(check) && explanation.includes(GROWTH_TOO),
     },
     {
         id: 'tooltip not refreshed', where: 'here',
@@ -46,13 +45,34 @@ export const KNOWN_PROBLEMS = [
     },
     {
         id: 'effects multiply each other', where: 'here',
-        description: 'Modifiers of happiness, health, legitimacy and the skills are applied in the order in which they were added. So "changed by 0.2" is multiplied by what comes after it, and "changed by -5%" is only 5% of what came before it.',
-        matches: ({ check, about }) => check === 'effect size' && /^effect of .* on (\S+ \d\/)?(leader\/)?(happiness|health|local legitimacy|legitimacy|strategy|diplomacy|administration)( in %)?$/.test(about),
+        description: 'Modifiers of happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added. So "changed by 0.2" is multiplied by what comes after it, and "changed by -5%" is only 5% of what came before it.',
+        matches: ({ check, about }) => check === 'effect size' && /^effect of .* on (\S+ \d\/)?(leader\/)?(happiness|health|local legitimacy|legitimacy|strategy|diplomacy|administration|trade factor|rations\/[\w ]+\/ideal)( in %)?$/.test(about),
     },
     {
         id: 'two coal mines', where: 'here',
-        description: 'Every settlement has a coal mine, and the Mountains add another one. Looking it up by name only finds the first, so bonuses for the maximum size and the like work differently for the two.',
+        description: 'Every settlement has a coal mine, and the Mountains add another one. Looking it up by name only finds the first one, so an event that changes the size of the coal mine only changes that one.',
         matches: ({ check, about }) => check === 'building' && about.endsWith('coal mine'),
+    },
+    {
+        id: 'negative population', where: 'here',
+        description: 'Events can kill more people than there are, or someone starves from a population of almost 0.',
+        matches: ({ check, about, actual, expected }) => ['people', 'army'].includes(check)
+            && ((about.endsWith('population') && actual < 0) || (about.endsWith('housed + homeless') && expected < 0) || /the population, -/.test(expected)),
+    },
+    {
+        id: 'old change of a stock', where: 'here',
+        description: 'The change behind a stock, e.g. "(+5)", is only calculated again when the stock at the end of the day changes. After paying for something it can stay the same (full, or 0), and then the old change is still there.',
+        matches: ({ check }) => check === 'expected change',
+    },
+    {
+        id: 'starting goods not shared out', where: 'here',
+        description: 'The goods that a scenario starts with do not count yet for the rations and buildings of the first day.',
+        matches: ({ check, day }) => check === 'shares of goods' && day === 0,
+    },
+    {
+        id: 'goods lost without saying so', where: 'quirks 4.8 and 4.9, here for the missing text',
+        description: 'What does not fit in the storage is lost, e.g. after a downgrade, or the weapon of a soldier who is disarmed. No text says so.',
+        matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
     },
 ];
 

@@ -98,10 +98,11 @@ export class GameChecker {
     nextDay() {
         return this._collect(() => {
             const before = takeSnapshot(this.game, this.found);
+            const wasSettled = this.isSettled && this.unsettled.size === 0;
             this.recorder.start();
             this._run('next day', () => this.game.gameClock.forceTick());
             this.found = findVariablesAndModifiers(this.game);
-            checkDayChange(this.game, before, this.recorder, this.report);
+            checkDayChange(this.game, before, this.recorder, this.report, wasSettled && this.isSettled);
             this._checkState();
             if (this.checksScreens) checkScreens(this.game, this.report);
         });

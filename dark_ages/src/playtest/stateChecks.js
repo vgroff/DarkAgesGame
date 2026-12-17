@@ -10,7 +10,22 @@ import { applyModifier, expectedValue } from './gameObjects';
 import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
 
-const MAX_UNSETTLED = 0.1; // How far off, as a proportion, a Variable may be if a circle didn't settle
+/**
+ * If Variables that change each other in a circle didn't settle, what follows from them may be this far off, as a
+ * proportion (or 1, for small numbers), until it is right again.
+ */
+export const MAX_UNSETTLED = 0.1;
+
+/** Whether it is as expected, or only a bit off because a circle didn't settle. Remembers that for `key` in `unsettled`. */
+function isSettling(key, actual, expected, proportion, absolute, { isSettled, unsettled }) {
+    if (isClose(actual, expected, proportion, absolute)) {
+        unsettled.delete(key);
+        return true;
+    }
+    if ((isSettled && !unsettled.has(key)) || !isClose(actual, expected, MAX_UNSETTLED, 1)) return false;
+    unsettled.add(key); // It may catch up on one of the next days
+    return true;
+}
 
 /** Which settlement it is about: the first one has no prefix, like in variablePaths.js */
 const nameOf = (game, settlement) => game.settlements[0] === settlement ? '' : `${settlement.name}/`;
@@ -34,7 +49,7 @@ export function checkNumbers(game, { variables, modifiers }, report) {
 }
 
 /** Every Variable has the value that follows from its base value and modifiers, and is within its limits. */
-export function checkVariables(game, { variables }, report, { isSettled, unsettled }) {
+export function checkVariables(game, { variables }, report, progress) {
     for (const variable of variables) {
         const value = variable.currentValue;
         if (!Number.isFinite(value)) continue; // Reported by checkNumbers()
@@ -46,11 +61,7 @@ export function checkVariables(game, { variables }, report, { isSettled, unsettl
             continue;
         }
         const tolerance = variable instanceof TrendingVariable ? 2e-3 : 1e-3; // Trending ones are rounded to 3 decimals
-        if (isClose(value, expected, 1e-3, tolerance)) {
-            unsettled.delete(variable);
-        } else if ((!isSettled || unsettled.has(variable)) && isClose(value, expected, MAX_UNSETTLED, 1)) {
-            unsettled.add(variable); // It may catch up on one of the next days
-        } else {
+        if (!isSettling(variable, value, expected, 1e-3, tolerance, progress)) {
             report({ check: 'outdated value', severity: 'error', about: describeVariable(game, variable), actual: value, expected, explanation: 'It does not match its own base value and modifiers.' });
         }
         const { min, max } = variable;
@@ -170,7 +181,7 @@ export function checkArmy(game, found, report) {
 }
 
 /** Stock, storage space, and whether the available goods are shared out according to the priorities. */
-export function checkStorages(game, found, report) {
+export function checkStorages(game, found, report, progress) {
     for (const settlement of game.settlements) {
         for (const storage of settlement.resourceStorages) {
             const { resource, amount, demands, cumulates } = storage;
@@ -184,7 +195,7 @@ export function checkStorages(game, found, report) {
             const supply = storage.supply.variable.currentValue;
             const available = (cumulates ? amount.baseValue : 0) + supply;
             const used = storage.demand.variable.currentValue;
-            if (used > available && !isClose(used, available, 1e-3, 0.01)) {
+            if (used > available && !isSettling(storage, used, available, 1e-3, 0.01, progress)) {
                 report({ check: 'goods from nothing', severity: 'error', about, actual: used, expected: `at most ${available}`, explanation: 'More is used today than there is.' });
             }
             if (supply < -1e-6) report({ check: 'negative production', severity: 'error', about, actual: supply, expected: 'at least 0' });
@@ -194,7 +205,7 @@ export function checkStorages(game, found, report) {
                 const demand = totalDemand.currentValue * actualDesiredProp.currentValue;
                 const given = totalDemand.currentValue * actualDesiredPropFulfilled.currentValue;
                 const expected = Math.min(demand, Math.max(0, left));
-                if (!isClose(given, expected, 1e-2, 0.02)) {
+                if (!isSettling(totalDemand, given, expected, 1e-2, 0.02, progress)) {
                     report({
                         check: 'shares of goods', severity: 'error', about: `${about} for ${totalDemand.name}`, actual: given, expected,
                         explanation: `Wants ${demand.toFixed(2)}, and those with a higher priority left ${left.toFixed(2)}.`,
@@ -238,7 +249,7 @@ export function checkBuildings(game, found, report) {
 }
 
 /** Each building uses as much as its output needs. The numbers of today, see checkDayChange() for what is really used. */
-export function checkRecipes(game, found, report) {
+export function checkRecipes(game, found, report, progress) {
     for (const settlement of game.settlements) {
         for (const building of settlement.resourceBuildings) {
             const output = building.totalProduction.currentValue;
@@ -248,7 +259,7 @@ export function checkRecipes(game, found, report) {
                 if (!demand) continue; // Reported by checkBuildings()
                 const used = demand.totalDemand.currentValue * demand.actualDesiredPropFulfilled.currentValue;
                 const needed = output * multiplier / building.efficiency.currentValue;
-                if (!isClose(used, needed, 1e-2, 0.02)) {
+                if (!isSettling(demand, used, needed, 1e-2, 0.02, progress)) {
                     report({
                         check: used < needed ? 'output without input' : 'input without output', severity: 'error',
                         about: `${resource.name} for the ${nameOf(game, settlement)}${building.name}`, actual: used, expected: needed,

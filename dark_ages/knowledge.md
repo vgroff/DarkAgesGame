@@ -93,6 +93,11 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `settlement/resource_flow.test.js` — real games over many days: all goods are accounted for, and the order of clicks doesn't matter
 - `settlement/resource_quirks.test.js` — odd behaviour of the resource system as it is today, with exact numbers, and known bugs (see the catalogue in `settlement/knowledge.md`)
 
+In `src/playtest/` (see `src/playtest/knowledge.md`):
+- `checks.test.js` — breaks a game on purpose, once for every automatic check, to show that the check notices it
+- `inspect.test.js` — finding Variables by path, showing them as text the way their tooltips do, and repeating games from a seed
+- `randomPlay.test.js` — a few short games with random moves and all checks. `node src/playtest/run.js` plays many, and reports the problems with the shortest moves that lead to them
+
 To run only specific test files:
 
 ```sh
@@ -124,6 +129,7 @@ dark_ages/
       geneticAlgorithm.js         # runGA() — tunes AI params via genetic algorithm
       index.js                    # Re-export barrel
       knowledge.md                # AI assistant notes for the AI module
+    playtest/                     # Checks that look for problems while the game is played, a random player, and Variables as text (see its knowledge.md)
     game_logic/
       config.js                   # Global UI config (buttonVariant)
       game.js                     # Game class: top-level orchestrator; accepts scenario config

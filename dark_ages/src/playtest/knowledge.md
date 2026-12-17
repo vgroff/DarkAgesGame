@@ -1,0 +1,57 @@
+# Playtest checks
+
+Checks that look for anything wrong while the game is played without its UI, by random moves or by an LLM. Nothing here is part of the game, and nothing here changes it. The plan behind this is in `plans/playtesting/design.md`.
+
+## Playing with checks
+
+```js
+const checker = new GameChecker(game);
+checker.act(move, move.run);  // move = prepareMove(game, { type: 'build', building: 'farm' })
+checker.nextDay();
+checker.detach();
+```
+
+`act()` and `nextDay()` return the problems that just started: `{ check, severity, about, actual, expected, explanation, day, known }`. `formatProblem()` makes a line of text of one.
+
+Severities: `error` should never happen, `warning` probably shouldn't, `text` means that the game tells the player something untrue or unclear.
+
+## Files
+
+- `gameChecker.js`: runs everything below after each action and day, and reports each problem when it starts
+- `stateChecks.js`: the game as it is now
+  - numbers: NaN or infinite, outside their limits, different from their own base value and modifiers
+  - people, workers, jobs, homes, soldiers, army strength
+  - stock: negative, more than fits, used without being there, not shared out by priority
+  - buildings: where the output goes, inputs that don't match the output
+  - prices, tooltips with old lines, a clock that is stopped by nothing
+- `changeChecks.js`: what a day or an action changed
+  - the new day starts with what the evening before promised
+  - goods and money only change by what is produced, used, traded, or one-off
+  - an action costs what its text says. If refused it changes nothing, if allowed it changes something.
+- `effectChecks.js`: effects of traits, research and events are as big and last as long as their text says, and are mentioned at all
+- `textChecks.js`: every screen, tooltip and event text, for `undefined`, `NaN`, `[object Object]` and impossible chances
+- `knownProblems.js`: **problems that were looked at already**. They are still found, but marked. Remove an entry once it is fixed. Don't add one to get a test to pass without working out what it is.
+- `gameObjects.js`: finds all Variables of a game, and works out again what they should be
+- `tooltip.js`: the real UI components as plain text. `inspectVariable(variable, { depth })` shows a Variable with its tooltip and the tooltips inside it
+- `variablePaths.js`: names for Variables: `findVariable(game, 'buildings/farm/productivity')`, `searchPaths(game, 'farm')`, `listVariables(game)`
+- `moves.js`: `playerActions` with names instead of objects, so that a list of moves can be saved and played again. A new player action needs an entry here, or it is never tried.
+- `randomPlayer.js`: plays a game from a seed, plays it again, and shortens a list of moves to those that are needed for a problem
+- `problemReport.js`, `randomPlay.test.js`, `run.js`: many games and their report
+
+## Playing many random games
+
+```sh
+node src/playtest/run.js --seeds 40 --days 60
+```
+
+This takes about 5 seconds per game of 5 years, and then up to a few minutes per new problem to find the shortest list of moves. The result is in `src/playtest/tmp/report.txt` (not in git). It uses one process at a time, with a new one for every 10 games. Memory stays at about 300 MB: finished games are cleaned up.
+
+The same seed always gives the same game, until the code of the game changes.
+
+## Good to know
+
+- **Variables that don't settle are fine.** Food, happiness, productivity and population change each other in a circle, and the game stops calculating after 10 rounds. Values up to 10% off are accepted when that happens, until they match again. Only an action or day of more than 2 seconds is reported.
+- The numbers that the checks compare have a small tolerance (usually 0.1%), because `Variable` ignores changes below 0.002%.
+- `GameChecker` wraps a few methods of the game's objects (`aggregate`, `oneOffDemand`, `activate`...) to see what happens in the middle of a day. `detach()` puts them back.
+- The screens are read once a day, as that is the slowest part. Use `new GameChecker(game, { checkScreens: false })` to leave them out.
+- `checks.test.js` breaks the game on purpose, once for every check. Do that for a new check as well.

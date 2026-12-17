@@ -3,9 +3,12 @@
  */
 import { Cumulator } from '../game_logic/UIUtils';
 import { isClose } from './problem';
+import { MAX_UNSETTLED } from './stateChecks';
 import { describeVariable } from './variablePaths';
 
 export const NEW_NUMBERS = 'It already used numbers of the new day';
+export const GROWTH_TOO = 'The difference is the growth of that day';
+export const NO_SPACE = 'The storage is full, so the rest is lost';
 
 const getTreasuries = game => [...new Set(game.settlements.map(settlement => settlement.leader.faction.treasury))];
 const readModifiers = ({ modifiers }) => ({ supplies: modifiers.filter(({ variable }) => variable).map(({ variable }) => ({ variable, amount: variable.currentValue })) });
@@ -127,7 +130,8 @@ function readOtherState(game) {
 
 // ─── A day ────────────────────────────────────────────────────────────────────
 
-export function checkDayChange(game, before, recorder, report) {
+/** @param {boolean} isSettled false if Variables that change each other in a circle were still a bit off, see stateChecks.js */
+export function checkDayChange(game, before, recorder, report, isSettled) {
     const day = game.gameClock.currentValue;
     const expectedDay = before.day + (before.isStopped ? 0 : 1);
     if (day !== expectedDay) report({ check: 'clock', severity: 'error', about: 'day', actual: day, expected: expectedDay });
@@ -158,7 +162,7 @@ export function checkDayChange(game, before, recorder, report) {
             });
         }
     }
-    game.settlements.forEach(settlement => checkGoodsOfTheDay(game, settlement, recorder.bankings, report));
+    game.settlements.forEach(settlement => checkGoodsOfTheDay(game, settlement, recorder.bankings, report, isSettled));
     checkMoneyOfTheDay(game, recorder.bankings, report);
 }
 
@@ -176,7 +180,8 @@ function describeCause(game, { from, supplies = [], demands = [] }, evening, eve
 }
 
 /** Stock changes by exactly what goes in and out, and each building really used the inputs for the output that arrived. */
-function checkGoodsOfTheDay(game, settlement, bankings, report) {
+function checkGoodsOfTheDay(game, settlement, bankings, report, isSettled) {
+    const tolerance = isSettled ? 0 : MAX_UNSETTLED;
     const prefix = settlement === game.settlements[0] ? '' : `${settlement.name}/`;
     const getBanking = resource => bankings.get(settlement.resourceStorages.find(storage => storage.resource === resource).amount);
     for (const { resource, amount } of settlement.resourceStorages) {
@@ -184,7 +189,7 @@ function checkGoodsOfTheDay(game, settlement, bankings, report) {
         if (!banking) continue;
         const { from, to, supplies, demands, space } = banking;
         const expected = Math.min(space, from + sum(supplies) - sum(demands));
-        if (!isClose(to, expected, 2e-3, 0.02)) {
+        if (!isClose(to, expected, 2e-3, Math.max(0.02, tolerance * sum(demands)))) {
             report({
                 check: 'goods conservation', severity: 'error', about: `${prefix}${resource.name} at the end of the day`, actual: to, expected,
                 explanation: `Started with ${from.toFixed(2)}, ${sum(supplies).toFixed(2)} made or bought, ${sum(demands).toFixed(2)} used or sold, space for ${space}.`,
@@ -200,7 +205,7 @@ function checkGoodsOfTheDay(game, settlement, bankings, report) {
             const taken = input && input.demands.find(({ variable }) => variable.owner === building);
             if (!taken) continue;
             const needed = arrived.amount * multiplier / building.efficiency.currentValue;
-            if (!isClose(taken.amount, needed, 2e-2, 0.02)) {
+            if (!isClose(taken.amount, needed, Math.max(2e-2, tolerance), 0.02)) {
                 report({
                     check: taken.amount < needed ? 'output without input' : 'input without output', severity: 'error',
                     about: `${resource.name} used up by the ${prefix}${building.name} at the end of the day`, actual: taken.amount, expected: needed,
@@ -278,6 +283,11 @@ export function checkAction(game, before, action, found, report) {
     if (action.changes) checkPromisedChanges(game, before, action, report);
 }
 
+/** Says so if the growth of the population that day explains the difference. */
+export const describeGrowth = (difference, growth) => (
+    growth !== 0 && isClose(difference, growth, 1e-2, 5e-3) ? ` ${GROWTH_TOO}, ${growth.toFixed(2)}.` : ''
+);
+
 function checkPromisedChanges(game, before, { name: actionName, changes }, report) {
     const [settlement] = game.settlements;
     const stocks = new Map([
@@ -286,12 +296,15 @@ function checkPromisedChanges(game, before, { name: actionName, changes }, repor
         ['population', settlement.populationSizeInternal],
     ]);
     for (const [name, variable] of stocks) {
-        const actual = variable.baseValue - before.values.get(variable).base;
+        const { base, current } = before.values.get(variable);
+        const actual = variable.baseValue - base;
         const promised = changes[name] || 0;
+        const growth = name === 'population' ? current - base : 0;
         if (!isClose(actual, promised, 1e-3, 5e-3)) {
+            const isFull = actual < promised && variable.max && isClose(variable.baseValue, variable.max.currentValue);
             report({
                 check: 'promised cost', severity: 'text', about: `change of ${name} by "${actionName}"`, actual, expected: promised,
-                explanation: promised === 0 ? 'No text mentions it.' : 'According to the text.',
+                explanation: (promised === 0 ? 'No text mentions it.' : 'According to the text.') + (isFull ? ` ${NO_SPACE}.` : '') + describeGrowth(actual - promised, growth),
             });
         }
     }

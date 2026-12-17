@@ -4,6 +4,7 @@
  */
 import { Variable } from '../game_logic/UIUtils';
 import { ActiveBonuses } from '../game_logic/settlement/bonus';
+import { describeGrowth } from './changeChecks';
 import { valueFromModifiers } from './gameObjects';
 import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
@@ -75,7 +76,8 @@ export class EffectTracker {
 
     _activate(owner, bonus) {
         const modifiersBefore = new Map(getTargets(owner).map(variable => [variable, variable.modifiers]));
-        const populationBefore = owner.populationSizeInternal && owner.populationSizeInternal.baseValue;
+        const population = owner.populationSizeInternal;
+        const [populationBefore, growth] = population ? [population.baseValue, population.currentValue - population.baseValue] : [];
         const buildingBefore = bonus.buildingName && owner.getBuildingByName(bonus.buildingName);
         const sizeBefore = buildingBefore && buildingBefore.size.currentValue;
 
@@ -91,17 +93,17 @@ export class EffectTracker {
             this._checkSize(text, bonus, variable, modifier);
         }
         if (text.startsWith('Change population')) {
-            this._compare(`population change by "${bonus.name}"`, owner.populationSizeInternal.baseValue - populationBefore, text);
+            this._compare(`population change by "${bonus.name}"`, population.baseValue - populationBefore, text, growth);
         } else if (text.startsWith('Change size')) {
             this._compare(`change of the size of the ${bonus.buildingName} by "${bonus.name}"`, buildingBefore.size.currentValue - sizeBefore, text);
         } else if (bonus.buildingName && !buildingBefore) {
             this.report({ check: 'effect', severity: 'text', about: `"${text}"`, actual: 'no effect, as there is no such building here', expected: 'an effect' });
         }
     }
-    _compare(about, actual, text) {
+    _compare(about, actual, text, growth = 0) {
         const expected = readPromise(text).number;
         if (!isClose(actual, expected, 1e-3, 5e-3)) {
-            this.report({ check: 'effect size', severity: 'text', about, actual, expected, explanation: `It says "${text.trim()}".` });
+            this.report({ check: 'effect size', severity: 'text', about, actual, expected, explanation: `It says "${text.trim()}".${describeGrowth(actual - expected, growth)}` });
         }
     }
     /** What the modifier really does to the Variable (the value it trends to), compared with the text. */
