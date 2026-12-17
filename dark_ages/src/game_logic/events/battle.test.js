@@ -4,9 +4,9 @@
  * Fights whole battles against bandits with a fixed random seed, and compares everything that the player gets to read.
  */
 
-import Game from './game';
-import { MilitaryUnits } from './settlement/military';
-import { roundNumber } from './utils';
+import Game from '../game';
+import { MilitaryUnits } from '../settlement/military';
+import { roundNumber } from '../utils';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';

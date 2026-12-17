@@ -7,13 +7,13 @@
 
 import React from 'react';
 import { render, screen, fireEvent as fireClick } from '@testing-library/react';
-import Game from './game';
-import { EventComponent } from './events';
-import { MilitaryUnits } from './settlement/military';
-import { VariableModifier, multiplication } from './UIUtils';
-import { Farm, HuntingCabin, IronMine } from './settlement/building';
-import { Resources } from './settlement/resource';
-import { roundNumber } from './utils';
+import Game from '../game';
+import { EventComponent } from './index';
+import { MilitaryUnits } from '../settlement/military';
+import { VariableModifier, multiplication } from '../UIUtils';
+import { Farm, HuntingCabin, IronMine } from '../settlement/building';
+import { Resources } from '../settlement/resource';
+import { roundNumber } from '../utils';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';

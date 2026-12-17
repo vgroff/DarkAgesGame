@@ -16,7 +16,7 @@ import { ActiveBonuses, SettlementBonus } from './bonus.js';
 import { Market, MarketResourceComponent } from './market.js';
 import { seasonToTempFactor } from '../seasons.js';
 import { TerrainComponent } from './terrain.js';
-import { CourtIntrigue, CropBlight, EventComponent, Fire, LocalMiracle, MineShaftCollapse, Pestilence, WolfAttack, WarmSpell, MerchantBoom, HuntingGameSurplus, DryHuntingLands, Blizzard, RatsInStorage, NomadsArrive, BanditRaid } from '../events.js';
+import { CourtIntrigue, CropBlight, EventComponent, Fire, LocalMiracle, MineShaftCollapse, Pestilence, WolfAttack, WarmSpell, MerchantBoom, HuntingGameSurplus, DryHuntingLands, Blizzard, RatsInStorage, NomadsArrive, BanditRaid } from '../events';
 import { getDefaultBuildings } from './default_buildings.js';
 import { Character, copyCulture, copyReligion, getRandomCharacterName } from '../character.js';
 import { TradeAgreement, npcWillAcceptTrade } from '../diplomacy.js';

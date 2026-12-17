@@ -4,9 +4,9 @@
 
 import React from 'react';
 import { act, fireEvent as fireClick, render, screen } from '@testing-library/react';
-import Game from './game';
-import { EventComponent } from './events';
-import { Resources } from './settlement/resource';
+import Game from '../game';
+import { EventComponent } from './index';
+import { Resources } from '../settlement/resource';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
