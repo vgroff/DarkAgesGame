@@ -570,8 +570,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
   - On the Mountains a settlement has two coal mines: every settlement gets one, and the terrain adds another. `getBuildingByName()` only finds the first, so an event that changes the size of the coal mine only changes that one.
   - (**ask**) Effects on happiness, health, legitimacy, the skills, the trade factor and the wanted rations are applied in the order in which they were added, so later multiplications change them: "Legitimacy changed by -8%" of a trait gave -2%, "Trade factor changed by 0.3" gave 0.24.
   - (**ask**) Texts don't say that goods are lost: an upgrade or downgrade destroys a stock (a downgraded toolmaker destroyed 281 iron tools). (A disarmed soldier's weapons that don't fit are no longer lost: they are sold like other overflow.) When an event kills people and soldiers have to be disarmed, the text only mentions the deaths.
-  - The tooltip of the population change on day 0 can miss its line "Maxed with day 1 pop freeze", e.g. after demolishing the mud huts in a new game.
-
 ## Unit Testing Ideas
 
 ### Variable System

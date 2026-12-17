@@ -96,7 +96,7 @@ export function checkTooltips(game, { variables }, report) {
             for (const modifier of variable.modifiers) {
                 const { result, text, variable: source, textPriority } = applyModifier(modifier, value, variable.displayRound);
                 // A modifier that (almost) does nothing may or may not have a line
-                expectedLines.push({ text, source, hasOwnText: textPriority || !source, isOptional: isClose(result, value, 1e-4, 1e-6) });
+                expectedLines.push({ text, source, type: modifier.type, hasOwnText: textPriority || !source, isOptional: isClose(result, value, 1e-4, 1e-6) });
                 value = result;
             }
         } catch {
@@ -117,7 +117,8 @@ function findWrongLine(lines, expectedLines) {
     let i = 0;
     for (const expected of expectedLines) {
         const line = lines[i];
-        if (!line || line.variable !== expected.source) {
+        // The type as well, as two modifiers can have the same Variable (the population freeze: min and max of 1)
+        if (!line || line.variable !== expected.source || line.type !== expected.type) {
             if (expected.isOptional) continue;
             return { actual: line ? line.text : 'a missing line', expected: expected.text };
         }

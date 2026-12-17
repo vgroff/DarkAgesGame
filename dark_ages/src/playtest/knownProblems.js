@@ -25,11 +25,6 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, about }) => check === 'effect' && about.startsWith('"Unlock '),
     },
     {
-        id: 'pop freeze missing in the tooltip', where: 'Known Bugs, "the tooltip of the population change"',
-        description: 'On day 0 the tooltip of the population change can miss its line "Maxed with day 1 pop freeze".',
-        matches: ({ check, about, expected }) => check === 'outdated tooltip' && about.endsWith('population size change') && expected.includes('pop freeze'),
-    },
-    {
         id: 'slow day', where: 'Known Bugs, "the game can freeze"',
         description: 'Population, rations, happiness and production can change each other for seconds before the game goes on.',
         matches: ({ check }) => check === 'slow',
