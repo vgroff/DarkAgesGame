@@ -59,6 +59,13 @@ class Troops {
         }
         return fallen;
     }
+    /** The casualties that are left over once everybody has fallen. They can only be taken once. */
+    takeOverflow() {
+        if (this.count > 0) return 0;
+        const overflow = this.partialCasualties;
+        this.partialCasualties = 0;
+        return overflow;
+    }
 }
 
 class Army {
@@ -185,7 +192,7 @@ export class Battle {
             this.addToLog("With no archers left, the enemy charges!");
         }
     }
-    /** The fighters clash, supported by the archers. Those are not in danger themselves. */
+    /** The fighters clash, supported by the archers. The archers only get hurt once there are no fighters left to protect them. */
     fightMelee(isAdvancing = false) {
         const getAttack = (side, { bows, melee }, bowEffectiveness, ground) => {
             const bowSupport = bows.strength.currentValue * bowEffectiveness * (1 + ground);
@@ -199,18 +206,28 @@ export class Battle {
         const vars = { playerAttack, enemyAttack,
             playerMeleeDead: this.hit(this.playerArmy.melee, enemyAttack, MELEE_STRENGTH_PER_CASUALTY),
             enemyMeleeDead: this.hit(this.enemyArmy.melee, playerAttack, MELEE_STRENGTH_PER_CASUALTY),
+            playerBowDead: this.hitUnprotectedArchers(this.playerArmy),
+            enemyBowDead: this.hitUnprotectedArchers(this.enemyArmy),
         };
+        const archersText = (vars.playerBowDead.currentValue > 0 ? " Without fighters to protect them, {playerBowDead} of your archers fell." : '')
+            + (vars.enemyBowDead.currentValue > 0 ? " {enemyBowDead} unprotected enemy archers fell." : '');
         const difference = playerAttack.currentValue - enemyAttack.currentValue;
         const result = difference > 0 ? "Your forces have the upper hand." : difference < 0 ? "The enemy is pressing hard." : "The lines are evenly matched.";
         const groundText = this.getGroundText() && `${this.getGroundText()}.`;
         this.addToLog(`Melee round ${this.round}: ${result}${isAdvancing ? " Your archers hold their fire as your infantry advances." : ''}${groundText} `
-            + `Attack: yours {playerAttack} vs enemy {enemyAttack}. {playerMeleeDead} of your soldiers fell, {enemyMeleeDead} enemy soldiers fell.`, vars);
+            + `Attack: yours {playerAttack} vs enemy {enemyAttack}. {playerMeleeDead} of your fighters fell, {enemyMeleeDead} enemy fighters fell.${archersText}`, vars);
     }
     /** Returns the number of fallen soldiers, as a Variable for the log. */
     hit(troops, attack, strengthPerCasualty) {
         const fallen = troops.takeCasualties(attack.currentValue / strengthPerCasualty);
         return explained(`${troops.soldierName}s lost (round ${this.round})`, fallen,
             `attack of ${roundNumber(attack.currentValue, 1)} ÷ ${strengthPerCasualty} per casualty`);
+    }
+    /** The casualties that are left over after the last fighter has fallen are archers. */
+    hitUnprotectedArchers({ bows, melee }) {
+        const overflow = melee.takeOverflow();
+        return explained(`${bows.soldierName}s lost (round ${this.round})`, bows.takeCasualties(overflow),
+            `${roundNumber(overflow, 1)} casualties left over after the last fighter had fallen`);
     }
     manoeuvre() {
         const player = this.playerArmy.rollStrategy();

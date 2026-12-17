@@ -18,7 +18,10 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 
 | File | Purpose |
 |------|---------|
-| `settlement.js` | `Settlement` class + `SettlementComponent` (tabbed UI) |
+| `settlement.js` | `Settlement` class |
+| `settlementUI.js` | `SettlementComponent` (tabbed UI) |
+| `army.js` | `Army` class: the soldiers of a settlement |
+| `militaryUI.js` | `MilitaryComponent`, the Military tab |
 | `building.js` | `Building`, `ResourceBuilding`, all concrete building classes |
 | `resource.js` | `Resource`, `ResourceStorage`, `Resources` constants |
 | `military.js` | `MilitaryUnits` static class — attack values, weapon costs, unit name lists |
@@ -29,6 +32,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `terrain.js` | `Terrain` subclasses + `TerrainComponent` |
 | `default_buildings.js` | Dummy building instances for price calculation |
 | `faction.js` | *(empty / unused — Faction is in `character.js`)* |
+| `settlementUI.test.js` | Every tab renders, and its main buttons work |
 | `settlement.test.js` | Unit tests for the settlement subsystem (75 tests) |
 | `resource.test.js`, `production.test.js`, `resource_flow.test.js` | How the resource system should work: one storage, buildings together, whole games |
 | `resource_quirks.test.js` | What the resource system does today in odd cases, and its known bugs |
@@ -39,6 +43,8 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 ## `settlement.js` — Settlement Class
 
 ### Construction Order (important for understanding dependencies)
+
+The constructor calls one `setup...()` method for each group of things below. Their order decides in which order Variables notify each other, so changing it changes the results.
 
 1. **Population variables**: `populationSizeDecline`, `populationSizeGrowth`, `immigrationFactor`, `populationSizeChange`, `populationSizeInternal` (Cumulator), `populationSizeExternal` (castInt of internal)
 2. **Buildings**: Storage first (to get `storageSize`), then all resource buildings and other buildings
@@ -131,6 +137,8 @@ Priority calculation per building:
 
 Loop: repeatedly assigns/removes 1 worker to highest-priority building until unemployed=0 or no valid moves. Checks `alerts` before/after to avoid assigning workers to buildings that would trigger an alert.
 
+Near starvation, hiring someone can cost a life and firing them can save one. So the number of hires per call is limited (`hiresLeft`, 100 + twice the unemployed), or it would go on forever. Firing isn't limited, so there are never more workers than people, but a few people can be left without a job.
+
 This looks backwards, but **don't simply swap it: tested, and it plays worse**. See `plans/playtesting/job_priority_experiment.md`.
 
 #### Job priority experiment
@@ -149,6 +157,7 @@ That is two processes; don't start many more, as the machine has run out of memo
 ### Building Management
 
 - `addBuilding(building)`: if `ResourceBuilding`, adds to `resourceBuildings` and adds `generalProductivityModifier`; otherwise adds to `otherBuildings`
+- These don't check whether the player is allowed to do it; `playerActions.js` does
 - `addToBuildingSize(building, direction)`: calls `build()` or `demolish()`
 - `upgradeBuilding(building, direction)`: calls `upgrade()` or `downgrade()`
 - `activateBonus(bonus)` / `deactivateBonus(bonus)`: apply a `SettlementBonus` to this settlement / undo it, via `this.activeBonuses` (see `bonus.js` below)
@@ -160,9 +169,12 @@ That is two processes; don't start many more, as the machine has run out of memo
 `recalculatePrices()` recomputes `idealPrices` and calls `market.setNewIdealPrices()`.
 
 ### Army Strength & Military System
+
+All of this is in the `Army` class in `army.js` (`settlement.army`). `Settlement` keeps the names below, which just pass it on.
+
 - `this.armyStrength` — `Variable` summing unit count × attack value over the storages of all unit types (so it always matches the units), modified by leader strategy via invLogit (bias=0.8, scale=0.45, speed=3, priority exponentiation+1)
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
-- `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `disarmSurplusSoldiers()` disarms the weakest
+- `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `Army.disarmSurplus()` disarms the weakest
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
 - `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
 - `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population. Returns the unit name of each of them
@@ -177,7 +189,9 @@ That is two processes; don't start many more, as the machine has run out of memo
 
 Note: there is also a duplicate subscription in the rationing loop (lines 180-188) that does the same thing — coal demand is adjusted twice per tick.
 
-### `SettlementComponent` — Tabbed UI
+### `SettlementComponent` — Tabbed UI (`settlementUI.js`)
+
+Every button goes through `playerActions.js`, both for whether it is enabled and for what it does.
 
 `SettlementComponent` renders the settlement view in three tabs using MUI `Tabs`/`Tab`:
 
@@ -579,7 +593,7 @@ For each effect in `demand.effects`, creates a Variable with the appropriate mod
 
 ### `RationingComponent`
 
-Shows `idealRation`, `demandedRation`, `recievedRation` (note: misspelled) with +/- buttons.
+Shows `idealRation`, `demandedRation`, `recievedRation` (note: misspelled) with +/- buttons, disabled at a ration of 1 and 0.
 Amount per click: 0.01, Ctrl=0.05, Shift=0.10.
 
 ### Known Issues
@@ -599,7 +613,7 @@ Props: `name`, `researchCost`, `researchBonuses`.
 
 ### `createResearchTree()`
 
-Returns object with 12 research categories, each an ordered array of `Research` objects. Must research earlier items in a category before later ones (enforced in `SettlementComponent` render).
+Returns object with 12 research categories, each an ordered array of `Research` objects. Must research earlier items in a category before later ones (enforced by `Faction.canResearch()`).
 
 ### Research Categories & Costs
 
@@ -862,14 +876,14 @@ Updates base values of all `marketSellPrice` and `marketBuyPrice` Variables.
 - Subscribes to `buyProp`, `desiredSellProp`, `marketSellPrice`
 - Shows sell price, buy price, sell/buy proportions (only if non-zero), net income (only if trading)
 - Shows `autoSellIncome` as a `VariableComponent` when `autoSellIncome.currentValue > 0` (i.e. overflow occurred last tick)
-- Buy/Sell buttons call `buyFromMarket` prop
+- Buy/Sell buttons call `buyFromMarket` prop, and are disabled without `canBuy`/`canSell`
 
-### `SettlementComponent` market interaction
+### `changeTrade(marketResource, direction, amount)`
 
-`buyFromMarket(event, marketResource, direction)`:
+Used by the `buy` and `sell` actions of `playerActions.js`:
 - Positive direction (buy): if `buyProp > 0` or `desiredSellProp = 0`, increase `buyProp`; else decrease `desiredSellProp`
 - Negative direction (sell): if `desiredSellProp > 0` or `buyProp = 0`, increase `desiredSellProp`; else decrease `buyProp`
-- Amount: 0.01 per click, 0.05 with Ctrl, 0.10 with Shift
+- Amount in the UI: 0.01 per click, 0.05 with Ctrl, 0.10 with Shift
 
 ### Known Issues
 
