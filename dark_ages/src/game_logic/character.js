@@ -63,7 +63,7 @@ export class Faction {
                 name: "clergy privileges",
                 num: 0,
                 traits: [new Trait({name: "longer services", effects: [
-                    new HappinessBonus({amount: 0.05, type:addition}),
+                    new HappinessBonus({amount: 1.05, type:multiplication}),
                     new SpecificBuildingProductivityBonus({amount: 1.35, building: Church.name}),
                     new GeneralProductivityBonus({amount: 0.98, type:multiplication}),
                 ]})]
