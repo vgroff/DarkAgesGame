@@ -150,6 +150,19 @@ describe('The first day', () => {
         }
         expect(getStock(makeGame({ startingResources: { [Resources.food.name]: 3 } }), Resources.food).baseValue).toBe(3);
     });
+
+    test.each(Object.keys(DIFFICULTY_PRESETS))('a new game of difficulty %s starts with it on every terrain, and eats fully on day 1', difficulty => {
+        const { id, label, description, ...settings } = DIFFICULTY_PRESETS[difficulty];
+        for (const { id: playerTerrain } of TERRAIN_OPTIONS) {
+            const game = new Game({ ...SCENARIOS.newGame, ...settings, playerTerrain });
+            const [player] = game.settlements;
+            const people = player.populationSizeExternal.currentValue;
+            expect([playerTerrain, getStock(game, Resources.food).baseValue, getStock(game, Resources.coal).baseValue]).toEqual([playerTerrain, people, people]);
+            const eaten = [Resources.food, Resources.coal].map(resource => player.rationsAchieved[player.rationResources.indexOf(resource)].currentValue);
+            expect([playerTerrain, eaten]).toEqual([playerTerrain, [1, 1]]);
+            game.gameClock.killTimer();
+        }
+    });
 });
 
 describe('Scenario fields', () => {
