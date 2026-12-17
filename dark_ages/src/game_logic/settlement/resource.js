@@ -15,6 +15,7 @@ export class Resource {
         this.startingAmount = props.startingAmount;
         this.defaultBuilding = props.defaultBuilding || null; // Only needed for traded resources to calculate prices
         this.icon = props.icon || '';
+        this.canBeTransported = props.canBeTransported !== false; // Labour time can't be put on a cart, so it can't be traded with another settlement
     }
 }
 
@@ -219,7 +220,7 @@ export const Resources = {
     medicinalHerbs:   new Resource({ name: "medicinal herbs",  storageMultiplier: 200,  productionRatio: 12.0, icon: '🌿', description: "helps keep your villagers healthy" }),
     religion:         new Resource({ name: "religion",         storageMultiplier: null, productionRatio: 50.0, icon: '⛪', cumulates: false, description: "helps keep your villagers happy" }),
     entertainment:    new Resource({ name: "entertainment",    storageMultiplier: null, productionRatio: 40.0, icon: '🎭', cumulates: false, description: "helps keep your villagers happy" }),
-    labourTime:       new Resource({ name: "labour time",      storageMultiplier: 0,    productionRatio: 1.0,  icon: '⚒️', startingAmount: 500, description: "used for building, upkeep and upgrading" }),
+    labourTime:       new Resource({ name: "labour time",      storageMultiplier: 0,    productionRatio: 1.0,  icon: '⚒️', startingAmount: 500, canBeTransported: false, description: "used for building, upkeep and upgrading" }),
     research:         new Resource({ name: "research",         storageMultiplier: null, productionRatio: 1.0,  icon: '📚', startingAmount: 1000, description: "for new research developements" }),
     wood:             new Resource({ name: "wood",             storageMultiplier: 200,  productionRatio: 1.0,  icon: '🪵', startingAmount: 100, description: "for building, upkeep and fuel" }),
     dirtPathAccess:   new Resource({ name: "dirt path access",   storageMultiplier: null, productionRatio: 1.0, icon: '🛤️', cumulates: false, startingAmount: 0, description: "improves general productivity and trade" }),

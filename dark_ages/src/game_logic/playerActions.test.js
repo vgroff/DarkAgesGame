@@ -330,6 +330,8 @@ describe('trade agreements', () => {
         refused({ requestResource: Resources.steelTools }, /doesn't make steel tools/);
         refused({ offerResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
         refused({ requestResource: Resources.mudHuts }, /trade mud huts, as it can't be stored/);
+        refused({ offerResource: Resources.labourTime }, /trade labour time, as it can't be taken to another settlement/);
+        refused({ requestResource: Resources.labourTime }, /trade labour time, as it can't be taken to another settlement/);
         refused({ offerAmount: -5 }, /above 0/);
         refused({ requestAmount: 1.5 }, /whole number/);
         refused({ requestAmount: MAX_TRADE_AMOUNT + 1 }, /more than 100/);
@@ -353,10 +355,12 @@ describe('trade agreements', () => {
         expectRefused('proposeTrade', greedy, `can't give 100 research a year, only ${roundNumber(deliverable.currentValue)}`, getAgreements);
     });
 
-    test('only goods that can be stored are offered', () => {
+    test('only goods that can be stored and taken elsewhere are offered: not labour time, but research', () => {
         const houses = player.resourceBuildings.find(building => building.outputResource === Resources.mudHuts);
         expect(houses.unlocked && houses.size.currentValue > 0).toBe(true);
         [player, npc].forEach(settlement => expect(getTradeGoods(settlement).every(({ cumulates }) => cumulates)).toBe(true));
+        [player, npc].forEach(settlement => expect(getTradeGoods(settlement)).toContain(Resources.research));
+        [player, npc].forEach(settlement => expect(getTradeGoods(settlement)).not.toContain(Resources.labourTime));
     });
 
     test('goods that two buildings make are offered once', () => {

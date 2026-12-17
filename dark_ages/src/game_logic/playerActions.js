@@ -70,14 +70,15 @@ export function canMake(settlement, resource) {
     return settlement.resourceBuildings.some(building => building.outputResource === resource && building.unlocked);
 }
 
-const notStorable = resource => !resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`;
+const cantTrade = resource => (!resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`)
+    || (!resource.canBeTransported && `You can't trade ${resource.name}, as it can't be taken to another settlement`);
 
-/** What a settlement can give in a trade agreement. Not housing and the like: there is never a stock to deliver from. */
+/** What a settlement can give in a trade agreement. Not housing and the like: there is never a stock to deliver from. Nor labour time. */
 export function getTradeGoods(settlement) {
     return [...new Set(settlement.resourceBuildings
         .filter(building => building.unlocked && building.size.currentValue > 0)
         .map(building => building.outputResource)
-        .filter(resource => !notStorable(resource)))];
+        .filter(resource => !cantTrade(resource)))];
 }
 
 /** See judgeTrade() in diplomacy.js */
@@ -224,7 +225,7 @@ const proposeTrade = action({
             || (settlement.leader.isPlayer && `${settlement.name} is already yours`)
             || (getActiveAgreements(game).length >= MAX_TRADE_AGREEMENTS && `You can't have more than ${MAX_TRADE_AGREEMENTS} trade agreements`)
             || ((!offerResource || !requestResource) && 'Choose what to offer and what to ask for')
-            || notStorable(offerResource) || notStorable(requestResource)
+            || cantTrade(offerResource) || cantTrade(requestResource)
             || (!getTradeGoods(own).includes(offerResource) && `You don't make ${offerResource.name}`)
             || (!getTradeGoods(settlement).includes(requestResource) && `${settlement.name} doesn't make ${requestResource.name}`)
             || badTradeAmount(offerAmount) || badTradeAmount(requestAmount)
