@@ -371,7 +371,11 @@ Immediately reduces `amount.baseValue` by `amount`. Used for building costs and 
 
 ### `oneOffSupply(amount, explanation)`
 
-The opposite: adds goods at once (trade agreements, weapons of disarmed soldiers) to `amount.baseValue`. What doesn't fit in the storage is lost.
+The opposite: adds goods at once (weapons of disarmed soldiers) to `amount.baseValue`. What doesn't fit in the storage is lost.
+
+### `deliver(amount, explanation)`
+
+Goods from a trade agreement. What fits goes into the stock. The rest is an outside supply until the next tick: it can be used that day, and what is left is overflow like any other (decided 2026-12-17). So the tooltips of the stock, the overflow and the treasury all show it.
 
 ### `addSupply(supplyVariable)` / `removeSupply(supplyVariable)`
 
@@ -471,7 +475,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 
 **4. Unclear, ask the developer**
 1. The population is banked before the food, so someone who arrives overnight already ate the day before.
-2. Production that doesn't fit is sold, but a trade delivery that doesn't fit is lost.
+2. ~~A trade delivery that doesn't fit is lost.~~ Decided: it is sold like other overflow, see `deliver()`. Weapons of disarmed soldiers that don't fit are still lost.
 3. ~~Overflow is sold without the trade limit.~~ Decided: it shares the limit of normal sales, and the rest is lost. Still sold when bankrupt.
 4. Buying into a full storage buys high and sells low, every day.
 5. Buying isn't limited by the treasury, only stopped the day after it is below 0.

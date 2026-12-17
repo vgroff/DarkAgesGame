@@ -376,16 +376,55 @@ describe('4. unclear', () => {
         expectNumbers([readDay()[0], before - amount.baseValue], [41, 41]);
     });
 
-    test('production that does not fit is sold, but a delivery that does not fit is lost', () => {
-        // Why: oneOffSupply() (trade agreements) clamps the stock straight away, so nothing sees the overflow
-        const { storage, game, marketFor } = makeQuietVillage({ stock: { iron: 395 } });
-        storage(iron).oneOffSupply(50, 'test');
-        expect(storage(iron).amount.baseValue).toBe(400);
-        expect(game.treasury.currentValue).toBe(1000);
-        supplyTo(storage(iron), 5);
-        expect(game.treasury.currentValue).toBeCloseTo(1000 + 5 * marketFor(iron).marketSellPrice.currentValue);
+    const readSalesOf = market => [market.overflowSold.currentValue, market.overflowLost.currentValue];
+
+    describe('(decided) a delivery that does not fit is sold, like production that does not fit', () => {
+        test('the next day, and once', () => {
+            const village = makeQuietVillage({ stock: { iron: 395 } });
+            const { storage, game, marketFor } = village;
+            const { amount, supply } = storage(iron);
+            storage(iron).deliver(10, 'test');
+            expect(amount.baseValue).toBe(400);
+            expectNumbers(readSalesOf(marketFor(iron)), [5, 0]);
+            const income = 5 * marketFor(iron).marketSellPrice.currentValue;
+            expect(game.treasury.currentValue).toBeCloseTo(1000 + income);
+            [1, 2].forEach(() => {
+                nextDay(village);
+                expectNumbers([amount.baseValue, supply.variable.currentValue, ...readSalesOf(marketFor(iron))], [400, 0, 0, 0]);
+                expect(game.treasury.baseValue).toBeCloseTo(1000 + income);
+            });
+        });
+        test('up to the trade limit, and the rest is lost', () => {
+            const { storage, marketFor, settlement } = makeQuietVillage({ stock: { iron: 400 } });
+            storage(iron).deliver(100, 'test');
+            const limit = settlement.market.tradeLimit.currentValue;
+            expectNumbers(readSalesOf(marketFor(iron)), [limit, 100 - limit]);
+        });
+        test('what does not fit can still be used that day', () => {
+            const village = makeQuietVillage({ stock: { food: 900 } });
+            const { storage, marketFor } = village;
+            storage(food).deliver(45, 'test'); // 40 people eat first
+            expectNumbers(readSalesOf(marketFor(food)), [5, 0]);
+            nextDay(village);
+            expect(storage(food).amount.baseValue).toBe(900);
+        });
+        test('two deliveries on one day add up', () => {
+            const { storage, marketFor } = makeQuietVillage({ stock: { iron: 400 } });
+            storage(iron).deliver(3, 'test');
+            storage(iron).deliver(4, 'test');
+            expectNumbers(readSalesOf(marketFor(iron)), [7, 0]);
+        });
     });
 
+    test('weapons of disarmed soldiers that do not fit are lost', () => {
+        // Why: only trade agreements use deliver(), the rest uses oneOffSupply()
+        const { storage, settlement, marketFor } = makeQuietVillage({ stock: { ironWeaponry: 5 } });
+        settlement.armSoldiers(ironSpears, 5);
+        storage(ironWeaponry).oneOffSupply(98, 'test'); // There is room for 100
+        settlement.disarmSoldiers(ironSpears, 5);
+        expect(storage(ironWeaponry).amount.baseValue).toBe(100);
+        expectNumbers(readSalesOf(marketFor(ironWeaponry)), [0, 0]);
+    });
 
     describe('(decided) overflow is sold, but it counts for the trade limit', () => {
         const setUp = overflow => {

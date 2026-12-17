@@ -22,6 +22,7 @@ export class ResourceStorage {
     constructor(props) {
         this.resource = props.resource;
         this.size = props.size;
+        this.gameClock = props.gameClock;
         this.cumulates = props.resource.cumulates;
         if (!(this.size instanceof Variable)) {
             throw Error("need storage size");
@@ -90,6 +91,23 @@ export class ResourceStorage {
     oneOffSupply(amount, explanation) {
         this.amount.setNewBaseValue(this.amount.baseValue + amount, "Turn start + " + explanation);
         this.updateDemands(0);
+    }
+    /**
+     * Goods that arrive from elsewhere. What fits is stored. The rest is there for one day, like what is made that day:
+     * it can be used, and what is left is overflow, which is sold.
+     */
+    deliver(amount, explanation) {
+        const room = this.resource.storageMultiplier ? Math.max(0, this.totalStorage.currentValue - this.amount.baseValue) : Infinity;
+        this.oneOffSupply(Math.min(amount, room), explanation);
+        if (amount <= room) return;
+        const doesNotFit = new Variable({ name: `${explanation}, what did not fit`, startingValue: amount - room });
+        this.addSupply(doesNotFit);
+        const today = this.gameClock.currentValue;
+        this.gameClock.subscribe(() => {
+            if (this.gameClock.currentValue === today) return true;
+            this.removeSupply(doesNotFit);
+            return false; // Unsubscribes
+        }, bankingOrder.treasury, 'end of a delivery'); // When all storages have banked it
     }
     updateExpectedExcess() {
         if (this.allocator.isBanking || this.allocator.isSharing || !this.cumulates || !this.resource.storageMultiplier) {
