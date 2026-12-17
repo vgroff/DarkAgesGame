@@ -50,10 +50,13 @@ describe('Prices', () => {
         const { settlement, marketFor, market } = makeTrader();
         const before = prices(market);
         const price = resource => marketFor(resource).marketSellPrice.currentValue;
+        const toBuy = marketFor(Resources.food).marketBuyPrice;
+        const foodToBuy = toBuy.currentValue;
         const [food, beer, iron] = [Resources.food, Resources.beer, Resources.iron].map(price);
         const expensiveFood = new ChangePriceBonus({ resource: Resources.food, amount: 1.5 });
         settlement.activateBonus(expensiveFood);
         expect(price(Resources.food)).toBeCloseTo(1.5 * food);
+        expect(toBuy.currentValue).toBeCloseTo(1.5 * foodToBuy);
         expect(price(Resources.beer)).toBeGreaterThan(beer);
         expect(price(Resources.beer)).toBeLessThan(1.5 * beer); // Most of it is the work of the brewer
         expect(price(Resources.iron)).toBe(iron);

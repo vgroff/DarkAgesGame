@@ -58,14 +58,14 @@ describe('The number', () => {
     test('a TrendingVariable also shows where it is going to', () => {
         const clock = makeClock();
         const target = make('target', 0.5);
-        const mood = new TrendingVariable({ name: 'mood', startingValue: 0, modifiers: [modifier(target, addition)], timer: clock, trendingRoundTo: 3, trendingUpSpeed: 0.5, trendingDownSpeed: 0.5, smallestTrend: 0.001 });
+        const mood = new TrendingVariable({ name: 'mood', startingValue: 0, modifiers: [modifier(target, addition)], timer: clock, trendingRoundTo: 3, trendingUpSpeed: 0.25, trendingDownSpeed: 0.5, smallestTrend: 0.001 });
         const { container } = render(<TrendingVariableComponent variable={mood} />);
         expect(getText(container)).toContain('0.5 (→0.5)');
         change(target, 0.1);
         expect(getText(container)).toContain('0.3 (↓0.1)');
         act(() => { clock.forceTick(); });
         change(target, 0.7);
-        expect(getText(container)).toContain('0.5 (↑0.7)');
+        expect(getText(container)).toContain('0.4 (↑0.7)');
     });
 
     knownBug('shows the new Variable when it gets another one', () => {

@@ -40,6 +40,7 @@ describe('The effects of each good', () => {
         TARGETS.forEach(target => {
             const sign = key === 'beer' && target === 'health' ? -1 : 1;
             const values = steps.map(amount => sign * get(amount)[target]);
+            values.forEach(value => expect(Math.abs(value)).toBeLessThan(3)); // Not infinite either
             values.slice(1).forEach((value, i) => expect(value).toBeGreaterThanOrEqual(values[i]));
         });
     });

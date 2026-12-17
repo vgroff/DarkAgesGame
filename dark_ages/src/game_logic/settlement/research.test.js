@@ -102,11 +102,17 @@ describe('The research tree', () => {
     test.each(['Marshlands', 'Farmlands'])('everything in it does something in %s, and in the end everything is unlocked', terrain => {
         const { game, settlement } = makeVillage({ terrain });
         const faction = getFaction(game);
+        // With the values, so that a bonus of 0% doesn't count
+        const getNumbers = () => JSON.stringify([
+            settlement.generalProductivity.currentValue,
+            ...describeBuildings(settlement).map(({ bonuses, ...building }) => building),
+            ...settlement.resourceBuildings.map(b => [b.productivity.currentValue, b.efficiency.currentValue]),
+        ]);
         allItems(faction).forEach(item => {
             setResearch(settlement, 1e6);
-            const before = describeSettlement(settlement);
+            const before = getNumbers();
             faction.activateResearch(item);
-            expect([item.name, describeSettlement(settlement) !== before]).toEqual([item.name, true]);
+            expect([item.name, getNumbers() !== before]).toEqual([item.name, true]);
         });
         settlement.getBuildings().forEach(b => {
             expect([b.name, b.unlocked]).toEqual([b.name, true]);

@@ -7,6 +7,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import App from './App';
+import { Timer } from './game_logic/timer';
 import { THEME_LIST } from './game_logic/theme';
 import { seededRandom, setUpEnvironment } from './game_logic/settlement/resourceTestHelpers';
 
@@ -35,12 +36,20 @@ test('a new game waits for the player to choose a leader, and one can go back to
     expect(screen.queryByText(/Day 1, Spring/)).toBeNull();
 });
 
-test('time passes after pressing play, and not after pausing or leaving', () => {
-    const { unmount } = render(<App />);
+const getDay = () => screen.getByText(/, Year 1/).textContent.match(/Day (\d+)/)[1];
+/** Two days, and a bit more until the screen is updated */
+const wait = () => act(() => { jest.advanceTimersByTime(2200); });
+function readMessages() {
+    for (let i = 0; i < 10 && screen.queryByText('Close'); i++) {
+        click('Close');
+        act(() => { jest.advanceTimersByTime(600); });
+    }
+}
+
+test('time passes after pressing play, and not after pausing', () => {
+    render(<App />);
     beginTestScenario();
-    const getDay = () => screen.getByText(/, Year 1/).textContent.match(/Day (\d+)/)[1];
-    // Two days, and a bit more until the screen is updated
-    const wait = () => act(() => { jest.advanceTimersByTime(2200); });
+    readMessages(); // About the harvest. A message stops the clock
     wait();
     expect(getDay()).toBe('1');
     click('▶ Play');
@@ -49,12 +58,23 @@ test('time passes after pressing play, and not after pausing or leaving', () => 
     click('⏸ Pause');
     wait();
     expect(getDay()).toBe('3');
+});
+
+test('a game that one leaves does not go on unseen, and the next one starts from day 1', () => {
+    const ticks = jest.spyOn(Timer.prototype, 'forceTick');
+    const countGameTicks = () => ticks.mock.instances.filter(({ name }) => name === 'Game timer').length;
+    render(<App />);
+    beginTestScenario();
+    readMessages();
     click('▶ Play');
+    wait();
+    expect(screen.queryByText('Close')).toBeNull();
+    expect(countGameTicks()).toBe(2);
     click('↩ Scenario Select');
     wait();
-    beginTestScenario(); // A new game, not the old one
+    expect(countGameTicks()).toBe(2);
+    beginTestScenario();
     expect(getDay()).toBe('1');
-    unmount();
 });
 
 test('the tutorial and the research open and close from the side panel', () => {

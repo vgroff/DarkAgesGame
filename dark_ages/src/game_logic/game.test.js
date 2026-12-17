@@ -49,6 +49,7 @@ describe('Losing the game', () => {
         game.gameClock.startTimer();
         for (let i = 0; i < 100 && !game.isGameOver; i++) tick(game);
 
+        expect(game.isGameOver).toBe(true);
         expect(settlement.leader).not.toBe(game.playerCharacter);
         expect(game.playerCharacter.settlements).toEqual([]);
         const rebellion = game.messageLog.find(({ text }) => text.includes('has rebelled'));
