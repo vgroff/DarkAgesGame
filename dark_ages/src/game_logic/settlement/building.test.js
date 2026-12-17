@@ -94,6 +94,23 @@ describe('upgrading a building', () => {
         expect(getState()).toEqual(states[1]);
     });
 
+    test('upgrading the homes neither sends workers away nor disarms soldiers, though the homes are gone for a moment', () => {
+        const { game, settlement } = setUp();
+        for (let day = 0; day < 3; day++) game.gameClock.forceTick(); // The population can't change on day 1
+        const housing = settlement.getBuildingByName(Housing.name);
+        housing.upgrades[0].unlocked = true;
+        settlement.army.getUnitStorages().forEach(({ amount }) => amount.setNewBaseValue(0, 'test')); // setUp() filled them
+        settlement.armSoldiers(Resources.stoneSpears, settlement.populationSizeExternal.currentValue);
+        const getWorkers = () => settlement.resourceBuildings.map(({ id, filledJobs }) => [id, filledJobs.currentValue]);
+        const before = [getWorkers(), settlement.soldiers.currentValue, settlement.unemployed.currentValue];
+        expect(settlement.autoManageUnemployed).toBe(false);
+        settlement.upgradeBuilding(housing, 1);
+        expect(housing.displayName).toBe(Housing.woodenHuts);
+        expect([getWorkers(), settlement.soldiers.currentValue, settlement.unemployed.currentValue]).toEqual(before);
+        settlement.upgradeBuilding(housing, -1);
+        expect([getWorkers(), settlement.soldiers.currentValue, settlement.unemployed.currentValue]).toEqual(before);
+    });
+
     test('upgrading past the last upgrade does nothing', () => {
         const { settlement } = setUp();
         const housing = settlement.getBuildingByName(Housing.name);

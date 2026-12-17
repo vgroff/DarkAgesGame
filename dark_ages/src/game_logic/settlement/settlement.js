@@ -32,6 +32,7 @@ export class Settlement {
         this._nameIsDefault = props._nameIsDefault !== undefined ? props._nameIsDefault : true;
         this.autoManageUnemployed = false;
         this.hiresLeft = null; // Only used while adjustJobs() is running
+        this.peopleChangesHeld = false; // True while a building changes what it makes, see upgradeBuilding()
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
 
@@ -270,13 +271,13 @@ export class Settlement {
     }
     /** Without auto-assignment, jobs are only changed if there are more workers than people */
     setupJobAssignment() {
-        const adjustIfNeeded = () => {
-            if (this.autoManageUnemployed || this.unemployed.currentValue < 0) {
-                this.adjustJobs();
-            }
-        };
-        this.populationSizeExternal.subscribe(adjustIfNeeded);
-        this.totalJobs.subscribe(adjustIfNeeded);
+        this.populationSizeExternal.subscribe(() => this.adjustJobsIfNeeded());
+        this.totalJobs.subscribe(() => this.adjustJobsIfNeeded());
+    }
+    adjustJobsIfNeeded() {
+        if (!this.peopleChangesHeld && (this.autoManageUnemployed || this.unemployed.currentValue < 0)) {
+            this.adjustJobs();
+        }
     }
     setupLogFile() {
         this.logHref = makeTextFile(Variable.logText);
@@ -491,13 +492,20 @@ export class Settlement {
         }
     }
     upgradeBuilding(building, direction) {
-        if (direction === 1) {
-            building.upgrade(this.resourceStorages);
-        } else if (direction === -1 ) {
-            building.downgrade(this.resourceStorages);
-        } else {
+        if (direction !== 1 && direction !== -1) {
             throw Error("dont know what do");
         }
+        // A building that makes something else stops making the old goods a moment before it makes the new ones. Without
+        // homes for that moment the population drops, which would send workers away and disarm soldiers for good. So
+        // those only react to the population once the change is done.
+        this.peopleChangesHeld = true;
+        try {
+            direction === 1 ? building.upgrade(this.resourceStorages) : building.downgrade(this.resourceStorages);
+        } finally {
+            this.peopleChangesHeld = false;
+        }
+        this.adjustJobsIfNeeded();
+        this.army.disarmSurplus();
     }
     activateTerrain(terrain) {
         for (const bonus of terrain.bonuses) {

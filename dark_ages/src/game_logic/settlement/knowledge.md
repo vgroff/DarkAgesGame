@@ -126,7 +126,9 @@ When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 
 ### Job Assignment (`adjustJobs()`)
 
-Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemployed` or `unemployed < 0`).
+Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemployed` or `unemployed < 0`, see `adjustJobsIfNeeded()`).
+
+**Not during an upgrade or downgrade** (`peopleChangesHeld`): a building that makes something else stops making the old goods a moment before it makes the new ones. For homes that is a moment without homes, in which the population drops by a few. That used to send workers away for good (upgrading the mud huts took the 2 workers of the construction site), and could disarm soldiers. `upgradeBuilding()` now holds `adjustJobs()` and `Army.disarmSurplus()` until the change is done, and then calls both once.
 
 Priority calculation per building:
 - `-i/20` (prefer buildings earlier in array)
@@ -376,7 +378,7 @@ Within a round everyone gets **the same proportion** of what they want (decided 
 
 **The loop**: tools → productivity → production → tools, all on the same day. So after writing the results, `update()` looks if its inputs changed, and repeats until they don't (normally 1-5 passes). Some loops never settle: near starvation the population can flip between 40 and 41, which changes the rations, and so the population. After 10 passes it therefore plans for the worst it has seen (most needed, least made), and stops after 20. So nothing is used that isn't there, what is spared stays in stock, and the next day starts afresh. The alternative, using yesterday's productivity, would make everything that the player changes react a day late.
 
-`update()` runs after any change of a stock, an outside supply, a need or a possible production. It does nothing while it is already running (it will notice by itself) or while everything is being banked.
+`update()` runs after any change of a stock, an outside supply, a need or a possible production. It does nothing while it is already running (it will notice by itself) or while everything is being banked. If a user is added or removed while it runs, it makes the rounds again before the next pass (this used to throw).
 
 ### `addDemand(name, amount, priority)` / `removeDemand(amount)`
 
