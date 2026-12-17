@@ -559,7 +559,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 
 - **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
 - **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
-- **The player is shown wrong chances if a skill pushes them above 100% or below 0%**: `getProbabilities()` limits the chance to 0-1 and `rollSuccess()` doesn't. At 150%, a major success is shown as 33% but is 49.5%. In `rolling.test.js`.
 
 ### Minor
 - A tooltip can be out of date: if the base value of a Variable changes but the result doesn't, it still shows the old base value (e.g. changing how much to buy while bankrupt). In `variable/variable_display.test.js`, like the next four.

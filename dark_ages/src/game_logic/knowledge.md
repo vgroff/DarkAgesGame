@@ -335,13 +335,10 @@ export const seasons = ['spring', 'summer', 'autumn', 'winter'];
 Four outcomes: `majorSuccess`, `success`, `failure`, `majorFailure`.
 
 ### `rollSuccess(successChance, majorModifier=0.33)`
-- Roll < `successChance * majorModifier` → major success
-- Roll < `successChance` → success
-- Roll - successChance < `(1-successChance) * majorModifier` → major failure
-- Otherwise → failure
+One roll, divided over major success, success, major failure and failure (in that order) with exactly the chances of `getProbabilities()`.
 
 ### `getProbabilities(successChance, majorModifier)`
-Returns object with probability of each outcome. Used in event choice tooltips.
+Returns object with probability of each outcome. Also used in event choice tooltips. A `successChance` below 0 or above 1, which skills can cause, counts as 0 or 1.
 
 ### `successToNumber(successFailure, majorModifier=0.5)`
 Maps outcomes to numbers: majorSuccess=1+m, success=1, failure=-1, majorFailure=-1-m.
