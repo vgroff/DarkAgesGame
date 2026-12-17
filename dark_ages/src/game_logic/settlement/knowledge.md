@@ -124,12 +124,27 @@ Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemp
 Priority calculation per building:
 - `-i/20` (prefer buildings earlier in array)
 - `+filledJobs/totalJobs` (prefer buildings already staffed)
-- `-0.2 * amount/storageSizeMultiplier` or `-amount/population` (prefer buildings whose output is low)
+- `-amount/population` (prefer buildings whose output is low). It was meant to be `-0.2 * amount/storageMultiplier` for stored resources, but the code reads `storageSizeMultiplier`, which doesn't exist
 - `+0.3` if building produces a pop demand resource
 - `×1.5` or `×0.66` if pop demand resource (amplifies priority)
-- `×0.1` if `minPropDemandSatisfied` is not 0. So buildings that do have their inputs get a lower priority than those without, which looks like the wrong way round (quirk 4.11)
+- `×0.1` unless `minPropDemandSatisfied` is exactly 0. Buildings without inputs always get it; an unstaffed building with inputs never does, as no demand counts as 0% satisfied. Most priorities are negative, so in practice this stops processing buildings from getting their first worker (quirk 4.11)
 
 Loop: repeatedly assigns/removes 1 worker to highest-priority building until unemployed=0 or no valid moves. Checks `alerts` before/after to avoid assigning workers to buildings that would trigger an alert.
+
+This looks backwards, but **don't simply swap it: tested, and it plays worse**. See `plans/playtesting/job_priority_experiment.md`.
+
+#### Job priority experiment
+
+`job_priority_experiment.test.js` plays the same games with different versions of the formula. It is skipped unless `JOB_PRIORITY_DIR` is set (other options: see the top of the file). From `dark_ages/`, in Git Bash:
+
+```sh
+mkdir -p C:/somewhere && export CI=true JOB_PRIORITY_DIR=C:/somewhere
+run() { npx --no-install react-scripts test --watchAll=false --testPathPattern job_priority_experiment; }
+for i in $(seq 0 21); do JOB_PRIORITY_MODES=auto,player JOB_PRIORITY_SHARD=$i/22 run & done; wait
+JOB_PRIORITY_REPORT=1 run   # writes report.txt and coal_cases.txt
+```
+
+With 22 processes, `auto,player` takes about a quarter of an hour. The `reassign` mode is much slower per game, so give it fewer seeds (`JOB_PRIORITY_SEEDS=2`). In a worktree under `.claude/`, Jest finds no tests unless you replace `--testPathPattern` with `--testMatch '**/job_priority_experiment.test.js'`. To try another version of the formula, add it to `INPUT_FACTORS`.
 
 ### Building Management
 
