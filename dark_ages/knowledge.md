@@ -48,7 +48,16 @@ cd dark_ages/simulations && uv run pytest tests/ -v
 
 ### JavaScript (Jest via react-scripts)
 
-Tests use Jest via `react-scripts`. The commands below are from the old Linux machine (nvm). On the current Windows machine, Node and `node_modules` were not installed as of 2026-12-17, so the Jest suite could not be run there; once Node is installed, `npm install` then `npm test -- --watchAll=false` from `dark_ages/` should be all that is needed.
+Tests use Jest via `react-scripts`. On Windows, from `dark_ages/` in Git Bash:
+
+```sh
+export PATH="/c/Program Files/nodejs:$PATH"
+CI=true npx --no-install react-scripts test --watchAll=false --maxWorkers=2 --testPathIgnorePatterns ga_runner --testPathIgnorePatterns ai_diagnostic
+```
+
+- **Always pass `--maxWorkers=2`.** By default Jest starts about one process per core, and several agents testing at once can use up all the memory.
+- `ga_runner` and `ai_diagnostic` are slow training/diagnostic scripts, not tests.
+- In a git worktree under `.claude/`, Jest may find no tests. Add `--testMatch '**/*.test.js'`.
 
 On Linux, `npm`/`node` are managed by nvm and not on the default `PATH` in non-interactive shells, so use the nvm dot-source form (works in both `sh` and `zsh`):
 
