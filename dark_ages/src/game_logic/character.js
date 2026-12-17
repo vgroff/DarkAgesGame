@@ -5,6 +5,7 @@ import { Apothecary, Brewery, Church, HuntingCabin, Library, LumberjacksHut, Wea
 import { addition, Cumulator, multiplication, Variable, VariableModifier } from "./UIUtils";
 import { SumAggModifier } from "./variable/sumAgg";
 import { createResearchTree } from "./settlement/research";
+import { bankingOrder } from "./settlement/allocation";
 import { Resources } from "./settlement/resource";
 import { Logger } from "./logger";
 
@@ -71,7 +72,7 @@ export class Faction {
             name: "Total auto-sell overflow income", aggregate: this, keys: [["settlements"], ["market", "totalAutoSellIncome"]], type: addition
         });
         this.treasury = new Cumulator({name: 'Treasury', startingValue: 0, timer: this.gameClock,
-            timerPriority: -1, // Bank the income after the settlements have updated their storages
+            timerPriority: bankingOrder.treasury,
             modifiers: [this.totalMarketIncome, this.totalAutoSellIncome]
         });
         this.bankrupt = new Variable({name: 'bankruptcy (binary)', startingValue: 0});
@@ -212,7 +213,7 @@ export class Faction {
             const proportion = totalResearch > 0 ? rs.amount.baseValue / totalResearch : 0;
             const deduction = cost * proportion;
             if (deduction > 0) {
-                rs.oneOffDemand(deduction);
+                rs.oneOffDemand(deduction, `research ${research.name}`);
             }
         });
 
@@ -519,11 +520,6 @@ export const CULTURE_RELIGION_COMPATIBILITY = {
  * Returns the allowed Religion classes for a given culture instance.
  */
 export function getAllowedReligions(culture) {
-    const entry = Object.entries(CULTURE_RELIGION_COMPATIBILITY).find(
-        ([, v]) => culture instanceof Cultures[Object.keys(Cultures).find(k => Cultures[k].name === culture.constructor.name) || ''] ||
-        culture.constructor === Cultures[Object.keys(Cultures).find(k => Cultures[k] === culture.constructor)]
-    );
-    // Simpler lookup: match by culture constructor name
     const key = Object.keys(Cultures).find(k => culture instanceof Cultures[k]);
     if (!key) return [CelticPagan]; // fallback
     return CULTURE_RELIGION_COMPATIBILITY[key]?.allowed || [CelticPagan];

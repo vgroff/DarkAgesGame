@@ -21,7 +21,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game.js` | `Game` class — top-level orchestrator; accepts optional scenario config |
 | `scenarios.js` | Scenario definitions (plain data objects, no game class imports) |
 | `ScenarioSelectUI.js` | Scenario selection screen shown before game starts |
-| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are lost. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
+| `diplomacy.js` | `TradeAgreement` class + `npcWillAcceptTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
 | `seasons.js` | Season constants; `daysInYear = 12` |
 | `rolling.js` | Probabilistic roll helpers |
@@ -128,11 +128,11 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 ### `_applyScenario(scenario)`
 Called at the end of the constructor when a scenario is provided. All game systems are fully wired before this runs. Steps (in order):
 
-1. **Starting resources** — for each `[resourceName, amount]` in `scenario.startingResources`, finds the matching `ResourceStorage` and calls `rs.amount.setNewBaseValue(baseValue + amount)`
-2. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
-3. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
+1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
+2. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
+3. **Starting resources** — sets the amount of each resource in `scenario.startingResources` (not on top of the default). After the upgrades, as those can destroy the old output resource
 4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `settlement.activateBonus()` for each bonus on the matching settlement research item
-5. **Pre-arm soldiers** — calls `settlement.armSoldiers(unitResource, count)` for each entry in `scenario.startingArmy` (weapon resources must already be in storage from step 1)
+5. **Pre-arm soldiers** — calls `settlement.armSoldiers(unitResource, count)` for each entry in `scenario.startingArmy` (weapon resources must already be in storage from step 3)
 6. **Player traits** — if `skipTraitSelection`, fills all 5 trait groups using `scenario.playerTraits` names (looked up case-insensitively) or falls back to first available trait in each group
 6b. **Player religion** — if `scenario.playerReligion` is set, looks up the religion class by name across all Religion subclasses and calls `playerCharacter.changeReligion(new ReligionClass())`
 7. **Bandit raid ban** — if `scenario.banditRaidBanDays !== null`, sets `banditRaidEvent.bannedUntil`
@@ -143,7 +143,7 @@ Called at the end of the constructor when a scenario is provided. All game syste
 12. **Event ban until day N** — sets `event.bannedUntil = scenario.eventBanUntilDay` on all player settlement events where the new ban is longer than the existing one
 13. **Starting labour time** — if `scenario.startingLabourTime != null`, sets the labour time `ResourceStorage` base value to the specified amount (500 = intended, 1000 = easy)
 
-After `_applyScenario` returns, the constructor immediately calls `this.settlements[0].adjustJobs()` to auto-staff any pre-built buildings before the player hits Play. This only runs when a scenario is provided (i.e. never for the bare default new game).
+After `_applyScenario` returns, the constructor immediately calls `this.settlements[0].adjustJobs()` to auto-staff any pre-built buildings before the player hits Play, and once more after the day 1 population freeze, which can add a few people. One pass each is enough: repeating it never changed anything in 53 combinations of scenario, terrain and population. This only runs when a scenario is provided (i.e. never for the bare default new game).
 
 ### `init()` — Post-Load Re-wiring
 Called after `loadGame()`. Order matters:
@@ -457,7 +457,7 @@ Maps culture key → `{ allowed: Religion[], default: Religion }`:
 ### `Faction` — Treasury
 Each faction has its own gold, the player's just happens to be shown in the HUD.
 - `settlements`: getter, all settlements of all members. `settlementsChanged()` has to be called when that list changes; `Character.addSettlement()`/`removeSettlement()` do
-- `treasury`: `Cumulator` with two `SumAggModifier`s, `totalMarketIncome` and `totalAutoSellIncome`, which sum the `market` of each settlement. It has `timerPriority: -1`, so that it banks the income after the settlements have updated
+- `treasury`: `Cumulator` with two `SumAggModifier`s, `totalMarketIncome` and `totalAutoSellIncome`, which sum the `market` of each settlement. It banks right after the storages, see `bankingOrder` in `settlement/allocation.js`
 - `bankrupt`: Variable, 1 while the treasury is negative, back to 0 once it is above 0. Each settlement has its own `bankrupt` Variable that follows the one of its leader's faction, and stops market purchases
 - NPC factions start with 0 gold. After a rebellion the settlement belongs to a new faction, which takes half of the gold of the old one (but none of its debt)
 - `addToTreasury(amount, reason)` (also on `Settlement`, for the faction it belongs to): adds `amount` directly to `treasury.baseValue`. For **one-off income or costs** only, e.g. nomad robbery gold, or bandit tribute (negative `amount`, which can leave the treasury negative, i.e. bankrupt). **Do NOT use this for recurring per-tick income** — that must be a Variable modifier on `treasury` so it appears in the tooltip breakdown.
@@ -509,6 +509,7 @@ Extend `Event`, pass the numbers to the constructor, and say in `occur()` what h
 
 ```js
 export class GoodOmen extends Event {
+    static name = "GoodOmen"; // So that scenarios can find it in a production build too
     constructor(props) {
         super({ name: "good omen", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
     }
@@ -688,7 +689,7 @@ LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, GAME_MSG: 4 }
 - "Go Back" button calls `logger.backOne()`
 
 ### Known Issues
-- `backOne()` pops twice from `inspects` (once explicitly, once via `setInspect`) — the history navigation is off by one
+- `backOne()` pops twice from `inspects` (once explicitly, once via `setInspect`) — the history navigation is off by one (known bug in `logger.test.js`)
 
 ---
 

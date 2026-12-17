@@ -189,7 +189,7 @@ test('"Using the shavings" makes the charcoal kiln use less wood for the same am
     const kiln = building(settlement, CharcoalKiln);
     kiln.setNewFilledJobs(3);
     const getWoodDemand = () => settlement.resourceStorages.find(storage => storage.resource === Resources.wood)
-        .demands.find(demand => demand.totalDemand.owner === kiln).totalDemand.currentValue;
+        .demands.find(demand => demand.amount.owner === kiln).amount.currentValue;
     const [coalBefore, woodBefore] = [kiln.theoreticalProduction.currentValue, getWoodDemand()];
     expect(coalBefore).toBeGreaterThan(0);
     const research = settlement.research.charcoal.find(item => item.name === 'Using the shavings');

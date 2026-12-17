@@ -1,6 +1,7 @@
 import {VariableModifier, multiplication, subtraction, division, makeTextFile, priority, roundTo, scaledAddition, UnaryModifier, scaledMultiplication, invLogit, min, Variable, castInt, addition, TrendingVariable, Cumulator} from '../UIUtils.js';
 import { Logger } from '../logger.js';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
+import { bankingOrder, ResourceAllocator, usePriority } from './allocation.js';
 import { Resources, ResourceStorage } from './resource.js';
 import { Army } from './army.js';
 import { SumAggModifier } from '../variable/sumAgg.js';
@@ -96,7 +97,8 @@ export class Settlement {
                 new VariableModifier({variable: this.populationSizeChange, type: multiplication}),
                 new VariableModifier({startingValue: 4, type: roundTo, customPriority: 99}),
             ],
-            timer: this.gameClock
+            timer: this.gameClock,
+            timerPriority: bankingOrder.population
         });
         this.populationSizeExternal = new Variable({owner:this, name:"population size", startingValue: 0,
             modifiers: [
@@ -110,8 +112,9 @@ export class Settlement {
         let storageBuilding = new Storage({startingSize: 1});
         this.addBuilding(storageBuilding);
         this.storageSize = storageBuilding.size;
+        const allocator = new ResourceAllocator(this.gameClock);
         this.resourceStorages = Object.entries(Resources).map(([resourceName, resource]) => {
-            return new ResourceStorage({resource: resource, size: this.storageSize, startingAmount: 0, gameClock: this.gameClock})
+            return new ResourceStorage({resource: resource, size: this.storageSize, startingAmount: 0, gameClock: this.gameClock, allocator})
         });
         this.resourceBuildings = [] // Keep resource buildings separate for jobsTaken
         this.totalJobs = new SumAggModifier(
@@ -191,10 +194,8 @@ export class Settlement {
                     new VariableModifier({variable: this.populationSizeExternal, type: multiplication})
                 ]
             });
-            let idealProportion = new Variable({name: `ideal ${demand.resource.name} proportion`, startingValue: 1});
-            let actualProportion = new Variable({name: `${demand.resource.name} proportion`, startingValue: 1});
             let resourceStorage = this.resourceStorages.find(resourceStorage => resourceStorage.resource === demand.resource);
-            let actualRationProp = resourceStorage.addDemand(`${demand.resource.name} ration`, desiredRation, idealProportion, actualProportion, 2).actualDesiredPropFulfilled; // 2 because citizens go after businesses
+            let actualRationProp = resourceStorage.addDemand('citizens', desiredRation, usePriority.citizens).proportion;
             let rationAchieved = new Variable({name: `Actual ${demand.resource.name} ration`, startingValue: 0, modifiers: [
                 new VariableModifier({variable:desiredRationProp, type: addition}),
                 new VariableModifier({variable: demand.idealAmount, type: multiplication}),

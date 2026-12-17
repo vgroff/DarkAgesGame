@@ -14,6 +14,7 @@ function destroyPartOfBuilding(building, proportion) {
 }
 
 export class CropBlight extends Event {
+    static name = "CropBlight";
     constructor(props) {
         super({ name: "crop blight", checkEvery: daysInYear, variance: 0.45, chance: 0.2, eventDuration: daysInYear/2, forcePause: true, ...props });
     }
@@ -32,6 +33,7 @@ export class CropBlight extends Event {
 }
 
 export class LocalMiracle extends Event {
+    static name = "LocalMiracle";
     constructor(props) {
         super({ name: "local miracle", checkEvery: daysInYear*4, variance: 0.25, chance: 0.25, eventDuration: daysInYear*1.5, ...props });
     }
@@ -41,6 +43,7 @@ export class LocalMiracle extends Event {
 }
 
 export class MineShaftCollapse extends Event {
+    static name = "MineShaftCollapse";
     constructor(props) {
         super({ name: "iron mine shaft collapse", checkEvery: daysInYear*2, variance: 0.5, chance: 0.2, eventDuration: 1, forcePause: true, ...props });
     }
@@ -66,6 +69,7 @@ export class MineShaftCollapse extends Event {
 }
 
 export class Fire extends Event {
+    static name = "Fire";
     constructor(props) {
         super({ name: "fire!", checkEvery: daysInYear*3, variance: 0.45, chance: 0.25, eventDuration: 1, pause: true, ...props });
     }
@@ -99,6 +103,7 @@ const PESTILENCES = [
 ];
 
 export class Pestilence extends Event {
+    static name = "Pestilence";
     constructor(props) {
         super({ name: "pestilence", checkEvery: daysInYear*4, variance: 0.35, chance: 0.25, eventDuration: 6, forcePause: true, ...props }); // The duration depends on the severity
     }
@@ -148,6 +153,7 @@ export class Pestilence extends Event {
 }
 
 export class WolfAttack extends Event {
+    static name = "WolfAttack";
     constructor(props) {
         super({ name: "wolf attack", checkEvery: daysInYear*3, variance: 0.35, chance: 0.25, eventDuration: 1, forcePause: true, ...props });
     }
@@ -178,6 +184,7 @@ export class WolfAttack extends Event {
 }
 
 export class CourtIntrigue extends Event {
+    static name = "CourtIntrigue";
     constructor(props) {
         super({ name: "court intrigue", checkEvery: daysInYear*3.5, variance: 0.35, chance: 0.35, eventDuration: 1, forcePause: true, ...props });
     }
@@ -223,6 +230,7 @@ export class CourtIntrigue extends Event {
 
 /** Happens every year, to all settlements at once. So this belongs to the game, and event bans don't affect it. */
 export class HarvestEvent extends Event {
+    static name = "HarvestEvent";
     constructor({ forceGoodNextHarvest = false, addGameMessage = () => {}, ...props }) {
         super({ name: "harvest event", checkEvery: daysInYear, ...props });
         this.lastChecked = -this.checkEvery; // So that it happens on the first day of the year
@@ -247,6 +255,7 @@ export class HarvestEvent extends Event {
 }
 
 export class WarmSpell extends Event {
+    static name = "WarmSpell";
     constructor(props) {
         super({ name: "warm spell", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
     }
@@ -259,6 +268,7 @@ export class WarmSpell extends Event {
 }
 
 export class MerchantBoom extends Event {
+    static name = "MerchantBoom";
     constructor(props) {
         super({ name: "merchant boom", checkEvery: daysInYear*3, variance: 0.35, chance: 0.25, eventDuration: daysInYear/3, ...props });
     }
@@ -268,6 +278,7 @@ export class MerchantBoom extends Event {
 }
 
 export class HuntingGameSurplus extends Event {
+    static name = "HuntingGameSurplus";
     constructor(props) {
         super({ name: "hunting game surplus", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
     }
@@ -277,6 +288,7 @@ export class HuntingGameSurplus extends Event {
 }
 
 export class DryHuntingLands extends Event {
+    static name = "DryHuntingLands";
     constructor(props) {
         super({ name: "dry hunting lands", checkEvery: daysInYear*2.5, variance: 0.4, chance: 0.25, eventDuration: 8, ...props });
     }
@@ -286,6 +298,7 @@ export class DryHuntingLands extends Event {
 }
 
 export class Blizzard extends Event {
+    static name = "Blizzard";
     constructor(props) {
         super({ name: "blizzard", checkEvery: daysInYear, variance: 0.3, chance: 0.2, eventDuration: 3, ...props });
     }
@@ -303,6 +316,7 @@ export class Blizzard extends Event {
 }
 
 export class RatsInStorage extends Event {
+    static name = "RatsInStorage";
     constructor(props) {
         super({ name: "rats in storage", checkEvery: daysInYear*2, variance: 0.5, chance: 0.2, eventDuration: 1, forcePause: true, ...props });
     }
@@ -318,6 +332,7 @@ export class RatsInStorage extends Event {
 }
 
 export class NomadsArrive extends Event {
+    static name = "NomadsArrive";
     constructor(props) {
         super({ name: "nomads arrive", checkEvery: daysInYear*3, variance: 0.4, chance: 0.25, eventDuration: 1, forcePause: true, ...props });
     }
