@@ -20,7 +20,8 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 |------|---------|
 | `settlement.js` | `Settlement` class + `SettlementComponent` (tabbed UI) |
 | `building.js` | `Building`, `ResourceBuilding`, all concrete building classes |
-| `allocation.js` | `ResourceAllocator`: when the goods of a settlement are shared out; `bankingOrder` of a tick |
+| `allocation.js` | Who gets how much: `groupIntoRounds()` + `shareOut()` (plain calculation), `ResourceAllocator` (connects it to Variables), `bankingOrder` of a tick |
+| `allocation.test.js` | Tests of the calculation, its random cases, and its tooltips |
 | `resource.js` | `Resource`, `ResourceStorage`, `Resources` constants |
 | `military.js` | `MilitaryUnits` static class — attack values, weapon costs, unit name lists |
 | `bonus.js` | `Bonus` hierarchy: settlement bonuses, character bonuses, temporary bonuses |
@@ -245,23 +246,21 @@ Key Variables:
 - `efficiency`: starts at 1; the input resources needed are divided by it, so it changes what the building uses but not what it makes. Modified by `SpecificBuildingEfficiencyBonus` ("Using the shavings" research)
 
 Input resource demand system:
-- Each input resource creates `idealPropDemandDesired` and `actualPropDemandDesired` Variables
-- `propDemandsSatisfied`: array of `{idealDesiredPropFulfilled, actualDesiredPropFulfilled}` from `resourceStorage.addDemand()`
-- `minPropDemandSatisfied` = min of all `actualDesiredPropFulfilled` — limits production
-- `actualPropDemandsDesired[i]` = min of all OTHER `idealDesiredPropFulfilled` — limits demand on each input by the bottleneck of other inputs
+- `inputDemands[i]`: how much the building wants of input i = multiplier × theoreticalProduction / efficiency
+- `resourceUser`: its place in the allocation of the settlement (`allocation.js`). `resourceUser.needs[i].proportion` is how much of input i there is for it
+- `minPropDemandSatisfied` = the lowest of those. Limits the production, and how much is taken of every input
+- `connectToStorages()` replaces that place after an upgrade or downgrade. The order in which buildings are added or upgraded makes no difference
 
 `getIdealisedPrice(localPriceModifiers)`:
 - `outputProductionRatio = localPriceModifier / outputResource.productionRatio`
 - `inputCost = sum(inputMultiplier × inputResource.defaultBuilding.getIdealisedPrice(...))`
 - Returns `outputProductionRatio + inputCost`
 
-`changeOutputResource(newResource, resourceStorages, destroyOld)`:
+`changeOutputResource(newResource, destroyOld)`:
 - Removes supply from old resource storage, adds to new
 - If `destroyOld`, calls `oneOffDemand` to zero out old resource
 
-`changeInputResources(newInputResources, resourceStorages)`:
-- Removes old demand registrations
-- Registers new demands and recalculates `minPropDemandSatisfied` and `actualPropDemandsDesired`
+`changeInputResources(newInputResources)`: makes new `inputDemands`, and calls `connectToStorages()`
 
 ### `BuildingUpgrade`
 
@@ -338,43 +337,33 @@ Props: `resource`, `size` (Variable), `gameClock`.
 
 Key Variables:
 - `totalStorage` = `storageMultiplier × size`
-- `supply`: `VariableModifier` (addition) — sum of all building `totalProduction` values
+- `supply`: `VariableModifier` (addition) — sum of the `totalProduction` of buildings, and of `outsideSupplies` (purchases)
+- `demands`: the needs of everyone who uses it, in the order in which they get it
+- `allocator`: the `ResourceAllocator` that all storages of a settlement share
 - `demand`: `VariableModifier` (subtraction) — sum of all demand amounts
 - `change` = supply - demand (prospective change, not applied directly)
 - `amount`: `Cumulator` (if cumulates) or `Variable` (if not); min=0, max=totalStorage (if storageMultiplier set)
 - `expectedExcess`: reactive `Variable` — `max(0, baseValue + supply - demand - totalStorage)`. Updated immediately whenever `amount`, `supply`, `demand`, or `totalStorage` changes (via subscriptions). Used by `Market` to compute `autoSellIncome` reactively without waiting for a timer tick.
 
 At a tick (`ResourceAllocator` in `allocation.js`, one per settlement, order in `bankingOrder`): the population is banked and its new demand shared out → sharing stops → every storage banks what was shown → the treasury banks what was sold → everything else of that tick (events, trade agreements, happiness and health, ...) → all storages share out again, and `expectedExcess` is updated. So what is banked is exactly what was shown during the day, apart from newcomers. Anything that changes a price or a stock at a tick belongs in the default priority 0.
-Also subscribes to `supply` and `demand` changes to call `updateDemands`.
 
-### `addDemand(name, totalDemand, idealDesiredProp, actualDesiredProp, priority)`
+### Who gets how much (`allocation.js`)
 
-Registers a demand with a priority level. Returns `{idealDesiredPropFulfilled, actualDesiredPropFulfilled}`.
+All resources of a settlement are shared out together, in **rounds**:
+1. Buildings, producers before consumers: first those that need nothing (farm, mines), then those that need their products (brewery, kiln, stonecutters, bowyer, stone tools), then those that need *their* products (tavern, iron and steel smiths). `groupIntoRounds()` works this out from inputs and outputs, so it needs no list. What a round makes can be used by the next one on the same day.
+2. Citizens (`usePriority.citizens`). 3. The market.
 
-Priority levels used in practice:
-- 1: building input resources
-- 2: citizen rations
-- 3: market selling
+Within a round everyone gets **the same proportion** of what they want (decided 2026-12-17), so the order of adding, hiring, upgrading or clicking doesn't matter. Imagine the proportion of all rising from 0 to 100%. When a resource runs out, everyone who needs it stops there; what they no longer use of other inputs is for the rest, who go on.
 
-Adds a modifier to `demand.variable`: `totalDemand × actualDesiredPropFulfilled`.
+`shareOut(available, rounds)` is a pure function of plain numbers. `ResourceAllocator.update()` reads its inputs from Variables and writes the results to the Variables of each need: `proportion`, `available` (what was left for this round) and `wanted` (what the whole round wants). Their explanations link to the Variables they come from, so every shortage can be traced in tooltips: stock → kiln demand → proportion → wood left for the kiln / wood wanted at the same time → everyone who uses it. **Keep that up when changing this.**
 
-### `updateDemands(indent)`
+**The loop**: tools → productivity → production → tools, all on the same day. So after writing the results, `update()` looks if its inputs changed, and repeats until they don't (1-5 passes, at most 30). The alternative, using yesterday's productivity, would make everything that the player changes react a day late.
 
-Distributes available supply across demands in priority order:
-```
-totalSupply = amountAtTurnStart + supply.variable.currentValue
-for each demand (sorted by priority):
-    idealDemand = totalDemand × idealDesiredProp
-    actualDemand = totalDemand × actualDesiredProp
-    if totalSupply >= actualDemand:
-        actualDesiredPropFulfilled = actualDesiredProp
-        totalSupply -= actualDemand
-    else:
-        actualDesiredPropFulfilled = actualDesiredProp × totalSupply / actualDemand
-        totalSupply = 0
-```
+`update()` runs after any change of a stock, an outside supply, a need or a possible production. It does nothing while it is already running (it will notice by itself) or while everything is being banked.
 
-`idealDesiredPropFulfilled` is set independently (not consuming supply) — used to limit other demands.
+### `addDemand(name, amount, priority)` / `removeDemand(amount)`
+
+For a user of one resource (citizens, market). `amount` is a Variable. Returns the need, with the Variables `proportion`, `available`, `wanted` and `taken`. Buildings use `allocator.addUser()` instead, as they need all inputs together. `updateDemands()` shares out everything again; only needed after changing a stock in a way that doesn't change `amount.currentValue`.
 
 ### `oneOffDemand(amount, explanation)`
 
@@ -386,11 +375,7 @@ The opposite: adds goods at once (trade agreements, weapons of disarmed soldiers
 
 ### `addSupply(supplyVariable)` / `removeSupply(supplyVariable)`
 
-Adds/removes a `VariableModifier` to `supply.variable`.
-
-### `removeDemand(idealDesiredProp)`
-
-Finds demand by `idealDesiredProp` reference, removes the modifier from `demand.variable`, unsubscribes callbacks.
+A supply that isn't made by a building, like purchases. `allocator.addUser()` adds the products of buildings.
 
 ### Military Unit Resources
 10 unit resources in `Resources`: `stoneSpears`, `ironSpears`, `ironSwords`, `steelSpears`, `steelShortSwords`, `steelLongSwords`, `shortbowmen`, `warbowmen`, `longbowmen`. All have `cumulates: true`.
@@ -456,14 +441,13 @@ All military unit data lives in `MilitaryUnits` as static class members. Import 
 
 ### Known Issues
 
-1. **`updateDemands` called on every supply/demand change**: can cause cascading recalculations; the `indent` parameter is passed through to `setNewBaseValue` to help track depth
+1. ~~**`updateDemands` called on every supply/demand change**~~: one pass now handles all resources
 2. **`labourTime` has `storageMultiplier: 0`**: that works the same as `null`, so labour time accumulates without a limit. Its `totalStorage` is 0, but isn't used
 3. **`research` has `storageMultiplier: null`**: no max storage, so research accumulates indefinitely — this is intentional
-4. **`ResourceStorage` subscribes to `supply` and `demand` changes**: but `supply` and `demand` are `VariableModifier`s (not Variables), so their `subscribe` method is `AbstractModifier.subscribe` which has the priority bug (see variable system notes)
 
 ### Catalogue of quirks
 
-Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group with the same number, with exact numbers. Planned: (b) one allocation pass per settlement, producers before consumers. After fixing one, its `knownBug` test says so: make it a normal `test` and delete the "today" test.
+Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group with the same number, with exact numbers. A fixed bug keeps its number, and its test now says how it should work. After fixing one, its `knownBug` test says so: make it a normal `test` and delete the "today" test.
 
 **1. ~~Bugs~~, all fixed by banking every storage before sharing out again**
 1. The output of the day on which an input runs out is lost, for every building whose output comes after its input in `Resources`: all except the charcoal kiln. The input is gone.
@@ -471,17 +455,17 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 3. The treasury banks after the storages have shared out again, so it gets the market income of the next day. Selling out 14 iron pays for tomorrow's 4. Needs the treasury to bank along with the storages.
 4. On day 1 happiness and health jump, so food running out lowers what the later storages bank that same day.
 
-**2. Bugs that (b) should fix**
-1. Tavern and brewery both need food, and the tavern needs beer. The tavern was added first, so with little food the calculation goes round in circles until `Variable` gives up: both run short with food left over, and can stay stuck at 0 for days.
-2. The result then depends on the last click, and beer can come from nothing: 5 or 12 beer from the same 1 food.
-3. If using a resource changes its own supply (tools → productivity → production), used and available differ slightly, at most a few tenths of a percent. A pass needs to repeat, or use yesterday's productivity.
+**2. ~~Bugs~~, all fixed by one allocation pass per settlement**
+1. Tavern and brewery both need food, and the tavern needs beer. With little food the calculation went round in circles, and both ran short with food left over.
+2. The result depended on the last click, and beer could come from nothing.
+3. If using a resource changes its own supply (tools → productivity → production), used and available differed slightly.
 
 **3. Other bugs**
 1. ~~`expectedExcess` isn't updated when a storage fills up at a tick.~~ Fixed, together with 1.3.
 2. ~~Demolishing a full storage building sells the same goods again every day, forever.~~ Fixed: once.
-3. Setting `amount` directly (only the starting resources of a scenario still do) doesn't share out the new stock until something else changes or the next tick.
+3. ~~Setting `amount` directly (the starting resources of a scenario do) doesn't share out the new stock.~~ Fixed: the allocator listens to it.
 4. After an upgrade or downgrade the "Insufficient input" alert only updates when the number of workers changes.
-5. An upgrade or downgrade moves a building to the end of the queue for its inputs, so the order of upgrading decides who gets a scarce input.
+5. ~~An upgrade or downgrade moves a building to the end of the queue for its inputs.~~ Fixed: there is no queue, see "Who gets how much".
 6. Changes below 0.002% of a stock are lost at the tick. Only matters for labour time and research, which have no limit.
 7. After building or researching something, the tooltip of the stock says "Turn start + undefined".
 
@@ -495,7 +479,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 7. "Sell" while bankrupt can leave you buying and selling the same resource afterwards.
 8. An upgrade destroys the stock of old goods, except what is used that day.
 9. A downgrade is free, gives nothing back and destroys the new goods.
-10. Demands of equal priority are served in the order of adding, not shared.
+10. ~~Demands of equal priority are served in the order of adding, not shared.~~ Decided: shared, everyone gets the same proportion.
 11. `adjustJobs()` prefers buildings without input over those with input.
 12. Housing and other flow resources can be offered in a trade agreement, which then always fails.
 13. `oneOffSupply()` of a flow resource shows as excess forever, but can't be used. Nothing does this now.
@@ -728,7 +712,7 @@ All tests use `new Game(scenario)` as the entry point to get a fully-wired `Sett
 
 ### Resource system tests
 
-`resource.test.js`, `production.test.js` and `resource_flow.test.js` say how it should work, and must keep passing after a rework. `resource_quirks.test.js` says what it does today, and parts of it must change. The helpers in `resourceTestHelpers.js` know some internals: `watchBanking()` wraps `amount.aggregate()`, and `inputsTaken()` / `readLedger()` read `propDemandsSatisfied` and `storage.demands`. If those change, adapt the helpers, not the tests.
+`resource.test.js`, `production.test.js` and `resource_flow.test.js` say how it should work, and must keep passing after a rework. `resource_quirks.test.js` says what it does today, and parts of it must change. The helpers in `resourceTestHelpers.js` know some internals: `watchBanking()` wraps `amount.aggregate()`, and `inputsTaken()` / `readLedger()` read `minPropDemandSatisfied` and `storage.demands`. If those change, adapt the helpers, not the tests.
 
 In a git worktree below `.claude/` Jest finds no tests on Windows; add `--testMatch "**/*.test.js"`.
 
@@ -821,7 +805,7 @@ Per resource (only resources with `storageMultiplier` are tradeable):
 - `buyProp`: Variable (0..marketAmountFactor) — player-set buy proportion; zeroed when bankrupt
 - `desiredSellAmount` = population × desiredSellProp
 - `buyAmount` = population × buyProp
-- `actualSellPropProp`: from `resourceStorage.addDemand('market demand', desiredSellAmount, ...)` at priority 3
+- `actualSellPropProp`: from `resourceStorage.addDemand('market', desiredSellAmount, usePriority.market)`
 - `actualSellProp` = desiredSellProp × actualSellPropProp
 - `actualSellAmount` = population × actualSellProp
 - `marketSellPrice` = idealPrice × marketSellPriceFactor

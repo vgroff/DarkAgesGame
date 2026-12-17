@@ -84,6 +84,7 @@ Run from the `dark_ages/` directory. Test files live in `src/game_logic/`:
 - `characterisation.test.js` — runs whole games with a fixed random seed; checks for NaN, determinism, leaked subscriptions and Variables that were not updated. Can also dump the trajectories to a file, to see exactly which numbers a change moves (see the comment at its top)
 - `settlement/job_priority_experiment.test.js` — not a test but an experiment, skipped by default; see `settlement/knowledge.md`
 - `settlement/settlement.test.js` — unit tests for the settlement subsystem: `ResourceStorage` supply/demand, `Building` build/demolish, `ResourceBuilding` production, `Settlement` jobs/rebellion/army/bonuses/population
+- `settlement/allocation.test.js` — who gets how much of a scarce resource: the calculation with fixed and random cases, and its tooltips
 - `settlement/resource.test.js` — `ResourceStorage` by itself: sharing by priority, limits, overflow, one-off changes
 - `settlement/production.test.js` — real buildings on shared storages: chains, scarce inputs, upgrades
 - `settlement/resource_flow.test.js` — real games over many days: all goods are accounted for, and the order of clicks doesn't matter
@@ -273,8 +274,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - 25+ resource types defined in `Resources` object
 - Each has a `storageMultiplier` (storage capacity per storage building size unit)
 - Resources with `cumulates: false` (housing, roads, religion, entertainment, tools) are "flow" resources — their `amount` is recalculated each tick, not accumulated
-- `ResourceStorage` manages supply/demand queuing with priority ordering (buildings=1, citizens=2, market=3)
-- `updateDemands()` distributes available supply across demands in priority order
+- `ResourceAllocator` (`settlement/allocation.js`) shares out all resources of a settlement together: buildings (producers before consumers), then citizens, then the market. Among equals, everyone gets the same proportion of what they want
 
 #### Events
 - `Event` base class: checks `eventShouldFire()` every `checkEvery` ticks
@@ -562,8 +562,6 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - Circular subscription chains do not cause infinite recursion (depth guard)
 
 ### Settlement
-- `ResourceStorage.updateDemands()` distributes supply correctly across priorities
-- `ResourceStorage.addDemand()` / `removeDemand()` correctly wire/unwire modifiers
 - `ResourceStorage.oneOffDemand()` reduces `baseValue` correctly
 - Building `canBuild()` returns false when resources insufficient
 - Building `build()` deducts correct resources

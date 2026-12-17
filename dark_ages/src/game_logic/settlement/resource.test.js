@@ -49,7 +49,7 @@ describe('supply', () => {
 });
 
 describe('sharing between demands', () => {
-    // Each demand: [amount wanted, priority]. Lower priority numbers go first, then the one that was added first.
+    // Each demand: [amount wanted, priority]. Lower priority numbers go first, and equal ones share evenly.
     test.each([
         ['nothing available', 0, 0, [[5, 1]], [0]],
         ['more than enough stock', 100, 0, [[5, 1], [7, 2]], [5, 7]],
@@ -61,10 +61,10 @@ describe('sharing between demands', () => {
         ['not even enough for the first', 3, 0, [[5, 1], [7, 2], [1, 3]], [3, 0, 0]],
         ['the last one gets what is left', 10, 0, [[4, 1], [4, 2], [4, 3]], [4, 4, 2]],
         ['priority matters, not the order of adding', 10, 0, [[8, 3], [8, 1], [8, 2]], [0, 8, 2]],
-        ['equal priority: the first one added goes first', 10, 0, [[8, 2], [8, 2], [8, 2]], [8, 2, 0]],
-        ['equal and other priorities', 10, 0, [[4, 2], [4, 2], [4, 1]], [4, 2, 4]],
+        ['equal priority: the same proportion for all', 10, 0, [[8, 2], [8, 2], [4, 2]], [4, 4, 2]],
+        ['equal and other priorities', 10, 0, [[4, 2], [4, 2], [4, 1]], [3, 3, 4]],
         ['wanting nothing leaves everything for others', 10, 0, [[0, 1], [12, 2]], [0, 10]],
-        ['fractions', 0.5, 0.25, [[0.5, 1], [0.5, 1]], [0.5, 0.25]],
+        ['fractions', 0.5, 0.25, [[0.5, 1], [0.5, 1]], [0.375, 0.375]],
     ])('%s', (_, stock, supply, demands, expected) => {
         const { storage, clock } = storageWith({ stock, supply });
         const all = demands.map(([amount, priority]) => demandFrom(storage, amount, { priority }));
@@ -89,9 +89,8 @@ describe('sharing between demands', () => {
 
     test('what a demand could get is worked out from what those before it left', () => {
         const { storage } = storageWith({ stock: 10 });
-        // Buildings use this: the first wants little because of another input, but could get everything
         const first = demandFrom(storage, 8, { desired: 0.25 });
-        const second = demandFrom(storage, 16);
+        const second = demandFrom(storage, 16, { priority: 2 });
         expect([first.possible, second.possible]).toEqual([1, 0.5]);
         expect([first.received, second.received]).toEqual([2, 8]);
     });

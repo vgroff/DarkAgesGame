@@ -64,7 +64,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 
 ### `setNewBaseValue(baseValue, explanations, indent=0)`
 
-Sets `baseValue` and triggers `recalculate` if the value changed. Throws if `explanations` is undefined. Clamps to `min`/`max` if set. The `explanations` parameter can be a string or array of strings.
+Sets `baseValue` and triggers `recalculate` if the value changed. Throws if `explanations` is undefined. Clamps to `min`/`max` if set. With the same value but another explanation, only the tooltip is updated. An explanation can also be `{text, variable, type, textPriority: true}`, to link to another Variable (see `allocation.js`). The `explanations` parameter can be a string or array of strings.
 
 **Important**: `explanations` is required — passing `undefined` throws `Error("Need explanation")`.
 

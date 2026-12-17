@@ -148,18 +148,16 @@ describe('ResourceStorage — supply and demand', () => {
         expect(foodStorage.supply.variable.currentValue).toBeLessThan(supplyAfterAdd);
     });
 
-    test('addDemand returns idealDesiredPropFulfilled and actualDesiredPropFulfilled', () => {
+    test('addDemand returns the proportion that there is, and what was available', () => {
         const game = freshGame();
         const s = playerSettlement(game);
         const woodStorage = s.resourceStorages.find(rs => rs.resource === Resources.wood);
         const totalDemand = new Variable({ name: 'demand', startingValue: 5 });
-        const idealProp = new Variable({ name: 'ideal', startingValue: 1 });
-        const actualProp = new Variable({ name: 'actual', startingValue: 1 });
-        const result = woodStorage.addDemand('test demand', totalDemand, idealProp, actualProp, 99);
-        expect(result.idealDesiredPropFulfilled).toBeDefined();
-        expect(result.actualDesiredPropFulfilled).toBeDefined();
+        const result = woodStorage.addDemand('test demand', totalDemand, 99);
+        expect(result.proportion).toBeDefined();
+        expect(result.available).toBeDefined();
         // Clean up
-        woodStorage.removeDemand(idealProp);
+        woodStorage.removeDemand(totalDemand);
     });
 
     test('updateDemands fulfills demand when supply is sufficient', () => {
@@ -168,13 +166,11 @@ describe('ResourceStorage — supply and demand', () => {
         // Use wood storage — it starts with 100 units
         const woodStorage = s.resourceStorages.find(rs => rs.resource === Resources.wood);
         const totalDemand = new Variable({ name: 'demand', startingValue: 10 });
-        const idealProp = new Variable({ name: 'ideal', startingValue: 1 });
-        const actualProp = new Variable({ name: 'actual', startingValue: 1 });
-        const { actualDesiredPropFulfilled } = woodStorage.addDemand('test', totalDemand, idealProp, actualProp, 99);
+        const { proportion } = woodStorage.addDemand('test', totalDemand, 99);
         woodStorage.updateDemands(0);
         // Supply (100) >= demand (10), so prop should be fully fulfilled
-        expect(actualDesiredPropFulfilled.currentValue).toBeCloseTo(1);
-        woodStorage.removeDemand(idealProp);
+        expect(proportion.currentValue).toBeCloseTo(1);
+        woodStorage.removeDemand(totalDemand);
     });
 
     test('updateDemands partially fulfills demand when supply is insufficient', () => {
@@ -183,13 +179,11 @@ describe('ResourceStorage — supply and demand', () => {
         // Use stone storage — starts at 100 but we'll demand 1000
         const stoneStorage = s.resourceStorages.find(rs => rs.resource === Resources.stone);
         const totalDemand = new Variable({ name: 'demand', startingValue: 1000 });
-        const idealProp = new Variable({ name: 'ideal', startingValue: 1 });
-        const actualProp = new Variable({ name: 'actual', startingValue: 1 });
-        const { actualDesiredPropFulfilled } = stoneStorage.addDemand('test', totalDemand, idealProp, actualProp, 99);
+        const { proportion } = stoneStorage.addDemand('test', totalDemand, 99);
         stoneStorage.updateDemands(0);
         // Supply (100) < demand (1000), so prop should be < 1
-        expect(actualDesiredPropFulfilled.currentValue).toBeLessThan(1);
-        stoneStorage.removeDemand(idealProp);
+        expect(proportion.currentValue).toBeLessThan(1);
+        stoneStorage.removeDemand(totalDemand);
     });
 
     test('updateDemands distributes supply in priority order', () => {
@@ -198,20 +192,16 @@ describe('ResourceStorage — supply and demand', () => {
         const stoneStorage = s.resourceStorages.find(rs => rs.resource === Resources.stone);
         // Stone starts at 100. Add two demands: high priority (p=1) wants 80, low priority (p=10) wants 80.
         const demand1 = new Variable({ name: 'd1', startingValue: 80 });
-        const ideal1 = new Variable({ name: 'i1', startingValue: 1 });
-        const actual1 = new Variable({ name: 'a1', startingValue: 1 });
         const demand2 = new Variable({ name: 'd2', startingValue: 80 });
-        const ideal2 = new Variable({ name: 'i2', startingValue: 1 });
-        const actual2 = new Variable({ name: 'a2', startingValue: 1 });
-        const { actualDesiredPropFulfilled: fulfilled1 } = stoneStorage.addDemand('high', demand1, ideal1, actual1, 1);
-        const { actualDesiredPropFulfilled: fulfilled2 } = stoneStorage.addDemand('low', demand2, ideal2, actual2, 10);
+        const { proportion: fulfilled1 } = stoneStorage.addDemand('high', demand1, 1);
+        const { proportion: fulfilled2 } = stoneStorage.addDemand('low', demand2, 10);
         stoneStorage.updateDemands(0);
         // High priority (p=1) should be fully fulfilled (80 <= 100)
         expect(fulfilled1.currentValue).toBeCloseTo(1);
         // Low priority (p=10) should be partially fulfilled (only 20 left out of 80 needed)
         expect(fulfilled2.currentValue).toBeLessThan(1);
-        stoneStorage.removeDemand(ideal1);
-        stoneStorage.removeDemand(ideal2);
+        stoneStorage.removeDemand(demand1);
+        stoneStorage.removeDemand(demand2);
     });
 
     test('oneOffDemand reduces baseValue by the specified amount', () => {

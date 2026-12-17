@@ -3,7 +3,7 @@ import { titleCase, CustomTooltip } from '../utils.js';
 import React from 'react';
 import UIBase from '../UIBase';
 import {Logger} from '../logger.js';
-import { bankingOrder, ResourceAllocator } from './allocation.js';
+import { bankingOrder, ResourceAllocator, usePriority } from './allocation.js';
 
 export class Resource {
     constructor(props) {
@@ -27,7 +27,9 @@ export class ResourceStorage {
             throw Error("need storage size");
         }
         this.allocator = props.allocator || new ResourceAllocator(props.gameClock);
-        this.allocator.addStorage(this);
+        this.demands = []; // The needs (see ResourceAllocator.addUser) of everyone who uses this, in the order in which they get it
+        this.outsideSupplies = []; // Supplies that are not made by a building, like purchases
+        this.supplySubscriptions = new Map();
         let zero = new Variable({name: 'zero', startingValue: 0});
         this.totalStorage = new Variable({name: `${this.resource.name} storage`, startingValue: 0, type:addition,
             modifiers: [
@@ -53,55 +55,21 @@ export class ResourceStorage {
         // reflects current overflow without waiting for the next tick's aggregate()).
         this.expectedExcess = new Variable({name: `${this.resource.name} expected overflow`, startingValue: 0});
         const updateExpectedExcess = () => this.updateExpectedExcess();
-        this.amount.subscribe(updateExpectedExcess);
         this.totalStorage.subscribe(updateExpectedExcess);
-        // Also update when supply or demand changes (they don't always trigger amount recalculate)
         this.supply.subscribe(updateExpectedExcess);
         this.demand.subscribe(updateExpectedExcess);
-        let self = this;
-        this.supply.subscribe((indent) => {
-            self.updateDemands(indent);
-        })
-        this.demand.subscribe((indent) => {
-            self.updateDemands(indent);
-        })
-        this.demands = [];
-        // Stone has supply -> demand can come through -> amount goes down -> no more supply -> demand is zero
-        // Need to break this cycle -> maybe separate a variable out for total storage
-        // Should subscribe to supply but not to demand -> need to change on others demands tho
-        // -> figure out which demands are already distributed?
+        this.amount.subscribe(indent => this.updateDemands(indent)); // In case someone set the stock directly
+        this.allocator.addStorage(this);
     }
-    addDemand(name, totalDemand, idealDesiredProp, actualDesiredProp, priority) {
-        let idealDesiredPropFulfilled = new Variable({name: "ideal demand prop fulfilled", startingValue: 0});
-        let actualDesiredPropFulfilled = new Variable({name: "demand prop fulfilled", startingValue: 0});
-        this.demands.push({
-            totalDemand,
-            idealDesiredProp, 
-            actualDesiredProp,
-            idealDesiredPropFulfilled, 
-            actualDesiredPropFulfilled,
-            priority,
-            totalDemandCb: totalDemand.subscribe(() => this.updateDemands()),
-            idealDesiredPropCb: idealDesiredProp.subscribe(() => this.updateDemands()),
-            actualDesiredPropCb: actualDesiredProp.subscribe(() => this.updateDemands())
-        });
-        this.demands.sort((a, b) => {
-            return a.priority - b.priority;
-        });
-        this.demand.variable.addModifier(new VariableModifier({name: `${name} demand`, startingValue:0, type:addition, modifiers: [
-            new VariableModifier({variable: totalDemand, type: addition}),
-            new VariableModifier({variable: actualDesiredPropFulfilled, type: multiplication})
-        ]}));
-        this.updateDemands();
-        return {idealDesiredPropFulfilled, actualDesiredPropFulfilled};
+    /**
+     * Someone who wants `amount` every day. Buildings don't use this, as they can need several resources together.
+     * @returns {object} the Variables that say how much of it there is, see ResourceAllocator.addUser()
+     */
+    addDemand(name, amount, priority = usePriority.citizens) {
+        return this.allocator.addUser({ name, priority, needs: [{ storage: this, amount }] }).needs[0];
     }
-    removeDemand(idealDesiredProp) {
-        let demandObj = this.demands.find(demand => demand.idealDesiredProp === idealDesiredProp);
-        this.demands = this.demands.filter(demand => demand.idealDesiredProp !== idealDesiredProp);
-        this.demand.variable.removeModifier(this.demand.variable.modifiers.find(modifier => modifier.variable.modifiers.find(modifier => modifier.variable === demandObj.actualDesiredPropFulfilled)));
-        demandObj.totalDemand.unsubscribe(demandObj.totalDemandCb);
-        demandObj.actualDesiredProp.unsubscribe(demandObj.actualDesiredPropCb);
-        demandObj.idealDesiredProp.unsubscribe(demandObj.idealDesiredPropCb);
+    removeDemand(amount) {
+        this.allocator.removeUser(this.demands.find(demand => demand.amount === amount).user);
         this.updateDemands();
     }
     oneOffDemand(amount, explanation) {
@@ -122,7 +90,7 @@ export class ResourceStorage {
         this.updateDemands(0);
     }
     updateExpectedExcess() {
-        if (this.allocator.isBanking || !this.cumulates || !this.resource.storageMultiplier) {
+        if (this.allocator.isBanking || this.allocator.isSharing || !this.cumulates || !this.resource.storageMultiplier) {
             // Non-accumulating or unlimited storage resources never overflow
             return;
         }
@@ -132,42 +100,31 @@ export class ResourceStorage {
         const excess = Math.max(0, base + net - maxStorage);
         this.expectedExcess.setNewBaseValue(excess, `overflow: ${base.toFixed(2)} + ${net.toFixed(2)} - ${maxStorage.toFixed(2)}`);
     }
+    /** Shares out everything again. Happens by itself, except after changing the stock of a full storage */
     updateDemands(indent) {
-        if (this.allocator.isBanking) {
-            return; // The allocator calls this again once everything is banked
-        }
-        let amountAtTurnStart = this.resource.cumulates ? this.amount.baseValue : 0;
-        let totalSupply = amountAtTurnStart + this.supply.variable.currentValue;
-        this.demands.forEach(demandObj => {
-            let idealDemand = demandObj.totalDemand.currentValue * demandObj.idealDesiredProp.currentValue;
-            let actualDemand = demandObj.totalDemand.currentValue * demandObj.actualDesiredProp.currentValue;
-            if (idealDemand === 0) {
-                demandObj.idealDesiredPropFulfilled.setNewBaseValue(0, "new demand calculated", indent);
-            } else if (totalSupply >= idealDemand) {
-                demandObj.idealDesiredPropFulfilled.setNewBaseValue(demandObj.idealDesiredProp.currentValue, "new demand calculated", indent);
-            } else {
-                demandObj.idealDesiredPropFulfilled.setNewBaseValue(demandObj.idealDesiredProp.currentValue * totalSupply / idealDemand, "new demand calculated", indent);
-            }
-            if (actualDemand === 0) {
-                demandObj.actualDesiredPropFulfilled.setNewBaseValue(0, "new demand calculated", indent);
-            } else if (totalSupply >= actualDemand) {
-                totalSupply -= actualDemand;
-                demandObj.actualDesiredPropFulfilled.setNewBaseValue(demandObj.actualDesiredProp.currentValue, "new demand calculated", indent);
-            } else {
-                demandObj.actualDesiredPropFulfilled.setNewBaseValue(demandObj.actualDesiredProp.currentValue * totalSupply / actualDemand, "new demand calculated", indent);
-                totalSupply = 0;
-            }
-            if (isNaN(idealDemand) || isNaN(actualDemand) || isNaN(totalSupply)) {
-                debugger;
-                throw Error('nans');
-            }
-        });
-        this.updateExpectedExcess(); // If the storage is full, the stock can change without changing what `amount` shows
+        this.allocator.update(indent);
     }
+    stockAndOutsideSupply() {
+        const stock = this.cumulates ? this.amount.baseValue : 0;
+        return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, stock);
+    }
+    /** For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser(). */
     addSupply(supplyVariable) {
-        this.supply.variable.addModifier(new VariableModifier({variable: supplyVariable, type:addition}));
+        this.addSupplyModifier(supplyVariable);
+        this.outsideSupplies.push(supplyVariable);
+        this.supplySubscriptions.set(supplyVariable, supplyVariable.subscribe(indent => this.updateDemands(indent)));
+        this.updateDemands();
     }
     removeSupply(supplyVariable) {
+        supplyVariable.unsubscribe(this.supplySubscriptions.get(supplyVariable));
+        this.outsideSupplies = this.outsideSupplies.filter(supply => supply !== supplyVariable);
+        this.removeSupplyModifier(supplyVariable);
+        this.updateDemands();
+    }
+    addSupplyModifier(supplyVariable) {
+        this.supply.variable.addModifier(new VariableModifier({variable: supplyVariable, type:addition}));
+    }
+    removeSupplyModifier(supplyVariable) {
         this.supply.variable.removeModifier(this.supply.variable.modifiers.find(modifier => modifier.variable === supplyVariable));
     }
 }

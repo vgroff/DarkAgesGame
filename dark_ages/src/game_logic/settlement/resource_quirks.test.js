@@ -7,7 +7,7 @@
  *
  * Grouped by what we think of it:
  *   1. Bugs that banking every storage first has fixed (these now test how it should work)
- *   2. Bugs that one allocation pass per settlement should fix (planned change "b")
+ *   2. Bugs that one allocation pass per settlement has fixed (these now test how it should work)
  *   3. Bugs that neither of them fixes
  *   4. Unclear: ask Vincent
  *   5. Probably intended
@@ -146,49 +146,36 @@ describe('1. fixed by banking every storage first', () => {
     });
 });
 
-// ═══ 2. Bugs that one allocation pass per settlement should fix ═══════════════
+// ═══ 2. Fixed by one allocation pass per settlement (see allocation.js) ═══════
 
 describe('2. fixed by one allocation pass per settlement', () => {
-    // Why: a tavern was added before the brewery, so it gets food first, but it also needs the brewery's beer. More
-    // beer -> the tavern takes more food -> less beer -> ... Variable gives up after 10 rounds, at any point of the
-    // circle, with different parts of the system believing different things.
+    // Before, a tavern that was added before the brewery got food first, but it also needs the brewery's beer. More
+    // beer -> the tavern takes more food -> less beer -> ... and that went round in circles until Variable gave up.
     // 1 tavern worker wants 4 food and 4 beer. A brewer makes 4 beer from 0.8 food.
     const makeTavernFirst = (brewers, stock) => makeWorkshop({ buildings: [[Tavern, 1], [Brewery, brewers]], stock });
 
-    describe('with little food, the tavern and the brewery are both short while food is left over', () => {
-        // [brewers, food, how well the tavern and the brewery work, food left]
-        test.each([
-            [1, 3, 0, 0, 3],
-            [1, 4.2, 0.25, 0.25, 3],
-            [3, 4.2, 0.25, 1 / 12, 3],
-        ])('today: %d brewers, %d food', (brewers, stock, tavernWorks, breweryWorks, foodLeft) => {
-            const { buildings: [tavern, brewery], expected } = makeTavernFirst(brewers, { food: stock });
-            expectNumbers([satisfied(tavern), satisfied(brewery), expected(food)], [tavernWorks, breweryWorks, foodLeft]);
-        });
-        // What (b) should give: the brewery is a producer for the tavern, so it goes first
+    describe('with little food, a tavern that was added before the brewery', () => {
+        // The brewery is a producer for the tavern, so it goes first
         [[1, 3, 0.55, 1], [1, 4.2, 0.85, 1], [3, 4.2, 0.45, 1]].forEach(([brewers, stock, tavernWorks, breweryWorks]) => {
-            knownBug(`${brewers} brewers, ${stock} food: the brewery gets what it needs, the tavern gets the rest`, () => {
+            test(`${brewers} brewers, ${stock} food: the brewery gets what it needs, the tavern gets the rest`, () => {
                 const { buildings: [tavern, brewery], expected } = makeTavernFirst(brewers, { food: stock });
                 expectNumbers([satisfied(tavern), satisfied(brewery), expected(food)], [tavernWorks, breweryWorks, 0]);
             });
         });
     });
 
-    describe('they can stay stuck', () => {
+    describe('no food stays behind while both are short of it', () => {
         const runDays = () => {
             const { buildings, stock, clock } = makeTavernFirst(3, { food: 4.2 });
             for (let day = 0; day < 5; day++) clock.forceTick();
             return [...buildings.map(made), stock(food)];
         };
-        test('today: after a day neither makes anything, with 3 food in stock', () => {
-            expectNumbers(runDays(), [0, 0, 3]);
-        });
-        knownBug('the food gets used', () => {
+        test('the food gets used', () => {
             expect(runDays()[2]).toBeCloseTo(0);
         });
     });
 
-    describe('the last click decides, and beer can come from nothing', () => {
+    describe('the last click doesn\'t decide, and beer can\'t come from nothing', () => {
         const changeTavernWorkers = () => {
             const { buildings: [tavern, brewery] } = makeTavernFirst(3, { food: 5 });
             const before = made(brewery);
@@ -196,21 +183,17 @@ describe('2. fixed by one allocation pass per settlement', () => {
             tavern.setNewFilledJobs(1);
             return { before, after: made(brewery), foodTaken: inputsTaken(brewery).food };
         };
-        test('today: adding and removing a tavern worker raises the beer from 5 to 12, with the same food', () => {
-            const { before, after, foodTaken } = changeTavernWorkers();
-            expectNumbers([before, after, foodTaken], [5, 12, 1]);
-        });
-        knownBug('a change that is undone leaves everything as it was', () => {
+        test('a change that is undone leaves everything as it was', () => {
             const { before, after } = changeTavernWorkers();
             expect(after).toBeCloseTo(before);
         });
-        knownBug('5 beer for every food', () => {
+        test('5 beer for every food', () => {
             const { after, foodTaken } = changeTavernWorkers();
             expect(after).toBeCloseTo(5 * foodTaken);
         });
     });
 
-    describe('the same in a real settlement: the order of hiring matters', () => {
+    describe('the same in a real settlement: the order of hiring doesn\'t matter', () => {
         function hire(...order) {
             const village = makeVillage({
                 population: 90, freezePopulation: true, workers: {},
@@ -225,36 +208,26 @@ describe('2. fixed by one allocation pass per settlement', () => {
             const brewery = village.building(Brewery);
             return { output: made(brewery), foodTaken: inputsTaken(brewery).food };
         }
-        test('today: the brewery takes the same food, but makes 4.8 beer or 1.04', () => {
-            const [tavernLast, breweryLast] = [hire(Brewery, Tavern), hire(Tavern, Brewery)];
-            expectNumbers([tavernLast.output, tavernLast.foodTaken], [4.8, 0.96]);
-            expectNumbers([breweryLast.output, breweryLast.foodTaken], [1.04, 0.96]);
-        });
-        knownBug('the same beer in either order', () => {
+        test('the same beer in either order', () => {
             expect(hire(Tavern, Brewery).output).toBeCloseTo(hire(Brewery, Tavern).output);
         });
     });
 
-    describe('when using a resource lowers its own supply, what is used and what there is don\'t quite match', () => {
-        // Why: the same limit of 10 rounds. The values get closer every round, but don't arrive. In a real village
-        // this happens through tools -> productivity -> production, and is at most a few tenths of a percent.
-        // (b) is only exact here if it repeats the pass, or uses the productivity of the day before.
+    describe('when using a resource lowers its own supply, what is used and what there is still match', () => {
+        // In a real village this happens through tools -> productivity -> production. The allocator repeats its pass
         function makeFeedback() {
             const { storage } = makeStorage();
             const supply = supplyTo(storage, 6);
             const user = demandFrom(storage, 4);
             demandFrom(storage, 10, { priority: 2 }); // Uses what is left
-            storage.demands[0].actualDesiredPropFulfilled.subscribe(() => setValue(supply, 6 - user.received / 2));
+            storage.demands[0].proportion.subscribe(() => setValue(supply, 6 - user.received / 2));
             setValue(user.total, 2);
             setValue(user.desiredProp, 0.5);
             setValue(user.desiredProp, 1);
             setValue(user.total, 8); // Supply is 6 minus half of what is used, so it should settle at 4
             return [user.received, storage.demand.variable.currentValue]; // Nothing is left for the second
         }
-        test('today: they differ by 0.003', () => {
-            expectNumbers(makeFeedback(), [4.00098, 3.99805]);
-        });
-        knownBug('both are the same', () => {
+        test('both are the same', () => {
             const [received, used] = makeFeedback();
             expect(used).toBeCloseTo(received, 4);
         });
@@ -327,9 +300,7 @@ describe('3. other bugs', () => {
         });
     });
 
-    describe('the order of upgrading decides who gets a scarce input', () => {
-        // Why: new inputs mean a new demand, which goes to the end of the queue. (b) only fixes this if it goes through
-        // the buildings in a fixed order.
+    describe('(fixed) the order of upgrading doesn\'t decide who gets a scarce input', () => {
         function upgradeBoth(...order) {
             const { buildings, storages, storage } = makeWorkshop({
                 buildings: [[WeaponMaker, 4], [Toolmaker, 4]], stock: { coal: 100, wood: 100 },
@@ -338,11 +309,7 @@ describe('3. other bugs', () => {
             storage(iron).oneOffSupply(2, 'test'); // The weapon maker wants 2, the toolmaker wants 4
             return buildings.map(satisfied);
         }
-        test('today: the one that was upgraded first gets the iron', () => {
-            expectNumbers(upgradeBoth(0, 1), [1, 0]);
-            expectNumbers(upgradeBoth(1, 0), [0, 0.5]);
-        });
-        knownBug('the same result in either order', () => {
+        test('the same result in either order', () => {
             expectNumbers(upgradeBoth(1, 0), upgradeBoth(0, 1));
         });
 
@@ -353,12 +320,7 @@ describe('3. other bugs', () => {
             buildings[0].downgrade(storages);
             return { before, after: buildings.map(satisfied) };
         }
-        test('today: downgrading again doesn\'t give the place in the queue back', () => {
-            const { before, after } = upgradeAndDowngrade();
-            expectNumbers(before, [1, 0.35]);
-            expectNumbers(after, [0, 0.5]);
-        });
-        knownBug('an upgrade that is undone leaves everything as it was', () => {
+        test('an upgrade that is undone leaves everything as it was', () => {
             const { before, after } = upgradeAndDowngrade();
             expectNumbers(after, before);
         });
@@ -515,14 +477,14 @@ describe('4. unclear', () => {
         expect([stock(iron), stock(stoneBricks), stock(labourTime), stock(ironTools)]).toEqual([745, 750, 500, 0]);
     });
 
-    test('among equals the first one takes everything, instead of sharing', () => {
+    test('(decided) among equals, everyone gets the same proportion of what they want', () => {
         const { storage } = makeStorage();
         storage.oneOffSupply(10, 'test');
-        const [first, second] = [demandFrom(storage, 10), demandFrom(storage, 10)];
-        expect([first.received, second.received]).toEqual([10, 0]);
+        const [first, second] = [demandFrom(storage, 10), demandFrom(storage, 30)];
+        expectNumbers([first.received, second.received], [2.5, 7.5]);
         first.remove();
         const firstAgain = demandFrom(storage, 10);
-        expect([second.received, firstAgain.received]).toEqual([10, 0]);
+        expectNumbers([second.received, firstAgain.received], [7.5, 2.5]);
     });
 
     test('automatic job assignment prefers a building without input over the same one with input', () => {

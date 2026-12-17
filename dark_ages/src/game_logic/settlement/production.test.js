@@ -155,12 +155,12 @@ describe('production chains', () => {
         });
     });
 
-    test('buildings that want the same get it in the order in which they were added', () => {
+    test('buildings that want the same share it evenly, and what one can\'t use goes to the others', () => {
         const { buildings, expected } = makeWorkshop({
             buildings: [[Stonecutters, 5], [CharcoalKiln, 5], [Bowyer, 5]], stock: { stone: 3, wood: 6 },
         });
-        // 1.5 bricks take 3 wood, which leaves 3 of the 4.5 that the kiln wants
-        [1.5, 10, 0].forEach((amount, i) => expect(made(buildings[i])).toBeCloseTo(amount));
+        // 1.5 bricks take 3 wood. The kiln and the bowyer want 4.5 and 1 of the other 3, so they get 3 / 5.5 of that
+        [1.5, 15 * 3 / 5.5, 5 * 3 / 5.5].forEach((amount, i) => expect(made(buildings[i])).toBeCloseTo(amount));
         expect(expected(stone)).toBeCloseTo(0);
         expect(expected(wood)).toBeCloseTo(0);
         expectNoWaste(buildings);

@@ -1,8 +1,9 @@
-import {VariableModifier, Variable, addition, subtraction, min, multiplication, division, roundTo, CumulatorComponent, VariableComponent } from '../UIUtils.js';
+import {VariableModifier, Variable, addition, subtraction, multiplication, division, roundTo, CumulatorComponent, VariableComponent } from '../UIUtils.js';
 import { titleCase, CustomTooltip, roundNumber } from '../utils.js';
 import React from 'react';
 import UIBase from '../UIBase';
 import {Resources} from './resource.js'
+import { usePriority } from './allocation.js';
 import Grid from  '@mui/material/Grid';
 import Button from '@mui/material/Button';
 import {Logger} from '../logger.js';
@@ -133,10 +134,10 @@ export class NewOutputResource extends BuildingUpgradeChange {
     }
     activate(building, resourceStorages) {
         this.oldResource = building.outputResource;
-        building.changeOutputResource(this.newResource, resourceStorages, true); // Destroy the old resource in case the effect conflict (e.g. tools)
+        building.changeOutputResource(this.newResource, true); // Destroy the old resource in case the effect conflict (e.g. tools)
     }
     deactivate(building, resourceStorages) {
-        building.changeOutputResource(this.oldResource, resourceStorages, true); // Destroy the old resource in case the effect conflict (e.g. tools)
+        building.changeOutputResource(this.oldResource, true); // Destroy the old resource in case the effect conflict (e.g. tools)
     }
     getText(building, resourceStorages) {
         return `${building.name} will now produce ${this.newResource.name} instead of ${building.outputResource.name}`;
@@ -150,10 +151,10 @@ export class NewInputResources extends BuildingUpgradeChange {
     }
     activate(building, resourceStorages) {
         this.oldResources = building.inputResources;
-        building.changeInputResources(this.newResources, resourceStorages);
+        building.changeInputResources(this.newResources);
     }
     deactivate(building, resourceStorages) {
-        building.changeInputResources(this.oldResources, resourceStorages);
+        building.changeInputResources(this.oldResources);
     }
     getText(building, resourceStorages) {
         return `${building.name} will now need ${this.newResources.map(resource => resource.resource.name).join(", ")} instead of ${building.inputResources.map(resource => resource.resource.name).join(", ")}`;
@@ -290,13 +291,11 @@ export class ResourceBuilding extends Building {
         this.totalProduction = new Variable({owner: this, name:"total production",
             modifiers: []
         });
-        let resourceStorage = this.resourceStorages.find(resourceStorage => this.outputResource === resourceStorage.resource);
-        resourceStorage.addSupply(this.totalProduction);
         this.efficiency = new Variable({owner: this, name:"efficiency", startingValue: 1,
             modifiers: []
         });
         var self = this;
-        this.changeInputResources(props.inputResources || [], this.resourceStorages);
+        this.changeInputResources(props.inputResources || []);
         this.alerts = [];
         self.setDemandAlert();
         this.minPropDemandSatisfied.subscribe(() => {
@@ -332,68 +331,51 @@ export class ResourceBuilding extends Building {
         }
         return outputProductionRatio + inputCost;
     }
-    changeOutputResource(newResource, resourceStorages, destroyOld) {
-        let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === this.outputResource);       
-        resourceStorage.removeSupply(this.totalProduction);
-        if (destroyOld && resourceStorage.cumulates) {
-            resourceStorage.oneOffDemand(resourceStorage.amount.currentValue, "resource destroyed by upgrade");
-        }
-        resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === newResource);       
-        resourceStorage.addSupply(this.totalProduction);
+    changeOutputResource(newResource, destroyOld) {
+        const oldStorage = this.getStorage(this.outputResource);
         this.outputResource = newResource;
-    }
-    changeInputResources(newInputResources, resourceStorages) {
-        if (this.inputResources) {
-            this.inputResources.forEach((input, i) => {
-                let resourceStorage = this.resourceStorages.find(resourceStorage => input.resource === resourceStorage.resource);
-                resourceStorage.removeDemand(this.idealPropDemandsDesired[i]);
-            });
+        this.connectToStorages();
+        if (destroyOld && oldStorage.cumulates) {
+            oldStorage.oneOffDemand(oldStorage.amount.currentValue, "resource destroyed by upgrade");
         }
+    }
+    changeInputResources(newInputResources) {
         this.inputResources = newInputResources;
-        this.idealPropDemandsDesired = [];
-        this.actualPropDemandsDesired = [];
-        this.propDemandsSatisfied = []
-        this.inputResources.forEach((input, i) => {
-            if (!input.resource || !input.multiplier) {
+        this.inputDemands = newInputResources.map(({ resource, multiplier }) => {
+            if (!resource || !multiplier) {
                 throw Error("need this stuff");
             }
-            let idealPropDemandDesired = new Variable({name: "ideal input resource demand", startingValue: 1,
-                modifiers: []
-            });
-            let actualPropDemandDesired = new Variable({name: "actual input resource demand", startingValue: 1,
-                modifiers: []
-            });
-            this.idealPropDemandsDesired.push(idealPropDemandDesired);
-            this.actualPropDemandsDesired.push(actualPropDemandDesired);
-            let resourceStorage = this.resourceStorages.find(resourceStorage => input.resource === resourceStorage.resource);
-            this.propDemandsSatisfied.push(resourceStorage.addDemand(
-                this.name,
-                new Variable({ owner: this, name: `${resourceStorage.resource.name} demand from ${this.name}`,
-                    startingValue: input.multiplier, modifiers: [
-                        new VariableModifier({variable: this.theoreticalProduction, type: multiplication}),
-                        new VariableModifier({variable: this.efficiency, type: division})
-                    ]
-                }), 
-                idealPropDemandDesired,
-                actualPropDemandDesired,
-                1)
-            );
+            return new Variable({ owner: this, name: `${resource.name} demand from ${this.name}`, startingValue: multiplier, modifiers: [
+                new VariableModifier({variable: this.theoreticalProduction, type: multiplication}),
+                new VariableModifier({variable: this.efficiency, type: division})
+            ]});
         });
-        this.minPropDemandSatisfied = new Variable({owner: this, name: "proportion of demand satisfied",startingValue: 1, 
-            modifiers: this.propDemandsSatisfied.map(demandSatisfied => {
-                return new VariableModifier({variable: demandSatisfied.actualDesiredPropFulfilled, type: min, customPriority: 5});
-            })
-        }); // Limit the production by the min of the inputs
-        this.actualPropDemandsDesired.forEach((demand, i) => {
-            demand.setModifiers(this.propDemandsSatisfied.filter((_, j) => {return i !== j}).map(demandSatisfied => {
-                return new VariableModifier({variable: demandSatisfied.idealDesiredPropFulfilled, type: min, customPriority: 5})
-            }
-        ))});  // Limit the demand on all inputs by the min of the inputs
-        let productionModifiers = [
-            new VariableModifier({variable: this.theoreticalProduction,type: addition})
-        ];
-        productionModifiers.push(new VariableModifier({variable: this.minPropDemandSatisfied,type: multiplication}))
-        this.totalProduction.setModifiers(productionModifiers);
+        this.connectToStorages();
+    }
+    getStorage(resource) {
+        return this.resourceStorages.find(storage => storage.resource === resource);
+    }
+    /** (Re)places this building in the allocation of its settlement, which decides how much of its inputs there is */
+    connectToStorages() {
+        const output = this.getStorage(this.outputResource);
+        const { allocator } = output;
+        if (this.resourceUser) {
+            allocator.removeUser(this.resourceUser);
+        }
+        // The scarcest input limits the production, and the building takes no more of the others than it can use
+        this.minPropDemandSatisfied = new Variable({owner: this, name: "proportion of demand satisfied", startingValue: 1});
+        this.totalProduction.setModifiers([
+            new VariableModifier({variable: this.theoreticalProduction, type: addition}),
+            new VariableModifier({variable: this.minPropDemandSatisfied, type: multiplication})
+        ]);
+        this.resourceUser = allocator.addUser({
+            name: this.name,
+            priority: usePriority.buildings,
+            needs: this.inputResources.map(({ resource }, i) => ({ storage: this.getStorage(resource), amount: this.inputDemands[i] })),
+            makes: { storage: output, amount: this.theoreticalProduction, output: this.totalProduction },
+            proportion: this.minPropDemandSatisfied,
+            dependsOn: [this.theoreticalProduction, this.efficiency],
+        });
     }
 }
 

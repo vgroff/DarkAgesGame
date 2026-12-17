@@ -3,6 +3,7 @@ import { Button } from "@mui/material";
 import UIBase from "../UIBase";
 import { roundNumber } from "../utils";
 import { ThemeContext } from "../theme";
+import { usePriority } from "./allocation";
 
 
 export class Market {
@@ -54,9 +55,7 @@ export class Market {
                 new VariableModifier({variable: this.population, type: addition}),
                 new VariableModifier({variable: buyProp, type: multiplication}),
             ]});
-            let idealProportion = new Variable({name: `ideal ${resource.name} proportion`, startingValue: 1});
-            let actualProportion = new Variable({name: `${resource.name} proportion`, startingValue: 1});
-            let actualSellPropProp = resourceStorage.addDemand(`market demand`, desiredSellAmount, idealProportion, actualProportion, 3).actualDesiredPropFulfilled; // 3 because market goes last
+            let actualSellPropProp = resourceStorage.addDemand(`market`, desiredSellAmount, usePriority.market).proportion;
             resourceStorage.addSupply(buyAmount);
             let actualSellProp = new Variable({name: `actual selling % amount of ${resource.name}`, startingValue: 0, modifiers: [
                 new VariableModifier({variable: desiredSellProp, type: addition}),

@@ -1,3 +1,6 @@
+import { VariableModifier, Variable, addition, multiplication, min } from '../UIUtils.js';
+import { roundNumber } from '../utils.js';
+
 /**
  * The order of things at a tick, as priorities of subscriptions to the game clock (higher goes first).
  * What was shown during the day is banked before anything else happens (priority 0), like events that change prices.
@@ -6,7 +9,129 @@
  */
 export const bankingOrder = { population: 4, stopSharing: 3, storages: 2, treasury: 1, startSharing: -1 };
 
-/** Shares out the goods of one settlement. All its storages have the same allocator. */
+/** Who goes before whom. Within the buildings, those who make an input of another go first. */
+export const usePriority = { buildings: 1, citizens: 2, market: 3 };
+
+// ─── The calculation: plain numbers, no Variables ─────────────────────────────
+//
+// A user is { priority, needs: [{resource, amount}], makes: {resource, amount} or null }. A building that gets only
+// part of its needs makes the same part of its amount.
+
+/**
+ * Divides the users into rounds, that take what they need one after the other: by priority, and producers before
+ * the users of their product. A building that needs nothing is in the first round, one that needs the product of
+ * round 1 in the second, and so on. Only depends on what is needed and made, not on the order of `users`.
+ * @returns {object[][]}
+ */
+export function groupIntoRounds(users) {
+    const depths = new Map();
+    const getDepth = user => {
+        if (!depths.has(user)) {
+            depths.set(user, Infinity); // Found again while we are still looking: it needs its own product
+            const producers = users.filter(other => other.makes && other.priority === user.priority
+                && user.needs.some(need => need.resource === other.makes.resource));
+            depths.set(user, producers.reduce((depth, producer) => Math.max(depth, getDepth(producer) + 1), 0));
+        }
+        if (depths.get(user) === Infinity) throw Error('a production chain goes round in circles');
+        return depths.get(user);
+    };
+    const sorted = [...users].sort((a, b) => a.priority - b.priority || getDepth(a) - getDepth(b));
+    const rounds = [];
+    sorted.forEach((user, i) => {
+        const previous = sorted[i - 1];
+        if (previous && previous.priority === user.priority && getDepth(previous) === getDepth(user)) {
+            rounds[rounds.length - 1].push(user);
+        } else {
+            rounds.push([user]);
+        }
+    });
+    return rounds;
+}
+
+function sumNeeds(users) {
+    const total = new Map();
+    users.forEach(user => user.needs.forEach(({ resource, amount }) => {
+        if (amount > 0) total.set(resource, (total.get(resource) || 0) + amount);
+    }));
+    return total;
+}
+
+/**
+ * Everyone in a round gets the same proportion of what they need. Imagine that proportion rising from 0 to 1 for all at
+ * once. When a resource runs out, those who need it stop there, and the rest goes on with what is left.
+ * Takes what they get from `left`.
+ * @returns {Map} resource -> the proportion at which it ran out. Resources that didn't run out are not in it.
+ */
+function shareWithinRound(users, left) {
+    const ranOutAt = new Map();
+    let proportion = 0;
+    while (proportion < 1) {
+        const rising = users.filter(user => !user.needs.some(need => need.amount > 0 && ranOutAt.has(need.resource)));
+        const needed = sumNeeds(rising);
+        if (needed.size === 0) break;
+        const lastsUntil = new Map([...needed].map(([resource, amount]) => [resource, proportion + left.get(resource) / amount]));
+        const next = Math.min(1, ...lastsUntil.values());
+        needed.forEach((amount, resource) => {
+            const isGone = next < 1 && lastsUntil.get(resource) === next;
+            if (isGone) ranOutAt.set(resource, next);
+            left.set(resource, isGone ? 0 : Math.max(0, left.get(resource) - amount * (next - proportion)));
+        });
+        proportion = next;
+    }
+    return ranOutAt;
+}
+
+/**
+ * Shares out the goods of one day. What one round makes can be used by the next.
+ * @param {Map} available resource -> amount: the stock, and supplies that don't depend on the users
+ * @param {object[][]} rounds from groupIntoRounds()
+ * @returns {Map} user -> { proportion, needs: [{available, wanted, proportion}] }, with for each need:
+ *   `available`: how much there was when the round started; `wanted`: how much the whole round wanted of it;
+ *   `proportion`: how much of the need there is. The scarcest need decides the proportion of the user.
+ *   Someone who needs nothing of anything gets a proportion of 0, not 1: alerts and job assignment depend on it.
+ */
+export function shareOut(available, rounds) {
+    const left = new Map();
+    rounds.flat().forEach(user => user.needs.forEach(({ resource }) => left.set(resource, 0)));
+    available.forEach((amount, resource) => left.set(resource, Math.max(0, amount)));
+    const shares = new Map();
+    rounds.forEach(users => {
+        const wanted = sumNeeds(users);
+        const atStart = new Map(left);
+        const ranOutAt = shareWithinRound(users, left);
+        users.forEach(user => {
+            const needsAnything = user.needs.some(need => need.amount > 0);
+            const needs = user.needs.map(({ resource, amount }) => ({
+                available: atStart.get(resource),
+                wanted: wanted.get(resource) || 0,
+                proportion: !needsAnything ? 0 : (amount > 0 && ranOutAt.has(resource)) ? ranOutAt.get(resource) : 1,
+            }));
+            shares.set(user, { proportion: Math.min(1, ...needs.map(need => need.proportion)), needs });
+        });
+        users.filter(user => user.makes).forEach(user => {
+            const { resource, amount } = user.makes;
+            left.set(resource, (left.get(resource) || 0) + amount * shares.get(user).proportion);
+        });
+    });
+    return shares;
+}
+
+// ─── Connecting it to the Variables of a settlement ───────────────────────────
+
+const maxPasses = 30; // Normally 1-5 are needed. Only stops a feedback loop that never settles
+
+const explain = (text, variable) => ({ text, variable, type: 'allocation', textPriority: true });
+const isNotZero = ({ variable }) => variable.currentValue !== 0;
+
+/**
+ * Shares out the goods of one settlement, in one go for all resources. All its storages have the same allocator.
+ *
+ * Reads the stock, the supplies and what everyone needs from Variables, and writes the results to the Variables of each
+ * need, which explain where they come from. Production, stocks and rations follow from those.
+ *
+ * Production can depend on what was handed out: tools -> productivity -> production. So after writing the results we
+ * look if that changed what they were based on, and if so do it again. That ends when the numbers fit together.
+ */
 export class ResourceAllocator {
     /**
      * At a tick, every storage must bank what was shown during the day, and the treasury what was sold. If a storage
@@ -15,14 +140,158 @@ export class ResourceAllocator {
      */
     constructor(gameClock) {
         this.storages = [];
+        this.users = [];
+        this.rounds = [];
+        this.lastInputs = null; // What the last results were based on
         this.isBanking = false;
+        this.isSharing = false;
         gameClock.subscribe(() => { this.isBanking = true; }, bankingOrder.stopSharing, 'stop sharing');
         gameClock.subscribe(() => {
             this.isBanking = false;
-            this.storages.forEach(storage => storage.updateDemands(0));
+            this.update();
         }, bankingOrder.startSharing, 'start sharing again');
     }
     addStorage(storage) {
         this.storages.push(storage);
+        this.usersChanged();
+    }
+    /**
+     * @param {string} name for tooltips
+     * @param {number} priority one of usePriority
+     * @param {{storage, amount: Variable}[]} needs
+     * @param {{storage, amount: Variable, output: Variable}} makes what a building could make, and what it makes
+     * @param {Variable} proportion gets the lowest proportion of the needs. Only needed if there isn't exactly one need
+     * @param {Variable[]} dependsOn what to listen to. By default the amounts of the needs
+     * @returns {object} the user, with in user.needs[i] the Variables that this allocator sets:
+     *   `proportion`, `available`, `wanted`, and `taken` = amount × proportion of the user
+     */
+    addUser({ name, priority, needs, makes = null, proportion, dependsOn = needs.map(need => need.amount) }) {
+        const user = { name, priority, makes, round: 0 };
+        user.needs = needs.map(({ storage, amount }) => {
+            const variable = text => new Variable({ name: text, owner: amount.owner, startingValue: 0 });
+            const { name: resourceName } = storage.resource;
+            return {
+                user, storage, amount,
+                available: variable(`${resourceName} left for ${name}`),
+                wanted: variable(`${resourceName} wanted at the same time`),
+                proportion: variable(`proportion of ${resourceName} there is for ${name}`),
+            };
+        });
+        user.proportion = proportion || user.needs[0].proportion;
+        if (proportion) {
+            proportion.setModifiers(user.needs.map(need => new VariableModifier({ variable: need.proportion, type: min, customPriority: 5 })));
+        }
+        user.needs.forEach(need => {
+            need.takenModifier = new VariableModifier({ name: `${name} demand`, startingValue: 0, type: addition, modifiers: [
+                new VariableModifier({ variable: need.amount, type: addition }),
+                new VariableModifier({ variable: user.proportion, type: multiplication }),
+            ]});
+            need.taken = need.takenModifier.variable;
+            need.storage.demands.push(need);
+            need.storage.demand.variable.addModifier(need.takenModifier);
+        });
+        if (makes) makes.storage.addSupplyModifier(makes.output);
+        user.subscriptions = dependsOn.map(variable => [variable, variable.subscribe(indent => this.update(indent))]);
+        this.users.push(user);
+        this.usersChanged();
+        return user;
+    }
+    /** The others only notice after update(), or after adding a user */
+    removeUser(user) {
+        this.users = this.users.filter(other => other !== user);
+        user.subscriptions.forEach(([variable, subscription]) => variable.unsubscribe(subscription));
+        user.needs.forEach(need => {
+            need.storage.demands = need.storage.demands.filter(other => other !== need);
+            need.storage.demand.variable.removeModifier(need.takenModifier);
+        });
+        if (user.makes) user.makes.storage.removeSupplyModifier(user.makes.output);
+        this.lastInputs = null;
+        this.rounds = null;
+    }
+    usersChanged() {
+        this.lastInputs = null;
+        this.rounds = null;
+        this.update();
+    }
+    update(indent = 0) {
+        if (this.isBanking || this.isSharing) {
+            return; // In both cases it happens once that is done
+        }
+        this.isSharing = true;
+        try {
+            if (!this.rounds) this.makeRounds();
+            for (let pass = 0; pass < maxPasses && this.readInputs(); pass++) {
+                this.writeShares(shareOut(this.available, this.rounds), indent);
+            }
+        } finally {
+            this.isSharing = false;
+        }
+        this.storages.forEach(storage => storage.updateExpectedExcess());
+    }
+    makeRounds() {
+        // The plain version of every user, for the calculation. readInputs() fills in the amounts
+        const plainUsers = this.users.map(user => ({
+            user,
+            priority: user.priority,
+            needs: user.needs.map(({ storage }) => ({ resource: storage.resource, amount: 0 })),
+            makes: user.makes && { resource: user.makes.storage.resource, amount: 0 },
+        }));
+        this.rounds = groupIntoRounds(plainUsers);
+        this.rounds.forEach((round, i) => round.forEach(({ user }) => { user.round = i; }));
+        this.storages.forEach(storage => storage.demands.sort((a, b) => a.user.round - b.user.round));
+        this.users.forEach(user => user.needs.forEach(need => this.prepareExplanations(need)));
+    }
+    /** @returns {boolean} whether anything changed since the last time */
+    readInputs() {
+        this.available = new Map(this.storages.map(storage => [storage.resource, storage.stockAndOutsideSupply()]));
+        const inputs = [...this.available.values()];
+        const read = ({ currentValue }) => {
+            inputs.push(currentValue);
+            return currentValue;
+        };
+        this.rounds.forEach(round => round.forEach(({ user, needs, makes }) => {
+            needs.forEach((need, i) => { need.amount = read(user.needs[i].amount); });
+            if (makes) makes.amount = read(user.makes.amount);
+        }));
+        if (inputs.some(Number.isNaN)) throw Error('nans');
+        const changed = !this.lastInputs || inputs.some((value, i) => value !== this.lastInputs[i]);
+        this.lastInputs = inputs;
+        return changed;
+    }
+    writeShares(shares, indent) {
+        shares.forEach((share, { user }) => share.needs.forEach(({ available, wanted, proportion }, i) => {
+            const need = user.needs[i];
+            need.available.setNewBaseValue(available, this.explainAvailable(need), indent);
+            need.wanted.setNewBaseValue(wanted, need.sharers.filter(isNotZero), indent);
+            need.proportion.setNewBaseValue(proportion, this.explainProportion(need, { available, wanted, proportion }), indent);
+        }));
+    }
+    // ── Tooltips ──
+    /** The lines that a tooltip can have, only made when the users change as that's a lot of work */
+    prepareExplanations(need) {
+        const { storage, user } = need;
+        const producers = this.users.filter(({ makes, round }) => makes && makes.storage === storage && round < user.round);
+        need.sources = [
+            ...producers.map(({ name, makes }) => explain(`Made by ${name}`, makes.output)),
+            ...storage.demands.filter(other => other.user.round < user.round).map(other => explain('Used before', other.taken)),
+        ];
+        need.sharers = storage.demands.filter(other => other.user.round === user.round).map(other => explain('Needed', other.amount));
+    }
+    explainAvailable({ storage, sources }) {
+        return [
+            ...(storage.cumulates ? [`Start of the day: ${roundNumber(storage.amount.baseValue, 2)}`] : []),
+            ...storage.outsideSupplies.map(supply => explain('Added', supply)).filter(isNotZero),
+            ...sources.filter(isNotZero),
+        ];
+    }
+    explainProportion(need, { available, wanted, proportion }) {
+        if (wanted === 0 || need.amount.currentValue === 0) return ['Nothing is needed'];
+        const isShared = need.sharers.filter(isNotZero).length > 1;
+        const isSimple = Math.abs(proportion - Math.min(1, available / wanted)) < 1e-6;
+        return [
+            explain('There is', need.available),
+            isShared ? explain('Shared evenly by all who want it now', need.wanted) : explain('Needed', need.amount),
+            ...(isSimple ? [] : ['Some of them lack something else, which leaves more for the rest']),
+        ];
     }
 }

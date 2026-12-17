@@ -7,7 +7,7 @@ import React from 'react';
 import UIBase from '../UIBase';
 import { ThemeContext } from '../theme';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, BuildingComponent, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
-import { bankingOrder, ResourceAllocator } from './allocation.js';
+import { bankingOrder, ResourceAllocator, usePriority } from './allocation.js';
 import { Resources, ResourceStorage, ResourceStorageComponent } from './resource.js';
 import { MilitaryUnits } from './military.js';
 import { SumAggModifier } from '../variable/sumAgg.js';
@@ -174,10 +174,8 @@ export class Settlement {
                     new VariableModifier({variable: this.populationSizeExternal, type: multiplication})
                 ]
             });
-            let idealProportion = new Variable({name: `ideal ${demand.resource.name} proportion`, startingValue: 1});
-            let actualProportion = new Variable({name: `${demand.resource.name} proportion`, startingValue: 1});
             let resourceStorage = this.resourceStorages.find(resourceStorage => resourceStorage.resource === demand.resource);
-            let actualRationProp = resourceStorage.addDemand(`${demand.resource.name} ration`, desiredRation, idealProportion, actualProportion, 2).actualDesiredPropFulfilled; // 2 because citizens go after businesses
+            let actualRationProp = resourceStorage.addDemand('citizens', desiredRation, usePriority.citizens).proportion;
             let rationAchieved = new Variable({name: `Actual ${demand.resource.name} ration`, startingValue: 0, modifiers: [
                 new VariableModifier({variable:desiredRationProp, type: addition}),
                 new VariableModifier({variable: demand.idealAmount, type: multiplication}),

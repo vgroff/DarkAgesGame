@@ -7,8 +7,8 @@ import Game from '../game';
 import { Timer } from '../timer';
 import { Variable } from '../variable/variable';
 import { VariableModifier } from '../variable/modifier';
-import { max, min } from '../UIUtils';
-import { ResourceAllocator } from './allocation';
+import { addition, max, min, multiplication } from '../UIUtils';
+import { ResourceAllocator, usePriority } from './allocation';
 import { Resource, Resources, ResourceStorage } from './resource';
 
 /** Call once at the top of a test file. jsdom has no object URLs, and no real time should pass. */
@@ -42,19 +42,21 @@ export function makeStorage({ size = 1, ...props } = {}) {
     return { clock, resource, size: sizeVariable, storage: new ResourceStorage({ resource, size: sizeVariable, gameClock: clock }) };
 }
 
-/** Adds a demand for `amount`. `ideal` and `desired` are the proportions of it that are wanted. */
-export function demandFrom(storage, amount, { priority = 1, ideal = 1, desired = 1, name = 'test' } = {}) {
+/** Adds a demand for the proportion `desired` of `amount`. */
+export function demandFrom(storage, amount, { priority = 1, desired = 1, name = 'test' } = {}) {
     const total = new Variable({ name: `${name} total`, startingValue: amount });
-    const idealProp = new Variable({ name: `${name} ideal`, startingValue: ideal });
     const desiredProp = new Variable({ name: `${name} desired`, startingValue: desired });
-    const { idealDesiredPropFulfilled, actualDesiredPropFulfilled } = storage.addDemand(name, total, idealProp, desiredProp, priority);
+    const wanted = new Variable({ name: `${name} wanted`, startingValue: 0, modifiers: [
+        new VariableModifier({ variable: total, type: addition }), new VariableModifier({ variable: desiredProp, type: multiplication }),
+    ] });
+    const { available, proportion } = storage.addDemand(name, wanted, priority);
     return {
-        total, idealProp, desiredProp,
+        total, desiredProp,
         /** The amount that it gets */
-        get received() { return total.currentValue * actualDesiredPropFulfilled.currentValue; },
-        /** The proportion that it could have got */
-        get possible() { return idealDesiredPropFulfilled.currentValue; },
-        remove: () => storage.removeDemand(idealProp),
+        get received() { return wanted.currentValue * proportion.currentValue; },
+        /** The proportion of `amount` that it could have got */
+        get possible() { return Math.min(1, available.currentValue / total.currentValue); },
+        remove: () => storage.removeDemand(wanted),
     };
 }
 
@@ -97,9 +99,9 @@ export function makeWorkshop({ buildings, stock = {}, storageSize = 10 }) {
 
 /** How much of each input a building takes today, by resource name */
 export function inputsTaken(building) {
-    return Object.fromEntries(building.inputResources.map((input, i) => {
+    return Object.fromEntries(building.inputResources.map(input => {
         const needed = building.theoreticalProduction.currentValue * input.multiplier / building.efficiency.currentValue;
-        return [input.resource.name, needed * building.propDemandsSatisfied[i].actualDesiredPropFulfilled.currentValue];
+        return [input.resource.name, needed * building.minPropDemandSatisfied.currentValue];
     }));
 }
 
@@ -183,8 +185,7 @@ export function readLedger(settlement, storage) {
         produced: sum(settlement.resourceBuildings.filter(b => b.outputResource === resource).map(b => b.totalProduction.currentValue)),
         used: sum(settlement.resourceBuildings.map(b => inputsUsed(b)[resource.name])),
         taken: sum(settlement.resourceBuildings.map(b => inputsTaken(b)[resource.name])),
-        eaten: sum(storage.demands.filter(demand => demand.priority === 2)
-            .map(demand => demand.totalDemand.currentValue * demand.actualDesiredPropFulfilled.currentValue)),
+        eaten: sum(storage.demands.filter(demand => demand.user.priority === usePriority.citizens).map(demand => demand.taken.currentValue)),
         sold: market ? market.actualSellAmount.currentValue : 0,
         bought: market ? market.buyAmount.currentValue : 0,
         overflow: storage.expectedExcess.currentValue,
