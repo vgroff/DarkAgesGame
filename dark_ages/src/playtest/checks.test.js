@@ -237,7 +237,8 @@ describe('an action', () => {
         expect(readPromisedChanges(['Need 100 stone'])).toEqual({ stone: -100 });
         expect(readPromisedChanges(['Pay tribute (costs 12 gold)'])).toEqual({ gold: -12 });
         expect(readPromisedChanges(['Rob them (gain ~10 gold, reduces future nomad visits)'])).toEqual({ gold: 10 });
-        expect(readPromisedChanges(['Take them in', 'Change population of settlement by 3'])).toEqual({ population: 3 });
+        expect(readPromisedChanges(['Take them in', 'Increase population of the settlement by 3'])).toEqual({ population: 3 });
+        expect(readPromisedChanges(['Decrease population of the settlement by 2'])).toEqual({ population: -2 });
     });
 });
 
