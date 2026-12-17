@@ -141,11 +141,10 @@ describe('Settlement initial state', () => {
         expect(h).toBeLessThanOrEqual(1);
     });
 
-    test('health is between 0 and 1', () => {
+    test('health is above 0 (and can be above 1 when everyone is well fed)', () => {
         const game = freshGame(SCENARIOS.default);
         const h = game.settlements[0].health.currentValue;
         expect(h).toBeGreaterThanOrEqual(0);
-        expect(h).toBeLessThanOrEqual(1);
     });
 
     test('support variable exists', () => {

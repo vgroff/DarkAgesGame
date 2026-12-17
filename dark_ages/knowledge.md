@@ -212,7 +212,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 |-------|------|-------------|
 | `startingPopulation` | number | Player settlement starting population (default 37) |
 | `startingTreasury` | number | Starting gold (default 10) |
-| `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default) |
+| `startingResources` | `{[resourceName]: number}` | Amount of each resource of the player settlement (replaces the default: one day of food and coal) |
 | `startingBuildingSizes` | `{[buildingName]: number}` | Force building sizes (uses building `.name` static strings) |
 | `startingBuildingUpgrades` | `{[buildingName]: number}` | Force upgrades by index (0 = first upgrade) |
 | `startingArmy` | `{[unitResourceName]: number}` | Pre-arm soldiers (weapon resources must be in `startingResources`) |
@@ -558,7 +558,7 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - ~~**Archers couldn't be hurt in melee.**~~ Fixed 2026-12-17: the fighters fall first, and the casualties that are left over are archers, on both sides.
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
-- **On the first day, trying a ration and putting it back can ruin a new village** (**ask**): set the food ration to 0 and back to 1 in a new game, and productivity stays at about 0.25 instead of 0.78. Health and happiness jump to their final values on day 1, also through zero, and then there is too little food to recover. In `game.test.js`.
+- ~~**On the first day, trying a ration and putting it back can ruin a new village**~~ Fixed 2026-12-17: every village, also the NPC's, starts with one day of food and coal, as much as its people need at a full ration (`Settlement.stockFirstDay()`). Scenarios with their own `startingResources` keep theirs. Tested for several populations and terrains in `game.test.js`.
 - **The NPC accepts the wrong trades**, until the new rule in `plans/npc_trade_acceptance.md` is built: the design says that it gives what it makes easily for what it makes badly, but `npcWillAcceptTrade()` does the opposite. It takes food, of which it has plenty, for iron, which it hardly makes. The example code in the design document has the same mistake. In `diplomacy.test.js`.
 - **The player is shown wrong chances if a skill pushes them above 100% or below 0%**: `getProbabilities()` limits the chance to 0-1 and `rollSuccess()` doesn't. At 150%, a major success is shown as 33% but is 49.5%. In `rolling.test.js`.
 

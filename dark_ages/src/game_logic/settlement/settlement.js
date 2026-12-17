@@ -42,6 +42,7 @@ export class Settlement {
         this.terrain = props.terrain;
         this.adjustJobs();
         this.setupRations();
+        this.stockFirstDay();
         this.setupPenalties();
         this.setupJobAssignment();
         this.setupLogFile();
@@ -215,6 +216,19 @@ export class Settlement {
                 this.rationResources.push(demand.resource);
             }
             applyRationingModifiers(rationAchieved, demand, this.health, this.happiness, this.generalProductivity, this.tradeFactor);
+        }
+    }
+    /**
+     * A new village has one day of food and coal, as much as everyone needs at a full ration. Without it, a ration that
+     * is tried on day 1 and put back could leave it too hungry to work its way out (see knowledge.md).
+     */
+    stockFirstDay() {
+        for (const { resource, idealAmount } of [this.popDemands.food, this.popDemands.coal]) {
+            const storage = this.resourceStorages.find(storage => storage.resource === resource);
+            storage.amount.setNewBaseValue(idealAmount.currentValue * this.populationSizeExternal.currentValue, [
+                { text: `one day of ${resource.name} to start with: the full ration`, variable: idealAmount, textPriority: true },
+                { text: 'for everyone', variable: this.populationSizeExternal, textPriority: true },
+            ]);
         }
     }
     /** The effects of bad health on happiness, and of homelessness */
