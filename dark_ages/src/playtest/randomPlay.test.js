@@ -32,10 +32,13 @@ function writeReport(folder) {
     fs.writeFileSync(file, '');
     write(`${report.getSummary()}\n\nKNOWN PROBLEMS`);
     report.getEntries({ known: true }).forEach(entry => write(ProblemReport.formatEntry(entry)));
+    const newProblems = report.getEntries({ known: false });
     write('\nNEW PROBLEMS');
-    for (const entry of report.getEntries({ known: false })) {
-        write(ProblemReport.formatEntry(entry));
-        if (isOutOfMemory()) continue;
+    newProblems.forEach(entry => write(ProblemReport.formatEntry(entry)));
+    write('\nHOW TO MAKE THE NEW PROBLEMS HAPPEN');
+    for (const entry of newProblems) {
+        if (isOutOfMemory()) break;
+        write(`\n${entry.kind}`);
         const { steps, problem, isConfirmed } = shortenSteps(entry.example);
         write(`    Setup: ${JSON.stringify(entry.example.setup)}`);
         write(`    ${isConfirmed ? 'Moves' : 'Could not repeat it. All moves'}: ${formatSteps(steps)}`);

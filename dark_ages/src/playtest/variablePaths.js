@@ -57,9 +57,9 @@ function readBattle(event) {
 /** Every Variable with a path, in order. The same Variable can have several paths. */
 export function listVariables(game) {
     return [
-        ...game.settlements.flatMap((settlement, i) => readSettlement(i === 0 ? '' : `${settlement.name.toLowerCase()}/`, settlement)),
         { path: 'treasury', aliases: ['gold'], variable: game.treasury },
         { path: 'day', aliases: ['time'], variable: game.gameClock },
+        ...game.settlements.flatMap((settlement, i) => readSettlement(i === 0 ? '' : `${settlement.name.toLowerCase()}/`, settlement)),
         ...game.settlements.flatMap(settlement => settlement.settlementEvents.flatMap(readBattle)),
     ];
 }

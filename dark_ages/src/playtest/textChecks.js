@@ -5,7 +5,7 @@ import { SettlementComponent } from '../game_logic/settlement/settlement';
 import { elementToText, renderComponent } from './tooltip';
 import { describeVariable } from './variablePaths';
 
-const BAD_TEXT = /\b(NaN|undefined|null|Infinity)\b|\[object |function ?\(|=>/;
+const BAD_TEXT = /\b(NaN|undefined|null|Infinity)\b|\[object |function ?\(|=>/i; // Also after titleCase()
 
 export function checkText(text, about, report) {
     const badLine = String(text).split('\n').find(line => BAD_TEXT.test(line));

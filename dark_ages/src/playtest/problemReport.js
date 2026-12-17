@@ -1,9 +1,13 @@
 /** Puts the problems of many games together: each kind once, with how often it happened and how to make it happen. */
 import { formatProblem } from './problem';
 
-/** Problems are of the same kind if they are the same known problem, or have the same check and differ only in numbers. */
+/**
+ * Problems are of the same kind if they are the same known problem, or have the same check and are about the same thing,
+ * apart from the numbers in it and which building or resource it is.
+ */
 export function getKind({ check, about, known }) {
-    return known || `${check}: ${about.replace(/-?\d+(\.\d+)?/g, '#')}`;
+    const thing = about.replace(/\b(buildings|resources|market|rations)\/[^/]+\//, '$1/*/').replace(/-?\d+(\.\d+)?/g, '#');
+    return known || `${check}: ${thing}`;
 }
 
 export const formatMove = ({ type, ...params }) => [type, ...Object.values(params)].join(' ');

@@ -34,17 +34,40 @@ export class BankingRecorder {
         this.game = game;
         this.watched = new Map(); // Cumulator -> function that reads what goes in and out
         this.bankings = new Map(); // Cumulator -> { from, to, and the flows if it is a storage }
+        this.oneOffs = new Map(); // Cumulator of a storage or treasury -> total of the one-off changes since start()
+        this.wrapped = []; // { object, key }, to undo it
         this.attach();
     }
     /** Again after a day, as a rebellion makes new Variables. */
     attach() {
         for (const settlement of this.game.settlements) {
             settlement.resourceStorages.filter(({ cumulates }) => cumulates)
-                .forEach(storage => this._watch(storage.amount, () => readFlows(settlement, storage)));
+                .forEach(storage => {
+                    this._watch(storage.amount, () => readFlows(settlement, storage));
+                    this._watchOneOffs(storage, ['oneOffDemand', 'oneOffSupply'], storage.amount);
+                });
             this._watch(settlement.populationSizeInternal);
             this._watch(settlement.totalRebellionSupport);
         }
-        getTreasuries(this.game).forEach(treasury => this._watch(treasury));
+        for (const { leader: { faction } } of this.game.settlements) {
+            this._watch(faction.treasury);
+            this._watchOneOffs(faction, ['addToTreasury'], faction.treasury);
+        }
+    }
+    /** Adds up what these methods of the object do to the Cumulator. */
+    _watchOneOffs(object, keys, variable) {
+        if (this.oneOffs.has(variable)) return;
+        this.oneOffs.set(variable, 0);
+        for (const key of keys) {
+            const method = object[key];
+            object[key] = (...args) => {
+                const start = variable.baseValue;
+                const result = method.apply(object, args);
+                this.oneOffs.set(variable, this.oneOffs.get(variable) + variable.baseValue - start);
+                return result;
+            };
+            this.wrapped.push({ object, key });
+        }
     }
     _watch(variable, readExtra = () => readModifiers(variable)) {
         if (this.watched.has(variable)) return;
@@ -60,8 +83,11 @@ export class BankingRecorder {
     start() {
         this.evening = new Map([...this.watched].map(([variable, readExtra]) => [variable, readExtra()]));
         this.bankings = new Map();
+        this.oneOffs.forEach((_, variable) => this.oneOffs.set(variable, 0));
     }
     detach() {
+        this.wrapped.forEach(({ object, key }) => { delete object[key]; });
+        this.wrapped = [];
         this.watched.forEach((_, variable) => { delete variable.aggregate; });
         this.watched.clear();
     }
@@ -112,6 +138,19 @@ export function checkDayChange(game, before, recorder, report) {
             report({
                 check: 'day change', severity: 'warning', about: describeVariable(game, variable), actual: banking.to, expected: shown.current,
                 explanation: `The evening before, it showed ${shown.base.toFixed(2)} changing to ${shown.current.toFixed(2)}. ${describeCause(game, banking, recorder.evening.get(variable), shown.base)}`,
+            });
+        }
+    }
+    for (const [variable, oneOffs] of recorder.oneOffs) {
+        const banking = recorder.bankings.get(variable);
+        const shown = before.values.get(variable);
+        if (!shown || !banking) continue;
+        const actual = variable.baseValue - shown.base;
+        const expected = banking.to - banking.from + oneOffs;
+        if (!isClose(actual, expected, 2e-3, 0.01)) {
+            report({
+                check: 'unexplained change', severity: 'error', about: describeVariable(game, variable), actual, expected,
+                explanation: `${(banking.to - banking.from).toFixed(2)} by the normal change of the day, and ${oneOffs.toFixed(2)} by one-off changes.`,
             });
         }
     }
