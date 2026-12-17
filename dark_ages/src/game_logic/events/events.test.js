@@ -699,6 +699,8 @@ describe('when events happen', () => {
     test('a scenario can force events on day 1, even if they are banned', () => {
         const forced = ['CropBlight', 'WarmSpell', 'BanditRaid'];
         const game = makeGame({ forceEventsOnDayOne: forced, eventBanUntilDay: null });
+        // A high roll: no other event happens by chance on day 1 as well
+        const random = jest.spyOn(Math, "random").mockReturnValue(0.999);
         tick(game, 1);
         const active = game.settlements[0].settlementEvents.filter(event => event.isActive());
         expect(active.map(event => event.constructor.name)).toEqual(forced);
@@ -710,6 +712,7 @@ describe('when events happen', () => {
         choose(active[2], 'Pay tribute');
         tick(game, 1);
         expect(game.gameClock.currentValue).toBe(2);
+        random.mockRestore();
     });
 });
 
