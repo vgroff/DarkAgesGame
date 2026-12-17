@@ -551,6 +551,7 @@ Phase 1 is implemented. See `src/ai/knowledge.md` and `plans/AI_planning/design.
 - **Selling off a stock loses a day of income**: the treasury banks the market income after the storages have been updated, so it gets the income of the next day. Selling 10 iron (at 0.72, 4 a day) earns 4.3 gold instead of 7.2.
 
 ### Minor
+- **In a production build, forcing one event on day 1 forces all of them** (`npm start` is fine). `forceEventsOnDayOne` uses the names of the classes, and the build shortens those to the same letter. Use something other than `constructor.name` there, e.g. a static id.
 - If two things force the clock to stop at the same time, it doesn't start again by itself after both are done: the player has to press play.
 - A `Character` created with an existing `faction` throws (`setFaction()` runs before `factionTraits` exists), and `setFaction()` doesn't remove the character from the old faction's members.
 - `ChangePopulationBonus` starts from `currentValue`, so the growth of that day is counted twice.
