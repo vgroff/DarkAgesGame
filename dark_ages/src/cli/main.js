@@ -101,6 +101,7 @@ function doAction(session, command, words, typed) {
     // Some actions say what really happened, which they read before and after the moves
     const report = action.report ? action.report(session.game, moves) : () => 'Done.';
     const lines = [];
+    const loggedBefore = session.game.messageLog.length;
     for (const move of moves) {
         const { allowed, reason } = session.act(move, typed, [command, ...words].join(' '));
         if (!allowed) {
@@ -108,7 +109,11 @@ function doAction(session, command, words, typed) {
             break;
         }
     }
-    if (lines.length === 0) lines.push(report(), showTopBar(session.game), showSettlementHeader(getPlayerSettlement(session.game))); // What most actions change
+    if (lines.length === 0) {
+        // What the game only writes in its message log (no pop-up), e.g. weapons that didn't fit when disarming
+        const logged = session.game.messageLog.slice(loggedBefore).map(({ text }) => text).filter(text => !session.game.gameMessages.includes(text));
+        lines.push(report(), ...logged.map(text => `Message log: ${text}`), showTopBar(session.game), showSettlementHeader(getPlayerSettlement(session.game))); // What most actions change
+    }
     // What came of a choice or a move in a battle, as the pop-up shows it then
     const eventNames = new Set(moves.filter(({ type }) => ['chooseForEvent', 'battleMove', 'closeBattleReport'].includes(type)).map(({ event }) => event));
     const events = getActiveEvents(session.game).filter(event => eventNames.has(event.name));

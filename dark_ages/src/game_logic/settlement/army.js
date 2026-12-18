@@ -1,5 +1,6 @@
 import { Variable, VariableModifier, addition, invLogit, multiplication, priority } from '../UIUtils.js';
 import { Logger } from '../logger.js';
+import { roundNumber } from '../utils.js';
 import { MilitaryUnits } from './military.js';
 import { Resources } from './resource.js';
 
@@ -118,10 +119,30 @@ export class Army {
         unitStorage.oneOffDemand(count, `disarm ${unitResource.name}`);
         const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
         if (weaponCost) {
-            this.getStorage(Resources[weaponCost.resourceName]).deliver(weaponCost.amount * count, `disarm ${unitResource.name}`);
+            const weaponStorage = this.getStorage(Resources[weaponCost.resourceName]);
+            const overflowBefore = this.readOverflow(weaponStorage);
+            const didNotFit = weaponStorage.deliver(weaponCost.amount * count, `disarm ${unitResource.name}`);
+            if (didNotFit > 0) this.tellOverflow(weaponStorage, didNotFit, overflowBefore);
         }
         this.log('Disarmed soldiers', unitResource, count);
         return true;
+    }
+    /** What of the overflow of a storage is sold and lost today, as the market shows it */
+    readOverflow(storage) {
+        const marketResource = this.settlement.market?.marketResources.find(({ resource }) => resource === storage.resource);
+        return marketResource
+            ? { sold: marketResource.overflowSold.currentValue, lost: marketResource.overflowLost.currentValue, price: marketResource.marketSellPrice.currentValue }
+            : { sold: 0, lost: storage.expectedExcess.currentValue, price: 0 };
+    }
+    /** Weapons handed in that don't fit in the storage are sold or lost like other overflow, which the player should know */
+    tellOverflow(storage, didNotFit, before) {
+        const after = this.readOverflow(storage);
+        const sold = Math.max(0, after.sold - before.sold);
+        const lost = Math.max(0, after.lost - before.lost);
+        const round = number => roundNumber(number, 2);
+        this.settlement.logMessage(`${round(didNotFit)} ${storage.resource.name} handed in did not fit in the storage of ${this.settlement.name}. `
+            + `At the end of the day it is sold as overflow, as far as the trade limit allows: ${round(sold)} for ${round(sold * after.price)} gold`
+            + `${lost > 0 ? `, and ${round(lost)} is lost` : ''}.`);
     }
     /**
      * Soldiers who die leave both the army and the population, and their weapons are gone.

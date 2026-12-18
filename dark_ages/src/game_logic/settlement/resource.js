@@ -39,7 +39,8 @@ export class ResourceStorage {
                 new VariableModifier({type: multiplication, variable: this.size})
             ]})
         ]});
-        this.supply = new VariableModifier({name: `${this.resource.name} daily production`, startingValue:0, type:addition, modifiers:[]});
+        // Production, purchases, deliveries and weapons handed in: not only production
+        this.supply = new VariableModifier({name: `${this.resource.name} added today`, startingValue:0, type:addition, modifiers:[]});
         this.demand = new VariableModifier({name: `${this.resource.name} daily demand`, startingValue:0,  type:subtraction, modifiers:[]});
         this.change = new Variable({name: "prospective change", startingValue:0,  type:subtraction, modifiers:[this.supply, this.demand]})
         // What the market looks at to buy only what fits, see Market. Not the purchases themselves, or they would depend on themselves.

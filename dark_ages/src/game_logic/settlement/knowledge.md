@@ -181,7 +181,7 @@ All of this is in the `Army` class in `army.js` (`settlement.army`). `Settlement
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
 - `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `Army.disarmSurplus()` disarms the weakest, and says so in the message log (`settlement.logMessage`, only given to the player's settlement): what made the people fewer (an event, lost homes, rations) doesn't say it. `src/playtest/` reads that message as part of the cost of an action
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
-- `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
+- `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons (`ResourceStorage.deliver()`). What doesn't fit is overflow, sold up to the trade limit and otherwise lost; `Army.tellOverflow()` writes in the message log how much of it is sold, for how much, and lost (the change of the market's `overflowSold`/`overflowLost`). The storage's `supply` is called "<good> added today", as it holds purchases, deliveries and these weapons too, not only production
 - `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population. Returns the unit name of each of them
 - `props.battleCasualtyDeathRate` — passed from `Game` constructor (from `scenario.battleCasualtyDeathRate`); forwarded to `BanditRaid` constructor. Controls what fraction of battle casualties are permanent deaths (default 0.4).
 

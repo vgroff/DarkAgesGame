@@ -415,6 +415,18 @@ describe('army', () => {
         expectRefused('disarm', { ...args(), amount: -2 }, /above 0/, getSoldiers);
     });
 
+    test('disarming into a full storage says what is sold and lost', () => {
+        expectAllowed('arm', { ...args(), amount: 2 });
+        const storage = player.resourceStorages.find(({ resource }) => resource === Resources.ironWeaponry);
+        setAmount(Resources.ironWeaponry, storage.totalStorage.currentValue);
+        const logged = game.messageLog.length;
+        expectAllowed('disarm', args());
+        const [message] = game.messageLog.slice(logged).map(({ text }) => text);
+        expect(message).toMatch(/^1 iron weaponry handed in did not fit in the storage of .*\. At the end of the day it is sold as overflow, as far as the trade limit allows: [\d.]+ for [\d.]+ gold/);
+        const { overflowSold, overflowLost } = player.market.marketResources.find(({ resource }) => resource === Resources.ironWeaponry);
+        expect(overflowSold.currentValue + overflowLost.currentValue).toBeCloseTo(1);
+    });
+
     test('refused', () => {
         expectRefused('arm', { ...args(), unit: Resources.wood }, /not soldiers/);
         expectRefused('disarm', { ...args(), unit: Resources.wood }, /not soldiers/);

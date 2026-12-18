@@ -57,7 +57,8 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
   but comes back later. Negative amounts are refused with that hint.
 - `assign` and other actions can have a `report(game, moves)` in `ACTIONS`: it reads the game before the moves and
   returns a function that says afterwards what really happened (the game moves as many workers as it can, so
-  `assign X 2` with one free person moves one). Without it the answer is "Done."
+  `assign X 2` with one free person moves one). Without it the answer is "Done." After it come the messages that the action wrote only in the
+  message log (no pop-up), as "Message log: ...", e.g. weapons that didn't fit in the storage when disarming.
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
   Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
 - `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).
