@@ -98,8 +98,9 @@ export class Army {
         }
         const weaponStorage = this.getStorage(Resources[weaponCost.resourceName]);
         const needed = weaponCost.amount * count;
-        const have = weaponStorage.amount.baseValue;
-        if (have < needed) {
+        // Like building, arming may use the stock at the end of today, which the screen shows (open question 37)
+        const have = weaponStorage.getAvailableToBuild();
+        if (have < needed - 1e-9) {
             Logger.warn(`armSoldiers: insufficient ${weaponCost.resourceName} — need ${needed}, have baseValue=${have} currentValue=${weaponStorage.amount.currentValue}`, { unit: unitResource.name });
             return false;
         }
@@ -107,7 +108,7 @@ export class Army {
             Logger.warn(`armSoldiers: not enough people for ${count} more soldiers`, { unit: unitResource.name });
             return false;
         }
-        weaponStorage.oneOffDemand(needed, `arm ${unitResource.name}`);
+        weaponStorage.payToday(needed, `arm ${unitResource.name}`); // What the stock can't pay comes from what is made today
         this.getStorage(unitResource).oneOffSupply(count, `arm ${unitResource.name}`);
         this.log('Armed soldiers', unitResource, count);
         return true;
