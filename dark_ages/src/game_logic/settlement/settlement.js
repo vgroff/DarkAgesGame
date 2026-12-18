@@ -274,13 +274,6 @@ export class Settlement {
     setupJobAssignment() {
         this.populationSizeExternal.subscribe(() => this.adjustJobsIfNeeded());
         this.totalJobs.subscribe(() => this.adjustJobsIfNeeded());
-        // People who lose their job (a building demolished, burnt or raided) change neither of the two above: the jobs go
-        // first, and only then the workers. While adjustJobs() runs, its own loop takes care of changes.
-        this.unemployed.subscribe(() => {
-            if (this.hiresLeft === null) {
-                this.adjustJobsIfNeeded();
-            }
-        });
     }
     adjustJobsIfNeeded() {
         if (!this.peopleChangesHeld && (this.autoManageUnemployed || this.unemployed.currentValue < 0)) {
@@ -498,6 +491,7 @@ export class Settlement {
         } else {
             throw Error("dont know what do");
         }
+        this.adjustJobsIfNeeded(); // For auto-assign: people who lost their job. They do so only after the jobs are gone, so the subscriptions are too early
     }
     upgradeBuilding(building, direction) {
         if (direction !== 1 && direction !== -1) {

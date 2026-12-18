@@ -126,7 +126,7 @@ When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 
 ### Job Assignment (`adjustJobs()`)
 
-Called when `populationSizeExternal`, `totalJobs` or `unemployed` changes (if `autoManageUnemployed` or `unemployed < 0`, see `adjustJobsIfNeeded()`). `unemployed` is needed for people who lose their job (demolish, fire, raid): the building's jobs drop first and its workers only after that, so the other two have already been looked at with nobody unemployed yet. The `unemployed` subscription does nothing while `adjustJobs()` runs, as its own loop goes on until nobody is unemployed.
+Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemployed` or `unemployed < 0`, see `adjustJobsIfNeeded()`), and after a building gets smaller (`addToBuildingSize()`, `SpecificBuildingChangeSizeBonus` of fires, raids and other events). The last is for auto-assign: the building's jobs drop first and its workers only after that, so the subscriptions come too early, while nobody is unemployed yet. (A subscription to `unemployed` itself hired in the middle of that, and gave one more worker than people.)
 
 **Not during an upgrade or downgrade** (`peopleChangesHeld`): a building that makes something else stops making the old goods a moment before it makes the new ones. For homes that is a moment without homes, in which the population drops by a few. That used to send workers away for good (upgrading the mud huts took the 2 workers of the construction site), and could disarm soldiers. `upgradeBuilding()` now holds `adjustJobs()` and `Army.disarmSurplus()` until the change is done, and then calls both once.
 
