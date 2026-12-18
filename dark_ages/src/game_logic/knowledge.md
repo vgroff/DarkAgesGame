@@ -193,7 +193,7 @@ Imports building, resource, terrain, trait, event, and research classes so all s
 - `DIFFICULTY_SLIDER_LIMITS` — min/max/step/default for each difficulty slider
 
 ### `testScenario`
-Mid-game playtest scenario used as the **base** for Custom Scenario mode. Provides buildings, research, army, and traits. `ScenarioSelectUI` spreads this into the final config when Custom Scenario is selected, then overwrites the fields the player has customised. `banditRaid` is defined as `{ ...testScenario, forceEventsOnDayOne: [BanditRaid.name], banditRaidBanDays: 0 }`.
+Mid-game playtest scenario used as the **base** for Custom Scenario mode. Provides buildings, research, army, and traits. Everything it builds or upgrades is researched, also what that needs first (checked in `game.test.js`). `ScenarioSelectUI` spreads this into the final config when Custom Scenario is selected, then overwrites the fields the player has customised. `banditRaid` is defined as `{ ...testScenario, forceEventsOnDayOne: [BanditRaid.name], banditRaidBanDays: 0 }`.
 
 ### Scenario Shape
 See the top-level `knowledge.md` Scenario System section for the full field reference.
