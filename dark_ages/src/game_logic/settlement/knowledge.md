@@ -118,7 +118,7 @@ When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 - Creates a new `Character` with the same culture AND religion as the old leader (via `copyCulture` + `copyReligion`), with a culture-appropriate random name (via `getRandomCharacterName`)
 - Calls `setLeader(newLeader)` — replaces leader and re-creates support/rebellion Variables
 - The new leader's faction takes half of the old faction's gold, but none of its debt
-- If old leader was the player, calls `handleRebellion(this, goldTaken)`
+- If old leader was the player, calls `handleRebellion(this, goldTaken, rebellionSupport)`, with the total rebellion support that made it rebel
 
 `localLegitimacy` = leader's `legitimacy` Variable (additive). Leader's `diplomacy` adds a scaled bonus to `support` (scale=0.1).
 

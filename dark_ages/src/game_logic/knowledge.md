@@ -174,8 +174,8 @@ Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog`
 
 
 
-### `handleRebellion(settlement, goldTaken)`
-Calls `addGameMessage()` with rebellion text. If `playerCharacter.settlements.length === 0`, calls `addGameMessage()` with game-over text, calls `gameClock.forceStopTimer("game over")`, and sets `isGameOver = true`.
+### `handleRebellion(settlement, goldTaken, rebellionSupport)`
+Calls `addGameMessage()` with rebellion text. `rebellionSupport` is the total rebellion support that made it rebel (`valueAtTurnStart`, read by `rebel()` before the new leader, whose support starts again from 0): it is in the message, and in `game.rebellions`, the lines that the game-over pop-up (and the command line) show, as the settlement's screen can't show it any more. If `playerCharacter.settlements.length === 0`, calls `addGameMessage()` with game-over text, calls `gameClock.forceStopTimer("game over")`, and sets `isGameOver = true`.
 
 ### Known Issues
 - `init()` re-subscribes the game clock to `triggerChecks()` but the constructor does not — so after load there is a subscription but before load there is none (events only fire via `triggerChecks()` called from `Settlement` constructor indirectly via timer)

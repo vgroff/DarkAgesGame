@@ -94,6 +94,7 @@ class GameUI extends UIBase {
                             <Typography sx={{ mb: 3, color: c.textSecondary }}>
                                 You have lost control of all your settlements.
                             </Typography>
+                            {this.game.rebellions.map(text => <Typography key={text} sx={{ mb: 2, color: c.textSecondary }}>{text}</Typography>)}
                             <Button
                                 variant="contained"
                                 onClick={() => window.location.reload()}

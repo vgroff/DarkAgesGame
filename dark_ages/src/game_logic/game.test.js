@@ -94,6 +94,10 @@ describe('Losing the game', () => {
         const [, gold] = rebellion.text.match(/half of your gold \(([\d.]+)\)/);
         expect(Math.abs(Number(gold) - game.treasury.baseValue)).toBeLessThanOrEqual(0.051); // The player keeps the other half
         expect(game.messageLog[game.messageLog.length - 1].text).toMatch(/game over/i);
+        // What the rebellion support reached, as the new leader's starts again from 0
+        expect(rebellion.text).toMatch(/has rebelled \(rebellion risk \d{3,}%\)/);
+        expect(game.rebellions).toEqual([expect.stringMatching(new RegExp(`^${settlement.name} rebelled on Day \\d+, \\w+, Year \\d+, when its total rebellion support had reached \\d+(\\.\\d+)? \\(rebellion risk \\d{3,}%\\)\\.$`))]);
+        expect(settlement.totalRebellionSupport.currentValue).toBeLessThan(1);
 
         const day = game.gameClock.currentValue;
         game.gameClock.startTimer();

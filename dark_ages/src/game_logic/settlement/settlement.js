@@ -370,6 +370,8 @@ export class Settlement {
         this.rebellionOngoing = true;
         const oldLeaderName = this.leader ? this.leader.name : 'unknown';
         const wasPlayer = this.leader ? this.leader.isPlayer : false;
+        // What it reached: the new leader starts again from 0, so afterwards the screen can't show it any more
+        const rebellionSupport = this.totalRebellionSupport ? this.totalRebellionSupport.valueAtTurnStart : 0; // That makes it rebel
         Logger.warn(`Rebellion in ${this.name}`, {
             settlement: this.name,
             oldLeader: oldLeaderName,
@@ -389,7 +391,7 @@ export class Settlement {
         oldLeader.faction.addToTreasury(-goldTaken, `taken by the rebels of ${this.name}`);
         this.addToTreasury(goldTaken, `taken from ${oldLeader.name}`);
         if (oldLeader.isPlayer) {
-            this.handleRebellion(this, goldTaken);
+            this.handleRebellion(this, goldTaken, rebellionSupport);
         }
         this.rebellionOngoing = false;
     }

@@ -69,6 +69,7 @@ class Game {
         this.warningsShown = new Set(); // Tracks which first-time warnings have been shown
         this.warningMessages = new Map(); // The message of each warning in warningsShown, to take it back while unread, see warnings.js
         this.isGameOver = false;
+        this.rebellions = []; // Text for the game-over screen: each settlement of the player that rebelled, when, and how high the support was
 
         // Determine starting population from scenario (default 37)
         const startingPop = scenario?.startingPopulation ?? 37;
@@ -707,10 +708,13 @@ class Game {
         Logger.getLogger().log(LOG_LEVELS.GAME_MSG, message, { day });
     }
 
-    handleRebellion(settlement, goldTaken) {
+    /** @param {number} rebellionSupport the total rebellion support that it reached, as the new leader starts from 0 */
+    handleRebellion(settlement, goldTaken, rebellionSupport = 0) {
         const day = this.gameClock ? this.gameClock.currentValue : 0;
         Logger.warn(`Rebellion in ${settlement.name}`, { settlement: settlement.name, day });
-        this.addGameMessage(`${settlement.name} has rebelled! You have lost control of this settlement, and the rebels took half of your gold (${roundNumber(goldTaken, 1)}).`);
+        const dayText = this.gameClock ? this.gameClock.timeTranslator(day).text : `day ${day}`;
+        this.rebellions.push(`${settlement.name} rebelled on ${dayText}, when its total rebellion support had reached ${roundNumber(rebellionSupport, 2)} (rebellion risk ${Math.round(rebellionSupport * 100)}%).`);
+        this.addGameMessage(`${settlement.name} has rebelled (rebellion risk ${Math.round(rebellionSupport * 100)}%)! You have lost control of this settlement, and the rebels took half of your gold (${roundNumber(goldTaken, 1)}).`);
         if (this.playerCharacter.settlements.length === 0) {
             Logger.error('Game over — all settlements lost', { day });
             this.addGameMessage(`You have lost control of all your settlements! Game over.`);
