@@ -175,3 +175,14 @@ The retraining works on scenarios it never saw: `balanced` went from 0.03 to 0.2
     *Suggestion: keep them, as decided; styles will show once the AI can arm soldiers and the rewards differ more.*
 52. **The building rows of the web game show the daily change of the whole stock of their good**, so the farm and the hunting cabin both show "-17.1". Three testers read it as the building's own output. The command line now shows both.
     *Suggestion: the web game shows the building's own production on its row, and the stock's change only with the stock.*
+
+## New, from fixing the bugs of play test round 1 (18 December, night)
+
+53. **Strategy in battle.** Army strength shows (soldiers × 1.2) × strategy, e.g. 27, but the battle uses only soldiers × 1.2, e.g. 21.6. The design document says strategy should count in battle too.
+    *Suggestion: the battle uses it, as the design document says.*
+54. **Goods that the market doesn't list are still sold when they overflow**, e.g. stone bricks after demolishing a storage: 10 gold became 144 in one go. The Trading tab doesn't show those sales; only the treasury tooltip does.
+    *Suggestion: show them in the Trading tab.*
+55. **Court intrigue**: a major success had no cooldown at all; it now has the 84 days of a plain success.
+    *Suggestion: fine.*
+56. **Rats** said they ate "0 units of food" when the stock was empty. They now only come when there are at least 5 food in store.
+    *Suggestion: fine.*
