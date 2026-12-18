@@ -9,7 +9,7 @@ import {
     MilitaryUpbringing, NobleUpbringing, MerchantUpbringing, PeasantUpbringing,
     SmoothTalker, Intelligent, Strategic, Witty, Careful, Brave,
     Regalia, Ledger, Sword, JoustingChampion,
-    Orator, Officer, PoliticalVeteran, SuccesfulMerchant,
+    Orator, Officer, PoliticalVeteran, SuccessfulMerchant,
 } from './character';
 import {
     BanditRaid, CropBlight, Pestilence, WarmSpell, Blizzard,

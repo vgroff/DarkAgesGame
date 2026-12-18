@@ -502,7 +502,7 @@ export class CelticChristianity extends Religion {
     }
     getTraits() {
         this.lastTraits = [
-            new Trait({name: "pagan syncreticism", effects: [
+            new Trait({name: "pagan syncretism", effects: [
                 new HappinessBonus({amount: 1.03, type: multiplication})
             ]}),
             new Trait({name: "render unto caesar", effects: [
@@ -709,7 +709,7 @@ export class MerchantUpbringing extends Trait {
 
 export class PeasantUpbringing extends Trait {
     constructor() {
-        super({name: "pesant upbringing", effects: [
+        super({name: "peasant upbringing", effects: [
             new LegitimacyBonus({amount: 0.92, type: multiplication}),
             new GeneralProductivityBonus({amount: 1.02, type: multiplication}),
             new DiplomacyBonus({amount: TraitScaler, type: addition}),
@@ -835,16 +835,16 @@ export class PoliticalVeteran extends Trait {
     }
 }
 
-export class SuccesfulMerchant extends Trait {
+export class SuccessfulMerchant extends Trait {
     constructor() {
-        super({name: "succesful merchant", effects: [
+        super({name: "successful merchant", effects: [
             new DiplomacyBonus({amount: TraitScaler, type: addition}),
             new AdministrationBonus({amount: 2*TraitScaler, type: addition})
         ]})
     }
 }
 
-export const FameTraits = [JoustingChampion, Orator, Officer, PoliticalVeteran, SuccesfulMerchant];
+export const FameTraits = [JoustingChampion, Orator, Officer, PoliticalVeteran, SuccessfulMerchant];
 
 export class Character {
     constructor(props) {
@@ -1096,7 +1096,7 @@ export const LEADER_PRESETS = [
     {
         name: "The Merchant Prince",
         description: "Trade-focused noble. High diplomacy and administration. Excels at market income and trade deals.",
-        traits: [MerchantUpbringing, SmoothTalker, Witty, SuccesfulMerchant, Regalia]
+        traits: [MerchantUpbringing, SmoothTalker, Witty, SuccessfulMerchant, Regalia]
     },
     {
         name: "The Chieftain",
