@@ -22,6 +22,7 @@ export class Research {
     constructor(props) {
         this.name = props.name;
         this.researchBonuses = props.researchBonuses;
+        this.researchBonuses.forEach(bonus => bonus.setOrigin(`research ${this.name}`)); // So that tooltips can tell them apart
         this.researchCost = props.researchCost;
         this.researched = false;
     }

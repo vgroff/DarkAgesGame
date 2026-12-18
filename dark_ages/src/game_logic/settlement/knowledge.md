@@ -820,7 +820,7 @@ It deliberately has no undo function: most events last a day, but their effects 
 
 ### `setOrigin(origin, rename=true)`
 
-Called on all bonuses when they are added to a `Trait` or `Event`. Appends `" from {origin}"` to the bonus name.
+Called on all bonuses when they are added to a `Trait`, `Event`, `Terrain` or `Research` ("research Basic Administration"). Appends `" from {origin}"` to the bonus name, so that two lines in a tooltip can be told apart. Without a name, a `SimpleSettlementModifier` or `SimpleCharacterModifier` is called after what the player sees ("productivity bonus", not "generalProductivity bonus").
 
 ---
 

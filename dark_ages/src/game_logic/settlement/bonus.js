@@ -129,7 +129,7 @@ export class SettlementBonus extends Bonus {
 
 export class SimpleSettlementModifier extends SettlementBonus {
     constructor(props) {
-        props.name = props.name || `${props.variableAccessor} bonus`
+        props.name = props.name || `${props.variableHumanReadable || props.variableAccessor} bonus` // The name that the player sees
         super(props);
         this.amount = props.amount;
         this.variableAccessor = props.variableAccessor;
@@ -422,7 +422,7 @@ export class CharacterBonus extends Bonus {}
 
 export class SimpleCharacterModifier extends CharacterBonus {
     constructor(props) {
-        props.name = props.name || `${props.variableAccessor} bonus`
+        props.name = props.name || `${props.variableHumanReadable || props.variableAccessor} bonus` // The name that the player sees
         super(props);
         this.amount = props.amount;
         this.variableAccessor = props.variableAccessor;
