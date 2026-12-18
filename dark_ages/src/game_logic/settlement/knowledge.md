@@ -503,7 +503,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 5. ~~Buying isn't limited by the treasury, only stopped the day after it is below 0.~~ Decided (questions 35 and 58): you can't spend past 0. Purchases stop at the gold in the treasury plus today's income from sales and overflow (`Faction.shareOfPurchasesPaid`); the rest of what you chose waits.
 6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
 7. ~~"Sell" while bankrupt can leave you buying and selling the same resource afterwards.~~ Fixed: Buy and Sell look at the amounts that you chose, not at the 0 of being bankrupt. Buying more is refused while bankrupt (`playerActions.js`), buying less and selling are not.
-8. An upgrade destroys the stock of old goods, except what is used that day. The Upgrade button says so, and the message log says how much afterwards (`Building.getStockDestroyed()`).
+8. An upgrade destroys the stock of old goods, except what is used that day. The Upgrade button says so, and the message log says how much afterwards (`Building.getStockDestroyed()`). For weapons (the military blacksmith) it also says that they are kept by arming citizens with them first, as soldiers keep their weapons (question 61, not an exploit).
 9. A downgrade is free, gives nothing back and destroys the new goods. The Downgrade button says so (`getDowngradeText()`), and the message log says how much.
 10. ~~Demands of equal priority are served in the order of adding, not shared.~~ Decided: shared, everyone gets the same proportion.
 11. `adjustJobs()` prefers buildings without input over those with input.
