@@ -189,7 +189,7 @@ class HUD extends UIBase {
                             const color = daysLeft < 10 ? '#ff4444' : daysLeft < 30 ? 'orange' : '#b8a000';
                             return (
                                 <span style={{ fontSize: '13px', color, fontWeight: 'bold', display: 'block' }}>
-                                    {daysLeft === 1 ? 'Bankrupt tomorrow' : `Bankrupt in ~${daysLeft} days`}
+                                    {/* Purchases stop when the gold runs out (question 35), so only one-off costs can make you bankrupt */}{daysLeft === 1 ? 'Gold runs out tomorrow' : `Gold runs out in ~${daysLeft} days`}
                                 </span>
                             );
                         }
