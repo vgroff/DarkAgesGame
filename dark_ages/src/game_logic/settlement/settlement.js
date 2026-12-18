@@ -32,6 +32,7 @@ export class Settlement {
         this._nameIsDefault = props._nameIsDefault !== undefined ? props._nameIsDefault : true;
         this.autoManageUnemployed = false;
         this.hiresLeft = null; // Only used while adjustJobs() is running
+        this.jobsLost = null; // Only used while adjustJobs() is running: the workers that each building lost, for the message
         this.peopleChangesHeld = false; // True while a building changes what it makes, see upgradeBuilding()
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
@@ -336,9 +337,11 @@ export class Settlement {
             new VariableModifier({variable: this.localLegitimacy, type: addition}),
             new VariableModifier({variable: diplomacySupport, type: addition})
         ]});
-        this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", min: new Variable({startingValue: 0}), modifiers: [
+        // Negative support is rebellion support. It has no floor (question 29): positive support takes away from the total
+        // at the same rate as negative support adds to it, and only the total stays at 0 or more
+        this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", modifiers: [
             new VariableModifier({variable: this.support, type: addition}),
-            new VariableModifier({name: "negation", startingValue: -1, type: multiplication}) // Negative support is rebellion support
+            new VariableModifier({name: "negation", startingValue: -1, type: multiplication})
         ]});
         let zero = new Variable({startingValue: 0});
         this.totalRebellionSupport = new Cumulator({startingValue: 0, name: "total rebellion support",
@@ -443,7 +446,11 @@ export class Settlement {
             priority
         }
     }
-    /** Gives the unemployed a job, or takes jobs away if there are more workers than people */
+    /**
+     * Gives the unemployed a job, or takes jobs away if there are more workers than people. That happens when people die
+     * (battles, wolves, fires, pestilence, raids, bad health...): the unemployed go first, as only then are there more
+     * workers than people, and then every job in proportion (question 62)
+     */
     adjustJobs() {
         if (this.unemployed.currentValue === 0) {
             return
@@ -454,26 +461,94 @@ export class Settlement {
         const isOutermostCall = this.hiresLeft === null;
         if (isOutermostCall) {
             this.hiresLeft = 100 + 2*Math.abs(this.unemployed.currentValue);
+            this.jobsLost = new Map();
         }
+        let jobsLost = null;
         try {
-            while (this.unemployed.currentValue < 0 || (this.unemployed.currentValue > 0 && this.hiresLeft > 0)) {
-                const direction = Math.sign(this.unemployed.currentValue);
-                if (direction > 0) {
-                    this.hiresLeft -= 1;
+            // Counted here, rather than read from `unemployed`, which can lag behind when that goes on over and over
+            while (this.countUnemployed() < 0 || (this.countUnemployed() > 0 && this.hiresLeft > 0)) {
+                if (this.countUnemployed() < 0) {
+                    if (!this.removeWorkersInProportion()) {
+                        break;
+                    }
+                    continue;
                 }
-                if (!this.adjustOneJob(direction)) {
+                this.hiresLeft -= 1;
+                if (!this.adjustOneJob(1)) {
                     break;
                 }
             }
         } finally {
             if (isOutermostCall) {
                 this.hiresLeft = null;
+                jobsLost = this.jobsLost;
+                this.jobsLost = null;
             }
         }
+        if (jobsLost) {
+            this.reportJobsLost(jobsLost);
+        }
     }
-    /** Hires (direction 1) or fires (-1) someone where that has the highest priority. Returns whether that was possible. */
+    /**
+     * With more workers than people, every building loses workers in proportion to how many it has. Each loses the whole
+     * part of its share, and the largest remainders one more (the first in the list of buildings, if they are equal).
+     * Returns whether anyone lost their job.
+     *
+     * It counts the workers itself rather than reading `unemployed`: near starvation, hiring someone can cost a life and
+     * firing them save one, over and over within one change (see adjustJobs()), until `unemployed` lags behind
+     */
+    removeWorkersInProportion() {
+        const working = this.resourceBuildings.filter(building => building.filledJobs.currentValue > 0);
+        const workers = working.reduce((sum, building) => sum + building.filledJobs.currentValue, 0);
+        const tooManyNow = () => Math.ceil(-this.countUnemployed());
+        const tooMany = Math.min(tooManyNow(), workers);
+        if (tooMany <= 0) {
+            return false;
+        }
+        const shares = working.map((building, i) => {
+            const exact = tooMany * building.filledJobs.currentValue / workers;
+            return { building, i, count: Math.floor(exact), remainder: exact - Math.floor(exact) };
+        });
+        let left = tooMany - shares.reduce((sum, { count }) => sum + count, 0);
+        [...shares].sort((a, b) => b.remainder - a.remainder || a.i - b.i).forEach(share => {
+            if (left > 0) {
+                share.count += 1;
+                left -= 1;
+            }
+        });
+        let removed = false;
+        for (const { building, count } of shares) {
+            // Taking workers away can change the population again (through what they make), and that can already have
+            // taken workers away in the meantime
+            const amount = Math.min(count, building.filledJobs.currentValue, tooManyNow());
+            if (amount <= 0) {
+                continue;
+            }
+            building.setNewFilledJobs(building.filledJobs.currentValue - amount);
+            if (this.jobsLost) {
+                this.jobsLost.set(building, (this.jobsLost.get(building) || 0) + amount);
+            }
+            removed = true;
+        }
+        return removed;
+    }
+    /** The same as `unemployed`, but counted now */
+    countUnemployed() {
+        return this.populationSizeExternal.currentValue - this.resourceBuildings.reduce((sum, building) => sum + building.filledJobs.currentValue, 0);
+    }
+    /** A line in the message log: which buildings lost workers, as there were more workers than people */
+    reportJobsLost(jobsLost) {
+        const lost = [...jobsLost].filter(([, count]) => count > 0);
+        if (lost.length === 0) {
+            return;
+        }
+        const total = lost.reduce((sum, [, count]) => sum + count, 0);
+        const list = lost.map(([building, count]) => `${count} at the ${building.displayName}`).join(", ");
+        this.logMessage(`${this.name} has fewer people than workers, so ${total} ${total === 1 ? "worker" : "workers"} lost their jobs: ${list}.`);
+    }
+    /** Hires (direction 1) or fires (-1) someone where that has the highest priority. Returns whether that was possible. adjustJobs() only hires with it */
     adjustOneJob(direction) {
-        const unemployed = this.unemployed.currentValue;
+        const unemployed = this.countUnemployed(); // Counted, as `unemployed` can lag behind, and then this hired someone in every building
         const priorities = this.resourceBuildings.map((building, i) => this.calculateBuildingJobPriority(building, i));
         priorities.sort((a, b) => direction*(b.priority - a.priority));
         for (const { building } of priorities) {
@@ -482,7 +557,7 @@ export class Settlement {
                 this.addWorkersToBuilding(building, direction);
                 if (alertsBefore < building.alerts.length) {
                     this.addWorkersToBuilding(building, -direction);
-                } else if (this.unemployed.currentValue !== unemployed) {
+                } else if (this.countUnemployed() !== unemployed) {
                     return true;
                 }
             }

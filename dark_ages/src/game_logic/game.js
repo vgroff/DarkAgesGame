@@ -8,6 +8,7 @@ import { HarvestEvent, BanditRaid } from "./events";
 import { Character, Cultures, ChildhoodTraits, AbilityTraits, PersonalityTraits, FameTraits, TrinketTraits, CULTURE_RELIGION_COMPATIBILITY, getAllowedReligions, getDefaultReligion, getRandomCharacterName } from "./character";
 import { TradeAgreement, judgeTrade } from "./diplomacy";
 import { Resources } from "./settlement/resource";
+import { bankingOrder } from "./settlement/allocation";
 import { Logger, LOG_LEVELS } from "./logger";
 export { TradeAgreement, judgeTrade };
 
@@ -131,21 +132,11 @@ class Game {
             })
         );
 
-        // §1.1 NPC auto-research: buy cheapest available item each year
+        // §1.1 NPC auto-research: once a year, every faction that leads a settlement and isn't the player's buys the cheapest
+        // research it can (question 34: also the one that took a village of the player in a rebellion)
         this.gameClock.subscribe(() => {
             if (this.gameClock.currentValue % daysInYear !== 0) return;
-            // The faction of whoever leads the NPC settlement now, which changes after a rebellion
-            const npcFaction = npcSettlement.leader?.faction;
-            if (!npcFaction || npcSettlement.leader.isPlayer) return;
-            const allItems = Object.values(npcFaction.researchTree).flat();
-            const available = allItems.filter(item => npcFaction.canResearch(item));
-            if (available.length === 0) {
-                Logger.debug('NPC auto-research: nothing available', { day: this.gameClock.currentValue });
-                return;
-            }
-            available.sort((a, b) => a.researchCost - b.researchCost);
-            Logger.debug('NPC auto-research activated', { item: available[0].name, day: this.gameClock.currentValue });
-            npcFaction.activateResearch(available[0]);
+            this.researchForNPCs();
         });
 
         this.tradeAgreements = []; // §5 active TradeAgreement instances (max 2)
@@ -193,7 +184,7 @@ class Game {
         // 2. No population change on day 1. We add a `min` and `max` modifier to
         //    populationSizeChange that clamps it to exactly 1.0, so the Cumulator
         //    multiplies by 1 and population stays flat. The modifier is removed on
-        //    day 2.
+        //    the first tick, once day 1 is banked (so from day 2 on).
 
         // Population freeze: one modifier per settlement clamping populationSizeChange to 1
         const popFreezeModifiers = this.settlements.map(s => {
@@ -285,10 +276,13 @@ class Game {
         };
         this.gameClock.subscribe(stopSnapping, 999, 'day 2: stop snapping happiness and health');
 
-        // Tick 2: remove the population freeze modifiers
+        // The first tick (the clock goes from 0 to 1, day 2 for the player): after everything of day 1 is banked, with the
+        // population frozen, it changes again. So on day 2 it already shows what it will be at the end of day 2, as on any
+        // other day. Before, this waited for tick 2, before the banking, so day 3 showed the change of two days at once
+        // (question 73)
         const restoreOnDayTwo = () => {
-            if (this.gameClock.currentValue !== 2) return;
-            Logger.debug('Tick 2: removing the population freeze');
+            if (this.gameClock.currentValue !== 1) return;
+            Logger.debug('Day 2: removing the population freeze');
             this.gameClock.unsubscribe(restoreOnDayTwo);
 
             // Remove population freeze modifiers
@@ -297,7 +291,7 @@ class Game {
                 settlement.populationSizeChange.removeModifier(modMax);
             });
         };
-        this.gameClock.subscribe(restoreOnDayTwo, 999, 'tick 2: remove pop freeze');
+        this.gameClock.subscribe(restoreOnDayTwo, bankingOrder.startSharing - 1, 'day 2: remove pop freeze');
     }
 
     // Each faction has its own treasury. These are the ones the player sees.
@@ -721,6 +715,22 @@ class Game {
         this.messageLog.push({ text: message, day });
         // Log at GAME_MSG level so the "GAME" filter in the message log shows only these
         Logger.getLogger().log(LOG_LEVELS.GAME_MSG, message, { day });
+    }
+
+    /** Every faction that leads a settlement now, other than the player's, buys the cheapest research it can. Once each, in the order of the settlements */
+    researchForNPCs() {
+        const factions = new Set(this.settlements.map(settlement => settlement.leader).filter(leader => leader && !leader.isPlayer)
+            .map(leader => leader.faction).filter(faction => faction !== this.playerCharacter.faction));
+        for (const faction of factions) {
+            const available = Object.values(faction.researchTree).flat().filter(item => faction.canResearch(item));
+            if (available.length === 0) {
+                Logger.debug('NPC auto-research: nothing available', { faction: faction.name, day: this.gameClock.currentValue });
+                continue;
+            }
+            available.sort((a, b) => a.researchCost - b.researchCost);
+            Logger.debug('NPC auto-research activated', { faction: faction.name, item: available[0].name, day: this.gameClock.currentValue });
+            faction.activateResearch(available[0]);
+        }
     }
 
     /** @param {number} rebellionSupport the total rebellion support that it reached, as the new leader starts from 0 */

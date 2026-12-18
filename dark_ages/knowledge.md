@@ -199,7 +199,7 @@ There are two timers:
 - `triggerChecks()` is called each tick to fire eligible events
 - `handleRebellion()` handles settlement loss; game-over if all settlements lost
 - `_applyScenario(scenario)` applies scenario overrides after full construction
-- Day 1 behaviour: trending variables (happiness/health) snap instantly to their long-term values on day 1 and continue to snap whenever the player changes anything (rationing, workers, etc.) before pressing Play. Direct subscriptions to `happiness` and `health` call `forceResetTrend()` on any change. At construction time, `recalculate()` is called explicitly on both before `forceResetTrend()` to ensure all modifier chains have propagated, so displayed values are correct from game load. Subscriptions are removed on the first tick (day 2 for the player). Population is frozen via `min`/`max` modifiers on `populationSizeChange` (both removed on day 2).
+- Day 1 behaviour: trending variables (happiness/health) snap instantly to their long-term values on day 1 and continue to snap whenever the player changes anything (rationing, workers, etc.) before pressing Play. Direct subscriptions to `happiness` and `health` call `forceResetTrend()` on any change. At construction time, `recalculate()` is called explicitly on both before `forceResetTrend()` to ensure all modifier chains have propagated, so displayed values are correct from game load. Subscriptions are removed on the first tick (day 2 for the player). Population is frozen via `min`/`max` modifiers on `populationSizeChange` for day 1 (both removed on the first tick, after the banking, so it changes from day 2 on).
 
 ### Scenario System
 
@@ -288,7 +288,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Population growth/decline driven by health, homelessness, and immigration factor
 - `generalProductivity` is a `Variable` modified by health (invLogit curve), happiness (invLogit curve), leader administration, and research/traits
 - `happiness` and `health` are `TrendingVariable`s (slow to change)
-- `support = happiness + localLegitimacy + diplomacyEffect - 1`; negative support accumulates in `totalRebellionSupport`; when ≥ 1, rebellion fires
+- `support = happiness + localLegitimacy + diplomacyEffect - 1`; `rebellionSupport = -support` is added to `totalRebellionSupport` each day (min 0): negative support makes it grow, positive support makes it decay at the same rate; when ≥ 1, rebellion fires
 - Rebellion replaces the leader with a new NPC copying the old leader's culture and religion, with a culture-appropriate random name; if the player loses all settlements, game over
 - **`setLeader()` ordering**: `leader.addSettlement(this)` is called AFTER `rebellionSupport` is created, so cultural/religious trait modifiers targeting `rebellionSupport` are applied to the correct Variable instance
 

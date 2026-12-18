@@ -103,7 +103,7 @@ Arguments are the game's own objects, not their names. All actions:
 ### Key Properties
 - `this._scenario` — the scenario config object passed to the constructor (or `null`)
 - `this.npcCharacter` — the first leader of the NPC settlement. After a rebellion there it no longer leads anything
-- NPC auto-research: once a year, the faction of whoever leads the NPC settlement (`settlements[1]`) now buys the cheapest research it can. Not when the player leads it
+- NPC auto-research (`researchForNPCs()`): once a year, every faction that leads a settlement and isn't the player's buys the cheapest research it can, once per faction. That includes the new leader of a village of the player after a rebellion (question 34, decided 2026-12-18); before, only `settlements[1]` researched
 - `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`). `this.warningMessages` keeps the message of each. When a warning is gone while its message is still unread (moving workers in two steps: "3 unemployed workers" when nobody is), `updateWarnings()` takes the message back from `gameMessages` (it stays in the log) and forgets that it was shown, so it comes again if the warning does. The food shortage warning needs the food ration to be below half of the ideal *and* below the ration the player chose: a low ration that was chosen with food in store is no shortage
 - `this.isGameOver` — boolean; set to `true` when player loses all settlements
 - `this.tradeAgreements` — array of active `TradeAgreement` instances (max 2)
@@ -136,9 +136,9 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 
 **Priority 999 — `stopSnapping`** (timer subscription): fires on tick 1 only, after `snapTrendsOnDayOne`, then unsubscribes itself, `snapTrendsOnDayOne`, and the direct snap subscriptions from `happiness`/`health`.
 
-**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, and removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
+**Priority `bankingOrder.startSharing - 1` (-2) — `restoreOnDayTwo`** (timer subscription): fires on tick 1 only (day 2 for the player), then unsubscribes itself, and removes the population freeze modifiers. It runs after all the banking of that tick, so day 1 is banked with the population frozen, and from day 2 on the population changes every day; day 2 already shows what it will be at the end of day 2, as on any other day (question 73, decided 2026-12-18). It used to fire on tick 2 at priority 999, before the banking, so the population didn't move from day 1 to day 2, and day 3 showed the change of two days at once.
 
-**Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 2.
+**Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 1, after the banking.
 
 **`TrendingVariable` is not modified**: the snap behaviour is entirely implemented in `game.js` via subscriptions and `forceResetTrend()`. `TrendingVariable.trend()` behaves normally at all times.
 

@@ -23,6 +23,7 @@ import { VariableModifier, addition, subtraction } from '../variable/modifier';
 import { ResourceStorage, Resources } from './resource';
 import { Farm, LumberjacksHut, Storage, ConstructionSite, Housing, CharcoalKiln, WeaponMaker } from './building';
 import { NoTerrain } from './terrain';
+import { ChangePopulationBonus } from './bonus';
 
 // ─── Test-only scenarios ──────────────────────────────────────────────────────
 // These are minimal configs defined purely for unit tests.
@@ -408,6 +409,63 @@ describe('Settlement — adjustJobs', () => {
     });
 });
 
+// ─── Settlement — who loses their job when people die (question 62) ──────────
+
+describe('Settlement — deaths and jobs', () => {
+    const filled = s => new Map(s.resourceBuildings.map(building => [building, building.filledJobs.currentValue]));
+    const kill = (s, amount) => s.activateBonus(new ChangePopulationBonus({ name: 'test deaths', amount: -amount }));
+
+    test('the unemployed die first', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const farm = s.getBuildingByName(Farm.name);
+        farm.setNewFilledJobs(farm.filledJobs.currentValue - 5);
+        expect(s.unemployed.currentValue).toBe(5);
+        const before = filled(s);
+        const people = s.populationSizeExternal.currentValue;
+        kill(s, 3);
+        expect(s.populationSizeExternal.currentValue).toBeLessThan(people);
+        expect(s.populationSizeExternal.currentValue).toBeGreaterThan(people - 5);
+        expect(filled(s)).toEqual(before);
+        expect(game.messageLog.filter(({ text }) => text.includes('lost their jobs'))).toEqual([]);
+    });
+
+    test('then every job loses workers in proportion, and the message says which', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        expect(s.unemployed.currentValue).toBe(0);
+        const before = filled(s);
+        const workers = [...before.values()].reduce((sum, count) => sum + count, 0);
+        kill(s, 12);
+        const after = filled(s);
+        const lost = workers - [...after.values()].reduce((sum, count) => sum + count, 0);
+        expect(lost).toBeGreaterThanOrEqual(10);
+        expect(s.unemployed.currentValue).toBe(0);
+        const losers = [];
+        for (const [building, count] of before) {
+            const share = lost * count / workers;
+            const lostHere = count - after.get(building);
+            expect(lostHere).toBeGreaterThanOrEqual(Math.floor(share));
+            expect(lostHere).toBeLessThanOrEqual(Math.ceil(share));
+            if (lostHere > 0) losers.push(`${lostHere} at the ${building.displayName}`);
+        }
+        expect(losers.length).toBeGreaterThan(2);
+        expect(game.messageLog.map(({ text }) => text)).toContain(`${s.name} has fewer people than workers, so ${lost} workers lost their jobs: ${losers.join(', ')}.`);
+    });
+
+    test('no building that has nobody loses anyone, and nobody is fired twice', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const [first, ...others] = s.resourceBuildings.filter(building => building.filledJobs.currentValue > 0);
+        others.forEach(building => building.setNewFilledJobs(0));
+        const workers = first.filledJobs.currentValue;
+        kill(s, s.populationSizeExternal.currentValue - workers + 2); // 2 more than the unemployed
+        expect(others.map(building => building.filledJobs.currentValue)).toEqual(others.map(() => 0));
+        expect(first.filledJobs.currentValue).toBe(s.populationSizeExternal.currentValue);
+        expect(s.unemployed.currentValue).toBe(0);
+    });
+});
+
 // ─── Settlement — generalProductivity ────────────────────────────────────────
 
 describe('Settlement — generalProductivity', () => {
@@ -458,10 +516,40 @@ describe('Settlement — happiness and health', () => {
 // ─── Settlement — rebellion system ───────────────────────────────────────────
 
 describe('Settlement — rebellion system', () => {
-    test('rebellionSupport is >= 0 (floored at 0)', () => {
+    test('rebellion support is minus the popular support, also when that is positive (question 29)', () => {
         const game = freshGame();
         const s = playerSettlement(game);
-        expect(s.rebellionSupport.currentValue).toBeGreaterThanOrEqual(0);
+        s.leader.legitimacy.setNewBaseValue(1, 'test: a well-liked leader');
+        expect(s.support.currentValue).toBeGreaterThan(0);
+        expect(s.rebellionSupport.currentValue).toBeCloseTo(-s.support.currentValue, 10);
+    });
+
+    test('positive support takes away from the total rebellion support as fast as negative support adds to it', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        s.leader.legitimacy.setNewBaseValue(-0.5, 'test: an unpopular leader');
+        expect(s.support.currentValue).toBeLessThan(0);
+        s.totalRebellionSupport.setNewBaseValue(0.5, 'test');
+        expect(s.totalRebellionSupport.currentValue).toBeCloseTo(0.5 - s.support.currentValue, 10);
+        s.leader.legitimacy.setNewBaseValue(0.1, 'test: a leader liked a little');
+        expect(s.support.currentValue).toBeGreaterThan(0);
+        expect(s.totalRebellionSupport.currentValue).toBeCloseTo(0.5 - s.support.currentValue, 10);
+        game.gameClock.forceTick();
+        expect(game.gameClock.currentValue).toBe(1);
+        expect(s.totalRebellionSupport.valueAtTurnStart).toBeLessThan(0.5); // The support may still move a little during the day
+        expect(s.totalRebellionSupport.baseValue).toBe(s.totalRebellionSupport.valueAtTurnStart);
+    });
+
+    test('the total rebellion support never goes below 0', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        s.leader.legitimacy.setNewBaseValue(1, 'test: a well-liked leader');
+        s.totalRebellionSupport.setNewBaseValue(0.1, 'test');
+        expect(0.1 + s.rebellionSupport.currentValue).toBeLessThan(0);
+        expect(s.totalRebellionSupport.currentValue).toBe(0);
+        game.gameClock.forceTick();
+        expect(game.gameClock.currentValue).toBe(1);
+        expect(s.totalRebellionSupport.valueAtTurnStart).toBe(0);
     });
 
     test('totalRebellionSupport starts at 0', () => {
@@ -631,8 +719,10 @@ describe('Settlement — army system', () => {
         s.armSoldiers(Resources.ironSpears, 10);
         const messages = game.messageLog.length;
         s.populationSizeInternal.setNewBaseValue(7, 'test');
-        expect(game.messageLog.slice(messages).map(({ text }) => text)).toEqual(
-            [`18 soldiers of ${s.name} handed in their weapons (15 stone spears, 3 iron spears), as there were more soldiers than people.`]);
+        expect(game.messageLog.slice(messages).map(({ text }) => text)).toEqual([
+            expect.stringMatching(new RegExp(`^${s.name} has fewer people than workers, so \\d+ workers lost their jobs: `)), // Question 62
+            `18 soldiers of ${s.name} handed in their weapons (15 stone spears, 3 iron spears), as there were more soldiers than people.`,
+        ]);
     });
 
     test('armSoldiers and disarmSoldiers are inverse operations', () => {

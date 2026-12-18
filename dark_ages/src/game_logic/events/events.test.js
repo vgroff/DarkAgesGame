@@ -839,7 +839,8 @@ test('these are all the events there are', () => {
 test.each(ALL_EVENT_NAMES)('%s can happen again with the same effects', name => {
     const game = makeFixedGame(0.5);
     const getModifiers = ({ effects, chosen, choiceEffects = [] }) => [effects, chosen && chosen.length, choiceEffects]
-        .flat().filter(effect => !/^(population|food|buildings)/.test(effect)).map(effect => String(effect).split(' = ')[0]);
+        // Gold too: the tribute of a bandit raid follows the population, which changes from day 2 on (question 73)
+        .flat().filter(effect => !/^(population|food|buildings|gold)/.test(effect)).map(effect => String(effect).split(' = ')[0]);
     const first = play(game, name);
     Math.random.mockReturnValue(0.5);
     expect(getModifiers(play(game, name))).toEqual(getModifiers(first));
