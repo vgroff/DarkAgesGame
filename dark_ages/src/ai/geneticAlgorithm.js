@@ -10,7 +10,7 @@
  * that (or of the individuals we started with) is the result.
  */
 
-import { DEFAULT_AI_PARAMS, paramsToArray, arrayToParams } from './aiParams.js';
+import { getAIParams, paramsToArray, arrayToParams } from './aiParams.js';
 import { EvaluationPool } from './evaluationPool.js';
 import { pickRandom, shuffle } from './random.js';
 import { DEFAULT_REWARD_FUNCTION } from './rewardFunctions.js';
@@ -27,7 +27,7 @@ const DEFAULT_OPTIONS = {
     rewardName: DEFAULT_REWARD_FUNCTION,
     scenarios: TRAINING_SCENARIOS,
     scenariosPerGeneration: null, // Score each generation on a random sample of the scenarios (null = all)
-    seedParams: [],               // Params to start from, next to DEFAULT_AI_PARAMS
+    seedParams: [],               // Params to start from, next to the current ones of the reward (getAIParams)
     seedPerturbation: 1,          // Chance that a seed is changed a bit
     seedSigma: 0.1,               // Size of that change, like mutationSigma
     numWorkers: 1,
@@ -90,9 +90,9 @@ export async function runGA(options = {}) {
     }
 }
 
-/** DEFAULT_AI_PARAMS, then the seeds, then children of the seeds (or of DEFAULT_AI_PARAMS, with larger changes) */
-function createInitialPopulation({ populationSize, seedParams, seedPerturbation, seedSigma, random }) {
-    const defaultGenes = paramsToArray(DEFAULT_AI_PARAMS);
+/** The current params of the reward, then the seeds, then children of the seeds (or of the current ones, with larger changes) */
+function createInitialPopulation({ rewardName, populationSize, seedParams, seedPerturbation, seedSigma, random }) {
+    const defaultGenes = paramsToArray(getAIParams(rewardName));
     const seeds = seedParams.map(paramsToArray);
     const population = [
         defaultGenes,

@@ -99,9 +99,47 @@ test('screens and help show what the player would see', () => {
     expectOk('options', /You can:\n.*\n[\s\S]*You can't:/);
     expectOk('inspect happiness --depth 2', /^happiness\nHappiness: [\s\S]*\n {8}\S/);
     expectOk('inspect farm productivity', /^buildings\/farm\/productivity/);
+    expectOk('inspect food ration', /^rations\/food\/demanded\nFood ration \(% of ideal\)/); // As the screen calls it
+    expect(play('options apothecary').output).not.toMatch(/advance/);
     expectOk('help', /advance/);
     expectOk('help assign', /assign <building>/);
     expectOk('tutorial', /How to Play[\s\S]*Struggling on the intended start/);
+}, 60000);
+
+test('actions say what really happened, and the market can be stopped', () => {
+    expectOk('new --seed 3 --scenario test');
+    expectOk('status', /Farm \d+\/\d+ · 🌾 daily change: \S+ · own production: [\d.]+ · Building size: \d+/);
+    expect(play('buildings').output).not.toMatch(/\(Mud Huts\)/);
+    // Nobody is unemployed, so only the one who leaves the hunting cabin can go to the farm
+    expectOk('assign hunting -1', /^Done\. Hunting cabin has 2\/3 workers now\./);
+    expectOk('assign farm +3', /^Only 1 of the 3 people could be put to work, as nobody else was unemployed\. Farm has \d+\/\d+ workers now\./);
+    expect(play('buy coal 0').output).toBe("You aren't buying coal");
+    expect(play('sell coal -0.1').output).toMatch(/To stop selling, type: sell coal 0/);
+    expectOk('buy coal 0.05', /^Done/);
+    const coalLine = () => play('market').output.split('\n').find(line => line.startsWith('Coal:'));
+    expect(coalLine()).toMatch(/coal[^:]*: 0\.05\/0\.62 · /); // What you buy, of at most 0.62
+    expectOk('buy coal 0', /^Done/);
+    expect(coalLine()).not.toMatch(/0\.05\//);
+    expect(play('cancel-trade 1').output).toBe('You have no trade agreements');
+}, 60000);
+
+test('a name means a building on screen first: the coal mine of the Mountains, not the locked plain one', () => {
+    expectOk('new --seed 1 --terrain Mountains');
+    expectOk('assign farm -1');
+    expectOk('assign coal mine +1', /^Done\. Coal mine has 1\/\d+ workers now\./);
+}, 60000);
+
+test('a battle is shown as text, without the frame of its pop-up', () => {
+    expectOk('new --seed 7 --scenario bandits');
+    expectOk('read');
+    expectOk('advance', /Choose with: choose <1-3>/);
+    for (const wrong of ['0', '1.5', '4']) {
+        expect(play(`choose ${wrong}`).output).toBe(`The number of the choice has to be a whole number from 1 to 3, not "${wrong}"`);
+    }
+    const battle = expectOk('choose 2', /⚔ Battle: bandit raid\nPhase: skirmish Round: 1 Ground advantage:\s0\n/); // \s: the UI has a non-breaking space there
+    expect(battle).toMatch(/🏹 Bow [\d.]+ \(\d+ archers\)/);
+    expect(battle).toMatch(/battle skirmish, battle move in, battle flee/);
+    expect(battle).not.toMatch(/drag|resize/);
 }, 60000);
 
 test('names can be shortened while only one thing fits', () => {

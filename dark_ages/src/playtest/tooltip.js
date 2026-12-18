@@ -51,12 +51,24 @@ export function elementToText(node, visitor = {}) {
     if (typeof type === 'function') return elementToText(type(props), visitor);
     if (props.open === false) return ''; // A closed popup
     // Text with font size 0 can't be seen (CumulatorComponent with deltaOnly), until a part inside has its own size
-    const fontSize = props.style && props.style.fontSize;
-    const inner = fontSize === undefined ? visitor : { ...visitor, isHidden: fontSize === 0 };
-    const text = elementToText(props.label, inner) + elementToText(props.children, inner);
-    const isBlock = BLOCK_ELEMENTS.has(type) || (props.style && props.style.display === 'block');
-    if (!isBlock) return text;
+    const style = props.style || {};
+    const inner = style.fontSize === undefined ? visitor : { ...visitor, isHidden: style.fontSize === 0 };
+    // A flex box lays its children side by side with a gap ("Phase: skirmish  Round: 1"), so they need a space between them
+    const text = style.display === 'flex'
+        ? [props.label, ...[].concat(props.children)].map(child => elementToText(child, inner).trim()).filter(Boolean).join(' ')
+        : elementToText(props.label, inner) + elementToText(props.children, inner);
+    const isBlock = BLOCK_ELEMENTS.has(type) || style.display === 'block';
+    // A margin at the side is a gap as well, e.g. around a separator: "2 killed · 3 injured"
+    if (!isBlock) return hasSideMargin(style) && text ? ` ${text} ` : text;
     return (visitor.blocksOnOwnLines ? '\n' : '') + text + '\n';
+}
+
+/** Whether a style has a margin left or right. CSS `margin` is "all", "vertical horizontal", or "top right bottom left". */
+function hasSideMargin({ margin, marginLeft, marginRight }) {
+    const isGap = value => value !== undefined && !/^0(px)?$/.test(String(value).trim());
+    const sides = margin === undefined ? [] : String(margin).trim().split(/\s+/);
+    const horizontal = sides.length === 1 ? sides : [sides[1], sides[3]];
+    return [marginLeft, marginRight, ...horizontal].some(isGap);
 }
 
 function getComponent(variable) {

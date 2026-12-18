@@ -95,8 +95,11 @@ function advance(session, words, options) {
 
 /** Does the moves of a command, and stops at the first that isn't allowed */
 function doAction(session, command, words, typed) {
-    const moves = ACTIONS[command].toMoves(session.game, words);
+    const action = ACTIONS[command];
+    const moves = action.toMoves(session.game, words);
     if (moves === null) return SCREENS[command].show(session, words, {});
+    // Some actions say what really happened, which they read before and after the moves
+    const report = action.report ? action.report(session.game, moves) : () => 'Done.';
     const lines = [];
     for (const move of moves) {
         const { allowed, reason } = session.act(move, typed);
@@ -105,7 +108,7 @@ function doAction(session, command, words, typed) {
             break;
         }
     }
-    if (lines.length === 0) lines.push('Done.', showTopBar(session.game), showSettlementHeader(getPlayerSettlement(session.game))); // What most actions change
+    if (lines.length === 0) lines.push(report(), showTopBar(session.game), showSettlementHeader(getPlayerSettlement(session.game))); // What most actions change
     // What came of a choice or a move in a battle, as the pop-up shows it then
     const eventNames = new Set(moves.filter(({ type }) => ['chooseForEvent', 'battleMove', 'closeBattleReport'].includes(type)).map(({ event }) => event));
     const events = getActiveEvents(session.game).filter(event => eventNames.has(event.name));

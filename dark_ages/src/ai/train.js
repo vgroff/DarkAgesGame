@@ -2,10 +2,11 @@
 
 import { formatTable, readOptions } from './commandLine.js';
 import { runGA } from './geneticAlgorithm.js';
-import { evaluateScenario } from './headlessRunner.js';
+import { getAIParams } from './aiParams.js';
+import { evaluateParams, evaluateScenario } from './headlessRunner.js';
 import { seededRandom } from './random.js';
-import { getTimestamp, loadResults, saveResult } from './resultFiles.js';
-import { QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenarios.js';
+import { getTimestamp, loadResults, saveParams, saveResult } from './resultFiles.js';
+import { HELD_OUT_SCENARIOS, QUICK_TRAINING_SCENARIOS, TRAINING_SCENARIOS } from './trainingScenarios.js';
 
 const USAGE = `Train the settlement AI. From dark_ages/: npm run ai:train -- [options]
 
@@ -19,7 +20,11 @@ const USAGE = `Train the settlement AI. From dark_ages/: npm run ai:train -- [op
   --seed-sigma 0.1            Size of that change
   --checkpoint-every 10       Save every this many generations, so you can stop at any time (0 = never)
   --random-seed 0             Same seed, same run (0 = different every time)
-  --quick                     Only 2 scenarios, and nothing is saved`;
+  --save-params               At the end, make the result the parameters of this reward (params/<reward>.json)
+  --quick                     Only 2 scenarios, and nothing is saved
+
+It starts from the current parameters of the reward. At the end it also scores them and the result on the
+held-out scenarios, which it wasn't trained on.`;
 
 const options = readOptions(USAGE, {
     'reward': 'balanced',
@@ -32,6 +37,7 @@ const options = readOptions(USAGE, {
     'seed-sigma': 0.1,
     'checkpoint-every': 10,
     'random-seed': 0,
+    'save-params': false,
     'quick': false,
 });
 
@@ -84,13 +90,21 @@ async function train() {
     });
 
     console.log(`\nDone in ${getSeconds()}s. Average over all ${scenarios.length} scenarios:`);
-    console.log(`best at the start ${result.initialBestFitness.toFixed(4)}, best now ${result.bestFitness.toFixed(4)}\n`);
+    console.log(`best at the start ${result.initialBestFitness.toFixed(4)}, best now ${result.bestFitness.toFixed(4)}`);
+    const heldOut = {
+        before: evaluateParams(getAIParams(options.reward), HELD_OUT_SCENARIOS, options.reward).fitness,
+        after: evaluateParams(result.bestParams, HELD_OUT_SCENARIOS, options.reward).fitness,
+    };
+    console.log(`On the ${HELD_OUT_SCENARIOS.length} held-out scenarios: current parameters ${heldOut.before.toFixed(4)}, result ${heldOut.after.toFixed(4)}\n`);
     console.log(formatTable([
         ['resource', 'ideal production', 'importance'],
         ...Object.keys(result.bestParams.resourceImportance).map(name =>
             [name, result.bestParams.idealProductionPerCapita[name], result.bestParams.resourceImportance[name]]),
     ]));
-    save(result, 'final');
+    save({ ...result, heldOut }, 'final');
+    if (options['save-params'] && !options.quick) {
+        console.log(`Saved ${saveParams(options.reward, result.bestParams)}`);
+    }
 }
 
 train().catch(error => {
