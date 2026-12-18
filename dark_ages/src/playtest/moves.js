@@ -54,7 +54,11 @@ const MOVES = {
         getArgs: findBuilding,
         getChanges: ({ settlement, building }) => readPromisedChanges(building.getUpgradeText(settlement.resourceStorages)),
     },
-    downgrade: { list: game => combine({ building: listBuildings(game) }), getArgs: findBuilding, getChanges: NOTHING },
+    downgrade: {
+        list: game => combine({ building: listBuildings(game) }),
+        getArgs: findBuilding,
+        getChanges: ({ settlement, building }) => readPromisedChanges(building.getDowngradeText(settlement.resourceStorages)),
+    },
     addWorkers: { list: game => combine({ building: listBuildings(game), amount: [1, 5, 10] }), getArgs: findBuilding, getChanges: NOTHING },
     removeWorkers: { list: game => combine({ building: listBuildings(game), amount: [1, 5, 10] }), getArgs: findBuilding, getChanges: NOTHING },
     setAutoAssign: { list: game => [{ on: !getSettlement(game).autoManageUnemployed }], getArgs: (game, { on }) => ({ settlement: getSettlement(game), on }), getChanges: NOTHING },

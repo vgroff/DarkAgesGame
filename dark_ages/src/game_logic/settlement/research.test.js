@@ -305,18 +305,30 @@ describe('A settlement that changes faction', () => {
         expect(farm.productivity.modifiers.length).toBe(before + 3);
     });
 
-    test('research that only the settlement has stays, and the faction does not get it', () => {
+    test('research that only the settlement has is learnt by the faction for free, and shared with its other settlements, once', () => {
         const { game, settlement } = makeVillage();
         const npc = game.npcCharacter.faction;
         const npcSettlement = game.settlements[1];
-        const [first] = npc.researchTree.agriculture;
-        researchAll(npc, npcSettlement, [first]);
-        const before = describeResearch(npcSettlement);
+        researchAll(npc, npcSettlement, npc.researchTree.agriculture.slice(0, 2));
+        const faction = getFaction(game);
+        researchAll(faction, settlement, [faction.researchTree.productivity[0]]); // Only the faction has this one
+        const npcBefore = describeResearch(npcSettlement);
+        const farm = settlement.resourceBuildings.find(({ name }) => name === 'farm');
+        const farmBefore = farm.productivity.modifiers.length;
+        const researchBefore = faction.getTotalResearch();
         npcSettlement.setLeader(game.playerCharacter);
-        expect(describeResearch(npcSettlement)).toBe(before);
-        expect(researchedNames(getFaction(game).researchTree)).toEqual([]);
-        // When the faction researches it too, the settlement doesn't get it twice
-        researchAll(getFaction(game), settlement, [getFaction(game).researchTree.agriculture[0]]);
-        expect(describeResearch(npcSettlement)).toBe(before);
+        const all = ['Larger Plough', 'Selective Breeding', 'Basic Administration'];
+        expect(researchedNames(faction.researchTree).sort()).toEqual(all.sort());
+        expect(faction.getTotalResearch()).toBe(researchBefore + npcSettlement.resourceStorages.find(({ resource }) => resource.name === 'research').amount.baseValue); // Free
+        expect(researchedNames(settlement.research).sort()).toEqual(all.sort());
+        expect(researchedNames(npcSettlement.research).sort()).toEqual(all.sort());
+        expect(farm.productivity.modifiers.length).toBe(farmBefore + 2); // Once each
+        expect(describeResearch(npcSettlement)).not.toBe(npcBefore); // It got the administration
+        // Can't be researched again, so nothing is applied twice
+        const settlementsNow = [settlement, npcSettlement].map(describeResearch);
+        expect(faction.canResearch(faction.researchTree.agriculture[0])).toBe(false);
+        faction.learnResearchOf(npcSettlement);
+        faction.settlements.forEach(member => faction.shareResearch(member));
+        expect([settlement, npcSettlement].map(describeResearch)).toEqual(settlementsNow);
     });
 });

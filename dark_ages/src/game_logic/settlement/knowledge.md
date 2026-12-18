@@ -76,14 +76,14 @@ The constructor calls one `setup...()` method for each group of things below. Th
 ### Population System
 
 ```
-populationSizeChange = immigrationFactor * (1 + growth) - decline
+populationSizeChange = (1 + growth - decline) * immigrationFactor
 populationSizeInternal[t+1] = populationSizeInternal[t] * populationSizeChange
 populationSizeExternal = castInt(populationSizeInternal)
 ```
 
 - `populationSizeGrowth` base: 0.00035/tick; modified by health (scaledMultiplication, exponent 1.5 and 0.3)
 - `populationSizeDecline` base: 0.00005/tick; modified by unhealth (two scaledAddition terms: "poor health" offset 0.267, "catastrophic health" offset 0.4) and homelessness
-- `immigrationFactor` base: 1.0 (currently unmodified — immigration not yet implemented)
+- `immigrationFactor` base: 1.0 (currently unmodified — immigration not yet implemented). As the subtraction of the decline comes before the multiplication, it scales the deaths too. An old comment said it would only scale growth
 - `populationSizeInternal` is a `Cumulator` with `roundTo 4` modifier — population is tracked to 4 decimal places internally
 
 ### Happiness & Health
@@ -126,7 +126,9 @@ When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 
 ### Job Assignment (`adjustJobs()`)
 
-Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemployed` or `unemployed < 0`).
+Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemployed` or `unemployed < 0`, see `adjustJobsIfNeeded()`).
+
+**Not during an upgrade or downgrade** (`peopleChangesHeld`): a building that makes something else stops making the old goods a moment before it makes the new ones. For homes that is a moment without homes, in which the population drops by a few. That used to send workers away for good (upgrading the mud huts took the 2 workers of the construction site), and could disarm soldiers. `upgradeBuilding()` now holds `adjustJobs()` and `Army.disarmSurplus()` until the change is done, and then calls both once.
 
 Priority calculation per building:
 - `-i/20` (prefer buildings earlier in array)
@@ -245,6 +247,7 @@ Methods:
 - `demolish()`: decrements size
 - `forceNewSize(newSize)`: used by events to change size directly
 - `upgrade(resourceStorages, force)` / `downgrade(resourceStorages)`: do nothing if `canUpgrade()` / `canDowngrade()` is false, otherwise delegate to `BuildingUpgrade`. `force` (used by scenarios) ignores research and missing resources
+- `getUpgradeText()`, `getDowngradeText()`, `getDemolishText()`: the tooltips of the buttons. They say which goods are destroyed (`getStockDestroyed()`: the stock of what the building makes now, if an upgrade changes that), or no longer fit after demolishing a storage. The `upgrade` and `downgrade` actions write how much was destroyed in the message log (`Game.logMessage()`, no pop-up)
 
 ### `ResourceBuilding` (extends `Building`)
 
@@ -375,7 +378,7 @@ Within a round everyone gets **the same proportion** of what they want (decided 
 
 **The loop**: tools → productivity → production → tools, all on the same day. So after writing the results, `update()` looks if its inputs changed, and repeats until they don't (normally 1-5 passes). Some loops never settle: near starvation the population can flip between 40 and 41, which changes the rations, and so the population. After 10 passes it therefore plans for the worst it has seen (most needed, least made), and stops after 20. So nothing is used that isn't there, what is spared stays in stock, and the next day starts afresh. The alternative, using yesterday's productivity, would make everything that the player changes react a day late.
 
-`update()` runs after any change of a stock, an outside supply, a need or a possible production. It does nothing while it is already running (it will notice by itself) or while everything is being banked.
+`update()` runs after any change of a stock, an outside supply, a need or a possible production. It does nothing while it is already running (it will notice by itself) or while everything is being banked. If a user is added or removed while it runs, it makes the rounds again before the next pass (this used to throw).
 
 ### `addDemand(name, amount, priority)` / `removeDemand(amount)`
 
@@ -499,8 +502,8 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 5. Buying isn't limited by the treasury, only stopped the day after it is below 0.
 6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
 7. ~~"Sell" while bankrupt can leave you buying and selling the same resource afterwards.~~ Fixed: Buy and Sell look at the amounts that you chose, not at the 0 of being bankrupt. Buying more is refused while bankrupt (`playerActions.js`), buying less and selling are not.
-8. An upgrade destroys the stock of old goods, except what is used that day.
-9. A downgrade is free, gives nothing back and destroys the new goods.
+8. An upgrade destroys the stock of old goods, except what is used that day. The Upgrade button says so, and the message log says how much afterwards (`Building.getStockDestroyed()`).
+9. A downgrade is free, gives nothing back and destroys the new goods. The Downgrade button says so (`getDowngradeText()`), and the message log says how much.
 10. ~~Demands of equal priority are served in the order of adding, not shared.~~ Decided: shared, everyone gets the same proportion.
 11. `adjustJobs()` prefers buildings without input over those with input.
 12. ~~Housing and other flow resources can be offered in a trade agreement, which then always fails.~~ Decided: they can't be offered or requested (`getTradeGoods()` in `playerActions.js`). Nor can labour time (`Resource.canBeTransported` is false), decided 2026-12-17. Research can.
@@ -802,6 +805,8 @@ Bonus (abstract)
 - `type`: `multiplication` (default) or `addition`
 - `apply(settlement)`: adds a new `VariableModifier` to `settlement[variableAccessor]`
 
+**Texts of additions say "(before multipliers)"** (`BEFORE_MULTIPLIERS`): within a Variable all additions come before all multiplications, so an added amount is scaled by every multiplier of that Variable. A fire's "-0.08 happiness" became -0.065, a "+0.3 trade factor" 0.24. That is the priority system working as meant (decided 2026-12-18: keep the maths, say it in the text). The same for `SimpleCharacterModifier` and the temporary bonuses. A percentage is of what comes before it, which is the total, except for the legitimacy bonus of the difficulty: it is added after everything (`customPriority` 50), so "Decrease legitimacy by 8%" changed the total by 2% with the bonus of 2 that the random games use.
+
 ### `TemporaryModifierBonus` / `TemporaryCharacterBonus`
 
 Interpolates effect from full to zero over `duration` ticks (`addFadingModifier()`):
@@ -824,7 +829,7 @@ Called on all bonuses when they are added to a `Trait` or `Event`. Appends `" fr
 ### Construction
 
 Per resource (only resources with `storageMultiplier` are tradeable):
-- `desiredSellProp`: Variable (0..marketAmountFactor) — player-set sell proportion
+- `desiredSellProp`: Variable (0..marketAmountFactor) — player-set sell proportion. Despite the name "Prop", these are amounts per inhabitant per day, and their names say so ("wanted sales of X per inhabitant per day", "purchases of X per inhabitant per day")
 - `buyProp`: Variable (0..marketAmountFactor) — player-set buy proportion; zeroed when bankrupt
 - `desiredSellAmount` = population × desiredSellProp
 - `desiredBuyAmount` = population × buyProp
@@ -881,6 +886,7 @@ Used by the `buy` and `sell` actions of `playerActions.js`:
 - Positive direction (buy): if `buyProp > 0` or `desiredSellProp = 0`, increase `buyProp`; else decrease `desiredSellProp`
 - Negative direction (sell): if `desiredSellProp > 0` or `buyProp = 0`, increase `desiredSellProp`; else decrease `buyProp`
 - Amount in the UI: 0.01 per click, 0.05 with Ctrl, 0.10 with Shift
+- Asking for more than `marketAmountFactor` gives that maximum (the Variable clamps itself); the tooltip then says "Set by player, but at most the Market amount factor"
 
 ### Known Issues
 

@@ -13,9 +13,10 @@ import { MilitaryUnits } from '../settlement/military';
 import { VariableModifier, multiplication } from '../UIUtils';
 import { Farm, HuntingCabin, IronMine } from '../settlement/building';
 import { Resources } from '../settlement/resource';
-import { roundNumber } from '../utils';
+import { roundNumber, titleCase } from '../utils';
 import { ChangePopulationBonus } from '../settlement/bonus';
-import { getProbabilities } from '../rolling';
+import { getProbabilities, successToQualityText } from '../rolling';
+import { HarvestEvent } from './settlementEvents';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -84,6 +85,17 @@ describe('HarvestEvent', () => {
                 // Scarce food is expensive
                 expect(settlement.localPriceModifiers[Resources.food.name].currentValue).toBeCloseTo(1/expected);
             }
+        }
+    });
+
+    test('the message calls the harvest the same as the top bar', () => {
+        const game = makeGame();
+        const harvest = game.globalEvents.find(event => event instanceof HarvestEvent);
+        for (const roll of [0.01, 0.69, 0.99, 0.71]) {
+            jest.spyOn(Math, 'random').mockReturnValue(roll);
+            tick(game, 12);
+            const quality = titleCase(successToQualityText(harvest.occurrence.harvestSuccess)); // As in hud.js
+            expect(game.messageLog[game.messageLog.length - 1].text).toMatch(new RegExp(`^🌾 Harvest: ${quality} \\(`));
         }
     });
 });
@@ -510,26 +522,26 @@ describe('what an event does', () => {
     // [event, roll, days, what it says (apart from the header), effects, what is left after the last day]
     test.each([
         ['crop blight', 0.5, 6, ['Decrease productivity of farm by 20%'], ['farm: effect of crop blight = 0.8'], []],
-        ['local miracle', 0.5, 18, ['Increase happiness by 0.2 for up to 18 days'], ['happiness: effect of local miracle = 0.2'], []],
+        ['local miracle', 0.5, 18, ['Increase happiness by 0.2 (before multipliers) for up to 18 days'], ['happiness: effect of local miracle = 0.2'], []],
         ['iron mine shaft collapse', 0.5, 1,
-            ['Decrease population of the settlement by 2', 'Decrease happiness by 0.03 for up to 12 days'],
+            ['Decrease population of the settlement by 2', 'Decrease happiness by 0.03 (before multipliers) for up to 12 days'],
             ['happiness: grieving death from mine collapse = -0.03', 'population -2'], ['happiness: grieving death from mine collapse = -0.027']],
         ['fire!', 0.01, 1, ['Decrease size of farm by 1'], ['buildings -1'], []],
         ['fire!', 0.1, 1, ['Decrease size of farm by 1'], ['buildings -1'], []],
         ['fire!', 0.9, 1,
-            ['Decrease size of library by 1', 'Decrease population of the settlement by 2', 'Decrease happiness by 0.04 for up to 18 days'],
+            ['Decrease size of library by 1', 'Decrease population of the settlement by 2', 'Decrease happiness by 0.04 (before multipliers) for up to 18 days'],
             ['happiness: grieving death from fire = -0.04', 'population -2', 'buildings -1'], ['happiness: grieving death from fire = -0.038']],
         ['fire!', 0.2, 1,
-            ['Decrease size of Mud Huts by 3', 'Decrease population of the settlement by 10', 'Decrease happiness by 0.08 for up to 18 days'],
+            ['Decrease size of Mud Huts by 3', 'Decrease population of the settlement by 10', 'Decrease happiness by 0.08 (before multipliers) for up to 18 days'],
             ['happiness: grieving death from fire = -0.08', 'population -10', 'buildings -3'], ['happiness: grieving death from fire = -0.076']],
         ['warm spell', 0.5, 6,
-            ['Increase happiness by 0.08 for up to 6 days', 'Decrease coal demand by 30%'],
+            ['Increase happiness by 0.08 (before multipliers) for up to 6 days', 'Decrease coal demand by 30%'],
             ['happiness: warm spell happiness = 0.08', 'coal demand: warm spell coal reduction = 0.7'], []],
-        ['merchant boom', 0.5, 4, ['Increase trade factor by 0.3'], ['trade factor: merchant boom trade factor = 0.3'], []],
+        ['merchant boom', 0.5, 4, ['Increase trade factor by 0.3 (before multipliers)'], ['trade factor: merchant boom trade factor = 0.3'], []],
         ['hunting game surplus', 0.5, 6, ['Increase productivity of hunting cabin by 30%'], ['hunting cabin: hunting game surplus = 1.3'], []],
         ['dry hunting lands', 0.5, 8, ['Decrease productivity of hunting cabin by 50%'], ['hunting cabin: dry hunting lands = 0.5'], []],
         ['blizzard', 0.5, 3,
-            ['Decrease productivity of farm by 25%', 'Decrease productivity by 15%', 'Increase coal demand by 1', 'Decrease trade factor by 0.5'],
+            ['Decrease productivity of farm by 25%', 'Decrease productivity by 15%', 'Increase coal demand by 1 (before multipliers)', 'Decrease trade factor by 0.5 (before multipliers)'],
             ['productivity: blizzard productivity penalty = 0.85', 'trade factor: blizzard trade penalty = -0.5',
                 'coal demand: blizzard coal demand = 1', 'farm: blizzard farm penalty = 0.75'], []],
         ['nomads arrive', 0.5, 1, [], [], []],
@@ -581,7 +593,7 @@ describe('what a choice does', () => {
         ['crop blight', 'Destroy some fields to limit the damage', NO_ROLL,
             ['Decrease size of farm by 1', 'Decrease event duration by 50%'], ['buildings -1'], 3],
         ['iron mine shaft collapse', 'Destroy the dangerous shafts', NO_ROLL, ['Decrease size of iron mine by 4'], ['buildings -4'], 1],
-        ['iron mine shaft collapse', 'Do nothing', NO_ROLL, ['Decrease happiness by 0.05 for up to 18 days'],
+        ['iron mine shaft collapse', 'Do nothing', NO_ROLL, ['Decrease happiness by 0.05 (before multipliers) for up to 18 days'],
             ['happiness: dissapointed at response to mine collapse = -0.05'], 1],
         ['pestilence', 'Do nothing', NO_ROLL, ['Decrease health by 30%'], ['health: pestilence spreading = 0.7'], 6],
         ['pestilence', 'Quarantine the sick', NO_ROLL,
@@ -589,7 +601,7 @@ describe('what a choice does', () => {
             ['health: pestilence slightly spreading = 0.85', 'productivity: the sick are quarantined = 0.9'], 6],
         ['pestilence', 'Quarantine the sick and their families', NO_ROLL, ['Decrease productivity by 30%', 'Decrease event duration by 50%'],
             ['productivity: the sick & their family quarantined = 0.7'], 3],
-        ['wolf attack', 'Do nothing', NO_ROLL, ['Decrease happiness by 0.05 for up to 12 days'],
+        ['wolf attack', 'Do nothing', NO_ROLL, ['Decrease happiness by 0.05 (before multipliers) for up to 12 days'],
             ['happiness: did nothing about wolf attack = -0.05'], 1],
         ['wolf attack', 'Hunt the wolves down', 0.1, ['Rolled major success', WOLVES_BANNED], [], 1],
         ['wolf attack', 'Hunt the wolves down', 0.5, ['Rolled success', WOLVES_BANNED], [], 1],
@@ -597,32 +609,32 @@ describe('what a choice does', () => {
         ['wolf attack', 'Hunt the wolves down', 0.65, ['Rolled major failure', 'Decrease population of the settlement by 1'], ['population -1'], 1],
         ['court intrigue', 'Do nothing', NO_ROLL, ['Decrease productivity by 2% for up to 240 days'],
             ['productivity: nobles acquired more power during court intrigue = 0.98'], 1],
-        ['court intrigue', 'Negotiate with them', 0.05, ['Rolled major success', 'Increase local legitimacy by 0.1 for up to 180 days'],
+        ['court intrigue', 'Negotiate with them', 0.05, ['Rolled major success', 'Increase local legitimacy by 0.1 (before multipliers) for up to 180 days'],
             ['legitimacy: consolidated power during court intrigue = 0.1'], 1],
         ['court intrigue', 'Negotiate with them', 0.25,
-            ['Rolled success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.05 for up to 180 days'],
+            ['Rolled success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.05 (before multipliers) for up to 180 days'],
             ['legitimacy: negotiated with nobles during court intrigue = 0.05'], 1],
         ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure'], [], 1],
         ['court intrigue', 'Negotiate with them', 0.56,
-            ['Rolled major failure', 'Decrease local legitimacy by 0.05 for up to 180 days', 'Decrease productivity by 4% for up to 120 days'],
+            ['Rolled major failure', 'Decrease local legitimacy by 0.05 (before multipliers) for up to 180 days', 'Decrease productivity by 4% for up to 120 days'],
             ['legitimacy: nobles acquire a lot more power during court intrigue = -0.05',
                 'productivity: nobles acquire a lot more power during court intrigue = 0.96'], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.05,
-            ['Rolled major success', 'This event cannot fire for another 210 days', 'Increase local legitimacy by 0.1 for up to 180 days'],
+            ['Rolled major success', 'This event cannot fire for another 210 days', 'Increase local legitimacy by 0.1 (before multipliers) for up to 180 days'],
             ['legitimacy: majorly outmaneouvered the nobles during court intrigue = 0.1'], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.25,
-            ['Rolled success', 'This event cannot fire for another 126 days', 'Increase local legitimacy by 0.05 for up to 180 days'],
+            ['Rolled success', 'This event cannot fire for another 126 days', 'Increase local legitimacy by 0.05 (before multipliers) for up to 180 days'],
             ['legitimacy: outmaneouvered the nobles during court intrigue = 0.05'], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.99, ['Rolled failure'], [], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.4,
-            ['Rolled major failure', 'Decrease local legitimacy by 0.02 for up to 180 days'],
+            ['Rolled major failure', 'Decrease local legitimacy by 0.02 (before multipliers) for up to 180 days'],
             ['legitimacy: outmaneouvered by the nobles during court intrigue = -0.02'], 1],
         ['rats in storage', 'Acknowledge', NO_ROLL, [], [], 1],
         ['nomads arrive', 'Take them in (+6 population)', NO_ROLL,
-            ['Increase population of the settlement by 6', 'Decrease happiness by 0.05 for up to 3 days', 'Decrease local legitimacy by 0.03 for up to 2 days'],
+            ['Increase population of the settlement by 6', 'Decrease happiness by 0.05 (before multipliers) for up to 3 days', 'Decrease local legitimacy by 0.03 (before multipliers) for up to 2 days'],
             ['happiness: disruption from nomads = -0.05', 'legitimacy: nobles unhappy about nomads = -0.03', 'population 6'], 1],
         ['nomads arrive', 'Send them away', NO_ROLL, [], [], 1],
-        ['bandit raid', 'Pay tribute (costs 48 gold)', NO_ROLL, ['Decrease local legitimacy by 0.05 for up to 48 days'],
+        ['bandit raid', 'Pay tribute (costs 48 gold)', NO_ROLL, ['Decrease local legitimacy by 0.05 (before multipliers) for up to 48 days'],
             ['legitimacy: seen as weak for paying tribute = -0.05', 'gold -48'], 1],
         ['bandit raid', 'Do nothing (they will raid)', NO_ROLL, [],
             ['happiness: mourning battle losses = -0.133', 'health: injuries from battle = -0.07', 'population -4', 'food -100', 'buildings -2'], 1],
@@ -637,7 +649,7 @@ describe('what a choice does', () => {
         const game = makeFixedGame(0.1);
         game.settlements[0].armyStrength.setNewBaseValue(100, 'test');
         const result = play(game, 'nomads arrive', 'Rob them (gain ~12 gold');
-        expect(result.chosen).toEqual(['Rob them (gain ~12 gold, reduces future nomad visits)', 'Decrease local legitimacy by 0.04 for up to 24 days']);
+        expect(result.chosen).toEqual(['Rob them (gain ~12 gold, reduces future nomad visits)', 'Decrease local legitimacy by 0.04 (before multipliers) for up to 24 days']);
         expect(result.choiceEffects).toEqual(['legitimacy: reputation for robbing nomads = -0.04', 'gold 12']);
     });
 

@@ -167,7 +167,7 @@ Called after `loadGame()`. Order matters:
 Called every tick. Calls `triggerChecks()` of the `globalEvents`.
 
 ### `addGameMessage(message)`
-Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
+Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method. `logMessage(message)` only adds it to the log, without a pop-up: for what the player just did, such as goods destroyed by an upgrade.
 
 
 
@@ -451,7 +451,7 @@ Maps culture key → `{ allowed: Religion[], default: Religion }`:
 - `changePrivilegeTentatively(index, change)`: pauses game clock via `forceStopTimer`
 - `confirmPrivilegeChanges()`: applies `TemporaryLegitimacyBonus(-0.05, 5 years)`, unpauses
 - `updatePrivileges()`: calls `member.updateFactionTraits()` for all members
-- `Character.setFaction(faction)`: leaves the old faction (`leaveFaction`), joins the new one (`joinFaction`) with all its settlements, whose income and bankruptcy then belong to the new faction (`Settlement.followFaction()`), and swaps the faction traits. The research of the settlements stays as it was. Nothing in the game changes faction yet
+- `Character.setFaction(faction)`: leaves the old faction (`leaveFaction`), joins the new one (`joinFaction`) with all its settlements, whose income and bankruptcy then belong to the new faction (`Settlement.followFaction()`), and swaps the faction traits. The settlements keep their research, and the new faction learns what only they had (`learnResearchOf`). Nothing in the game changes faction yet
 
 ### `checkTraitsComplete()`
 - Called after every `addTrait` and `removeTrait` on the player character
@@ -476,8 +476,8 @@ Tested in `faction.test.js`.
 - `canResearch(research)`: checks `research.researched`, sequential unlock (previous item in category must be researched), and `getTotalResearch() >= researchCost`
 - `activateResearch(research)`: drains cost proportionally from each settlement's research storage via `oneOffDemand`; marks faction item `researched = true`; then `shareResearch()` for each member settlement
 - `shareResearch(settlement)`: applies the bonuses of everything that the faction has researched and the settlement's own `research` tree doesn't have yet. Used by `activateResearch`, pre-research of scenarios, `Character.addSettlement` (a settlement that joins gets everything) and `joinFaction`
+- `learnResearchOf(settlement)`: the faction learns, for free, the research that only a settlement that joins has (decided 2026-12-18, question 21). `addSettlement` and `joinFaction` call it, and then `shareResearch` for all settlements of the faction, so the others get it too. Nothing is applied twice, as each settlement's own tree remembers what it has
 - After a rebellion the rebels' new faction starts with a copy of the research of the old one (`copyResearchOf`), so the settlement keeps exactly the bonuses it had
-- Research that a settlement has and its new faction doesn't: the settlement keeps the bonuses, and the faction doesn't get it (question for the developer). If the faction researches it later, the settlement doesn't get it twice
 
 ### `FactionResearchComponent`
 - `UIBase` component subscribing to `props.internalTimer` (re-renders each tick)
@@ -614,7 +614,7 @@ Rolls a severity of 1-3 and a success roll, and calculates the damage with Varia
 - `occurrence.harvestSuccess = rollSuccess(0.7)`, shown in the HUD
 - Farm productivity is `0.95 + 0.05 * successToNumber(result, 3)`: 1.15 / 1.0 / 0.9 / 0.75 for major success / success / failure / major failure. The food price changes by the inverse
 - `forceGoodNextHarvest`: the next harvest is a success, but not a major one. For the `goodFirstYearHarvest` scenario field
-- Tells the player about it with `addGameMessage`
+- Tells the player about it with `addGameMessage`, with the same words as the top bar (`successToQualityText()`: Great, Good, Poor, Very poor)
 
 ### Bandit raid and battles (§4.4+4.5)
 

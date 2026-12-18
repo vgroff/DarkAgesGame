@@ -91,6 +91,17 @@ describe('text', () => {
         expect(lines[2].length).toBeGreaterThan(lines[1].length);
         expect(lines[2].some(line => line.startsWith('        '))).toBe(true);
     });
+    test('no tooltip that the player can reach has a line without a name, or the old "scaled by  with" text', () => {
+        const game = makeGame();
+        const bad = [];
+        for (const { path, variable } of listVisibleVariables(game)) {
+            const texts = variable.abridgedExplanations.map(explanation => (typeof explanation === 'string' ? explanation : explanation.text) || '');
+            const unnamed = variable.abridgedExplanations.filter(({ variable: inner }) => inner && inner.name === 'unnamed variable');
+            if (unnamed.length > 0 || texts.some(text => /unnamed|scaled by|\s{2}/.test(text))) bad.push([path, texts]);
+        }
+        expect(bad).toEqual([]);
+        expect(inspectVariable(findVariable(game, 'population size growth').variable)).toMatch(/Multiplied by 1 \+ 0\.75 × health\^1\.5: 0\.00035 × [\d.]+ -> /);
+    });
 });
 
 describe('random games', () => {

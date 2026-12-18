@@ -70,9 +70,11 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
     *Suggestion: keep the maths, and change the texts to say what they really do, e.g. "-0.08 before other effects". Or should additions always come before multiplications, whatever their order?*
     - I'm confused, I thought there was a priority system? If the maths is right then yeah, just adjust in tooltip
     **→ There is a priority system, and it is what does this: within a Variable, all additions come first, then all multiplications. So a fire's -0.08 happiness is added, and then multiplied by everything that multiplies happiness, which made it -0.065. The maths is right in that sense. I'll find out exactly why the legitimacy trait's -8% gives -2% before changing any text, as that one is a multiplication itself; if it turns out to be a bug, I'll fix that instead. The texts will then say how big the effect is after the rest, or that it is scaled by the rest.**
+    **→ Done. The -2% was not a bug: the legitimacy bonus of the difficulty (+2 in the random games, +0.05 on Easy) is added after all other effects, on purpose (`customPriority` 50, like the other difficulty bonuses), so that the multipliers of traits don't scale it. Legitimacy was (0.1 + 0.6 privileges) × 0.95 elected kings = 0.665, + 2 = 2.665. With the peasant upbringing: 0.665 × 0.92 = 0.612, + 2 = 2.612, which is 2.0% less. Texts of amounts that are added now end in "(before multipliers)", e.g. "Decrease happiness by 0.08 (before multipliers) for up to 18 days"; percentages are unchanged. The difficulty bonus is called "difficulty bonus (after all other effects)" in the tooltip.**
 19. **Goods lost without a word.** A downgrade destroyed 281 iron tools, and disarming soldiers into full storage lost their bows (that last one is now sold, question 12). Neither text says so.
     *Suggestion: say it in the text of the button and in the message log, with the amount.* - sure
     **→ Will do.**
+    **→ Done. Upgrade and Downgrade say "Destroys the stock of iron tools: 281, less what is used today" (the exact amount is only known afterwards), and the message log then says "Downgrading the Blacksmith (Iron) of Village 1 destroyed 279.5 iron tools", without a pop-up. Demolishing a storage says which goods no longer fit, and that they are sold as overflow up to the trade limit at the end of the day and the rest is lost. I found no other goods that disappear without a text: overflow is shown in red, rats and bandits have their own texts.**
 20. **Research can unlock a building that your terrain doesn't have**, such as the coal pit.
     *Suggestion: the same as question 5: the text says so.* - sure
     **→ Already done with question 5: research that does nothing for your settlements says so in its text.**
@@ -82,6 +84,7 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 21. **Research that only a settlement has, when it joins a faction** (question 6). It now stays on the settlement: the faction doesn't learn it, and if the faction researches it later, it isn't applied twice.
     *Suggestion: the faction learns it for free.* - sure
     **→ Will do.**
+    **→ Done: the faction learns it for free, and its other settlements get it too. Each settlement remembers what it has, so nothing is applied twice.**
 22. **Research has no market price, so how much is it worth in a trade?** For now, like other goods: the ideal price of the library's output, times the market's buy or sell factor.
     *Suggestion: fine as it is.* - agreed
     **→ OK.**
