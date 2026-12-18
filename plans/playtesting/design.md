@@ -77,10 +77,19 @@ Each tester writes a review at the end, with the sections below. Leave out any t
 4. **Things they learnt that should have been clear from the start**
 5. **Things they learnt by playing that shouldn't be spelt out**, because working them out is part of the game
 6. **Suggestions and recommendations**
+7. **Mistakes and a second run**: the mistakes they think they made, and what they would do differently in a second run of the same game
+
+Tell them that digging through tooltips (`inspect`) is part of the game: hidden thresholds and effects that are found in the tooltips are not bugs.
 
 Tell them, roughly: "Be critical and honest, not polite. The developer wants to know what is wrong with the game, and praise is only useful if it is specific. Don't pad: an empty section is better than a made-up problem. Back up claims with numbers from your game, and say when you are guessing."
 
 Sections 4 and 5 show what belongs in the tutorial and tooltips, and what should stay a discovery. Compare them between testers: what several of them list in 4 is probably a real gap.
+
+### Second runs
+
+Some testers play the same seed twice in a row. After the first review, they start again on the same seed (same start, same character), play a second game, and write a second review: what they did differently, whether it worked, what they still got wrong, and anything new they found. Compare the two runs: what changed shows what the game teaches through play, and what they still get wrong after a full game shows what it doesn't teach.
+
+Later, a tester may also get the developer's own advice (`dark_ages/knowledge.md`, "How the Game Is Meant to Be Played") before a run, to see whether that way of playing still stalls.
 
 ## Data
 
