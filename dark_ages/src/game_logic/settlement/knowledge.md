@@ -281,6 +281,8 @@ Input resource demand system:
 
 `changeInputResources(newInputResources)`: makes new `inputDemands`, and calls `connectToStorages()`
 
+`getInputsPerWorker(upgrade)` / `getInputsText(upgrade)`: what one worker needs of each input a day, at today's productivity (multiplier × production ratio × productivity / efficiency, the same as "Need ... per worker" in the tooltip of a working building); with an upgrade, after it. The build text, the upgrade text (if the upgrade changes the inputs) and the research that unlocks the building or upgrade (`UnlockBuildingBonus.getInputsText(settlement)`, in `Research.getEffectList()` for the faction's first settlement) say it: "Each worker needs 0.3 food and 0.3 beer a day (at today's productivity, 1.02)". Open question 44: testers didn't know that the tavern and brewery need food
+
 ### `BuildingUpgrade`
 
 - `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit). So an upgrade at size 0 is free, which is intended: every size built after it costs the upgraded price. `upgradeText()` then says "Free at size 0 (each size costs ...)" instead of "Need 0 ..."

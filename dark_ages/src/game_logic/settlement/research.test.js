@@ -343,3 +343,49 @@ describe('A settlement that changes faction', () => {
         expect([settlement, npcSettlement].map(describeResearch)).toEqual(settlementsNow);
     });
 });
+
+describe('Build and research texts say what the workers of a building need (open question 44)', () => {
+    const { Brewery, Tavern, Toolmaker, Farm } = require('./building');
+    const { roundNumber } = require('../utils');
+    const effectsOf = (game, name) => {
+        const faction = getFaction(game);
+        return allItems(faction).find(item => item.name === name).getEffectList(faction.settlements);
+    };
+    /** "0.3 food" per worker, the same as the tooltip of a working building says */
+    const need = (building, resource, multiplier, output = building.outputResource) =>
+        `${roundNumber(multiplier * output.productionRatio * building.productivity.currentValue / building.efficiency.currentValue, 3)} ${resource.name}`;
+
+    test('the tavern needs food and beer, the brewery food, in research and build texts', () => {
+        const { game, settlement } = makeVillage();
+        const tavern = settlement.getBuildingByName(Tavern.name);
+        const brewery = settlement.getBuildingByName(Brewery.name);
+        const productivity = building => roundNumber(building.productivity.currentValue, 2);
+        const tavernNeeds = `Each worker needs ${need(tavern, Resources.food, 0.1)} and ${need(tavern, Resources.beer, 0.1)} a day (at today's productivity, ${productivity(tavern)})`;
+        const breweryNeeds = `Each worker needs ${need(brewery, Resources.food, 0.2)} a day (at today's productivity, ${productivity(brewery)})`;
+        expect(effectsOf(game, 'Tavern')).toEqual([`Unlock ${Tavern.name}. ${tavernNeeds}`]);
+        expect(effectsOf(game, 'Brewing')).toEqual([`Unlock ${Brewery.name}. ${breweryNeeds}`]);
+        expect(tavern.getBuildText(settlement.resourceStorages)).toContain(`\n${tavernNeeds}`);
+        expect(brewery.getBuildText(settlement.resourceStorages)).toContain(`\n${breweryNeeds}`);
+        // A building that needs nothing says nothing about it
+        expect(settlement.getBuildingByName(Farm.name).getBuildText(settlement.resourceStorages).join('')).not.toMatch(/Each worker/);
+    });
+
+    test('what a working building needs per worker, in its tooltip, is the same number', () => {
+        const { settlement } = makeVillage();
+        const brewery = settlement.getBuildingByName(Brewery.name);
+        brewery.forceNewSize(1);
+        brewery.setNewFilledJobs(2);
+        const [{ amount }] = brewery.getInputsPerWorker();
+        const perWorker = brewery.workerProduction.currentValue / brewery.filledJobs.currentValue;
+        expect(amount).toBeCloseTo(0.2 * perWorker / brewery.efficiency.currentValue);
+    });
+
+    test('an upgrade that changes the inputs says what they will be, in research and upgrade texts', () => {
+        const { game, settlement } = makeVillage();
+        const toolmaker = settlement.getBuildingByName(Toolmaker.name);
+        const upgrade = toolmaker.upgrades[0];
+        const needs = `Each worker will need ${need(toolmaker, Resources.iron, 0.05, Resources.ironTools)} and ${need(toolmaker, Resources.coal, 0.1, Resources.ironTools)} and ${need(toolmaker, Resources.wood, 0.05, Resources.ironTools)} a day`;
+        expect(effectsOf(game, 'Iron Tools')[0].startsWith(`Unlock the upgrade of the ${Toolmaker.name} to ${upgrade.name}. ${needs} (at today's productivity`)).toBe(true);
+        expect(toolmaker.getUpgradeText(settlement.resourceStorages).join('\n')).toContain(needs);
+    });
+});

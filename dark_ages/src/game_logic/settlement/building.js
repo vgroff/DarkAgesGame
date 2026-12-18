@@ -357,6 +357,34 @@ export class ResourceBuilding extends Building {
     setNewFilledJobs(villagers) {
         this.filledJobs.setNewBaseValue(villagers, "Set by leader", 0);
     }
+    /**
+     * What one worker needs of each input a day, at today's productivity: [{resource, amount}]. With an upgrade, what
+     * they would need after it. The same as "Need ... per worker" in the tooltip of a working building.
+     */
+    getInputsPerWorker(upgrade = null) {
+        const changeOf = type => upgrade && upgrade.changes.find(change => change instanceof type);
+        const inputs = changeOf(NewInputResources) ? changeOf(NewInputResources).newResources : this.inputResources;
+        const output = changeOf(NewOutputResource) ? changeOf(NewOutputResource).newResource : this.outputResource;
+        const perWorker = output.productionRatio * this.productivity.currentValue / this.efficiency.currentValue;
+        return inputs.map(({ resource, multiplier }) => ({ resource, amount: multiplier * perWorker }));
+    }
+    /** "Each worker needs 0.3 food a day (...)", or null if it needs nothing (open question 44: the tavern and brewery need food) */
+    getInputsText(upgrade = null) {
+        const inputs = this.getInputsPerWorker(upgrade);
+        if (inputs.length === 0) return null;
+        const list = inputs.map(({ resource, amount }) => `${roundNumber(amount, 3)} ${resource.name}`).join(' and ');
+        return `Each worker ${upgrade ? 'will need' : 'needs'} ${list} a day (at today's productivity, ${roundNumber(this.productivity.currentValue, 2)})`;
+    }
+    getBuildText(resourceStorages) {
+        const inputsText = this.getInputsText();
+        return [...super.getBuildText(resourceStorages), ...(inputsText ? [`\n${inputsText}`] : [])];
+    }
+    getUpgradeText(resourceStorages) {
+        const upgrade = this.upgrades[this.currentUpgradeIndex];
+        const changesInputs = upgrade && upgrade.changes.some(change => change instanceof NewInputResources);
+        const inputsText = changesInputs && this.getInputsText(upgrade);
+        return [...super.getUpgradeText(resourceStorages), ...(inputsText ? [inputsText] : [])];
+    }
     setDemandAlert() {
         let alert = "Insufficient input resources to work at full capacity!";
         if (this.minPropDemandSatisfied.currentValue < 0.999 && this.filledJobs.currentValue > 0) {
