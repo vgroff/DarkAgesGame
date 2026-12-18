@@ -254,6 +254,7 @@ export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
     apply(settlement) {
         let building = settlement.getBuildingById(this.buildingName); // One building, not all of its kind
         building.forceNewSize(Math.max(0, building.size.currentValue + this.amount));
+        settlement.adjustJobsIfNeeded(); // For auto-assign: those who lost their job get another one
     }
     getEffectText() {
         return describeChange(`size of ${this.displayName}`, this.amount, false);
@@ -298,7 +299,7 @@ export class UnlockBuildingUpgradeBonus extends SettlementBonus {
         }
     }
     getEffectText() {
-        return `Unlock building upgrade ${this.upgradeName}`;
+        return `Unlock the upgrade of the ${this.buildingName} to ${this.upgradeName}`;
     }
 };
 

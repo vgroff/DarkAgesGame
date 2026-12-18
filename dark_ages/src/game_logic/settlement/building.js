@@ -50,11 +50,18 @@ export class Building {
         }
         return true;
     }
+    /** The name the player sees changes with an upgrade, e.g. Mud Huts to Wooden Huts. So does the name of the production. */
+    setDisplayName(displayName) {
+        this.displayName = displayName;
+        if (this.totalProduction) {
+            this.totalProduction.name = `${displayName} production`;
+        }
+    }
     getBuildText(resourceStorages) {
         if (this.size.max && this.size.currentValue === this.size.max.currentValue) {
-            return ["This building can't get any larger"]
+            return [`This building can't get any larger than size ${this.size.max.currentValue}`]
         }
-        let buildText = ['Will increase size by 1'];
+        let buildText = ['Will increase size by 1', ...(this.size.max ? [`\nIt can't get larger than size ${this.size.max.currentValue}`] : [])];
         for (const inputResource of this.buildInputs) {
             let resourceStorage = resourceStorages.find(r => r.resource === inputResource[0]);
             let text = `\nCosts ${roundNumber(inputResource[1], 3)} ${inputResource[0].name}` ;
@@ -215,7 +222,11 @@ export class BuildingUpgrade {
     }
     upgradeText(resourceStorages, building) {
         let upgradeText = this.changes.map(upgrade => upgrade.getText(building));
-        for (const buildCost of this.newBuildCost) {
+        if (building.size.currentValue === 0 && this.newBuildCost.length > 0) {
+            // The cost is per size, so nothing at size 0 (decided, open question 4)
+            upgradeText.push(`Free at size 0 (each size costs ${this.newBuildCost.map(([resource, amount]) => `${roundNumber(amount)} ${resource.name}`).join(', ')})`);
+        }
+        for (const buildCost of building.size.currentValue === 0 ? [] : this.newBuildCost) {
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
             let resourceText = `Need ${roundNumber(amountNeeded)} ${buildCost[0].name}`
@@ -243,13 +254,13 @@ export class BuildingUpgrade {
         this.oldBuildCost = building.buildInputs;
         building.buildInputs = this.newBuildCost || building.buildInputs;
         this.oldDisplayName = building.displayName;
-        building.displayName = this.newDisplayName || building.displayName;
+        building.setDisplayName(this.newDisplayName || building.displayName);
         this.upgraded = true;
     }
     downgrade(resourceStorages, building) {
         this.changes.forEach(change => change.deactivate(building, resourceStorages));
         building.buildInputs = this.oldBuildCost;
-        building.displayName = this.oldDisplayName;
+        building.setDisplayName(this.oldDisplayName);
         this.upgraded = false;
     }
 }
@@ -317,7 +328,7 @@ export class ResourceBuilding extends Building {
         });
         // The scarcest input limits the production, and the building takes no more of the others than it can use
         this.minPropDemandSatisfied = new Variable({owner: this, name: "proportion of demand satisfied", startingValue: 1});
-        this.totalProduction = new Variable({owner: this, name:`${props.name} production`, modifiers: [
+        this.totalProduction = new Variable({owner: this, name: `${this.displayName} production`, modifiers: [
             new VariableModifier({variable: this.theoreticalProduction, type: addition}),
             new VariableModifier({variable: this.minPropDemandSatisfied, type: multiplication})
         ]});
@@ -360,6 +371,13 @@ export class ResourceBuilding extends Building {
             throw Error("what")
         }
         return outputProductionRatio + inputCost;
+    }
+    /** The local price factors (Variables) in getIdealisedPrice(): that of the output and those of the inputs, each once */
+    getLocalPriceFactors(localPriceModifiers) {
+        const own = localPriceModifiers[this.outputResource.name] ? [localPriceModifiers[this.outputResource.name]] : [];
+        const all = this.inputResources.reduce((prev, resource) =>
+            prev.concat(resource.resource.defaultBuilding.getLocalPriceFactors(localPriceModifiers)), own);
+        return [...new Set(all)];
     }
     changeOutputResource(newResource, destroyOld) {
         const oldStorage = this.getStorage(this.outputResource);

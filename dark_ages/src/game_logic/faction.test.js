@@ -7,6 +7,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import Game from './game';
 import { FactionComponent } from './characterUI';
 import { Resources } from './settlement/resource';
+import { MarketResourceComponent } from './settlement/market';
+import { updateWarnings } from './warnings';
+import { daysUntilBankrupt } from './hud';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -66,6 +69,33 @@ describe('Faction treasury', () => {
         game.settlements[0].addToTreasury(60, 'test');
         expect(game.bankrupt.currentValue).toBe(0);
         expect(bought.currentValue).toBeGreaterThan(0);
+    });
+
+    test('while bankrupt, the purchases that were chosen are shown as paused, and a message says when they resume', () => {
+        const game = makeGame();
+        game.gameMessages = [];
+        const iron = trade(game.settlements[0], 'buy');
+        const showLine = () => {
+            const { container, unmount } = render(<MarketResourceComponent marketResource={iron} buyRule={{ allowed: true }} sellRule={{ allowed: true }} buyFromMarket={() => {}} />);
+            const text = container.textContent;
+            unmount();
+            return text;
+        };
+        expect(showLine()).not.toMatch(/paused/);
+        game.settlements[0].addToTreasury(-150, 'test');
+        updateWarnings(game);
+        expect(showLine()).toMatch(/\(0\.1 chosen, paused while bankrupt\)/);
+        game.gameMessages = [];
+        game.settlements[0].addToTreasury(60, 'test');
+        updateWarnings(game);
+        expect(showLine()).not.toMatch(/paused/);
+        expect(game.gameMessages).toEqual(['You are no longer bankrupt, so the market buys again what you chose: iron (0.1 per inhabitant per day in Village 1).']);
+    });
+
+    test.each([
+        [0.5, -1, 1], [1.5, -1, 2], [10, -1, 11], [35, -1, 36], [36, -1, null], [35, -0.002, null], [10, 0, null], [10, 1, null], [-5, -1, null],
+    ])('the countdown to bankruptcy with %d gold and %d a day is %p days', (gold, change, days) => {
+        expect(daysUntilBankrupt({ baseValue: gold, expectedChange: change })).toBe(days);
     });
 
     test('after a rebellion the settlement trades for its new faction, which takes half of the gold', () => {

@@ -17,7 +17,7 @@ const zero = new Variable({ name: 'zero', startingValue: 0 });
  * Max 2 active agreements simultaneously (see proposeTrade in playerActions.js).
  */
 export class TradeAgreement {
-    constructor({ fromSettlement, toSettlement, fromResource, fromAmount, toResource, toAmount, gameClock, onCancel }) {
+    constructor({ fromSettlement, toSettlement, fromResource, fromAmount, toResource, toAmount, gameClock, onCancel, onExchange }) {
         this.fromSettlement = fromSettlement;
         this.toSettlement   = toSettlement;
         this.fromResource   = fromResource;
@@ -26,6 +26,8 @@ export class TradeAgreement {
         this.toAmount       = toAmount;   // units per year
         this.active         = true;
         this.onCancel       = onCancel || null;
+        this.onExchange     = onExchange || null; // (agreement, { fromDidNotFit, toDidNotFit }) after each exchange
+        this.gameClock      = gameClock;
         gameClock.subscribe(() => {
             if (!this.active) return false; // Unsubscribes
             if (gameClock.currentValue % daysInYear === 0) this.exchange();
@@ -42,10 +44,15 @@ export class TradeAgreement {
             this.cancel(`${toSettlement.name} could not deliver ${toAmount} ${toResource.name}`);
         } else {
             getStorage(fromSettlement, fromResource).oneOffDemand(fromAmount, 'trade agreement');
-            getStorage(toSettlement, fromResource).deliver(fromAmount, 'trade agreement');
+            const toDidNotFit = getStorage(toSettlement, fromResource).deliver(fromAmount, 'trade agreement');
             getStorage(toSettlement, toResource).oneOffDemand(toAmount, 'trade agreement');
-            getStorage(fromSettlement, toResource).deliver(toAmount, 'trade agreement');
+            const fromDidNotFit = getStorage(fromSettlement, toResource).deliver(toAmount, 'trade agreement');
+            if (this.onExchange) this.onExchange(this, { fromDidNotFit, toDidNotFit });
         }
+    }
+    /** The day (of the game clock) of the next exchange: the first day of each year */
+    getNextExchangeDay() {
+        return (Math.floor(this.gameClock.currentValue / daysInYear) + 1) * daysInYear;
     }
     cancel(reason) {
         this.active = false;

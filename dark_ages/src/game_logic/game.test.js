@@ -12,6 +12,7 @@ import { DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, SCENARIO_LIST, SCENARIOS,
 import { Farm, Housing, Library, Quarry } from './settlement/building';
 import { Resources } from './settlement/resource';
 import { UnlockBuildingBonus, UnlockBuildingUpgradeBonus } from './settlement/bonus';
+import { updateWarnings } from './warnings';
 import * as terrains from './settlement/terrain';
 import { setUpEnvironment, setValue, withSeededRandom } from './settlement/resourceTestHelpers';
 
@@ -40,6 +41,40 @@ describe('Messages', () => {
         expect(game.gameMessages).toEqual([]);
         expect(game.messageLog).toEqual(expect.arrayContaining([{ text: 'first', day: 0 }, { text: 'second', day: 1 }]));
     });
+
+    test('a warning that is gone before it was read is taken back, and comes again if the warning does', () => {
+        const game = makeGame();
+        game.gameMessages = [];
+        const [settlement] = game.settlements;
+        const farm = getBuilding(game, Farm);
+        settlement.addWorkersToBuilding(farm, -3);
+        updateWarnings(game);
+        expect(game.gameMessages).toEqual([`Warning: ${settlement.name} has 3 unemployed workers.`]);
+        settlement.addWorkersToBuilding(farm, 3);
+        expect(updateWarnings(game)).toEqual([]);
+        expect(game.gameMessages).toEqual([]);
+        expect(game.messageLog.map(({ text }) => text)).toContain(`Warning: ${settlement.name} has 3 unemployed workers.`);
+        settlement.addWorkersToBuilding(farm, -1);
+        updateWarnings(game);
+        game.messageRead();
+        settlement.addWorkersToBuilding(farm, 1);
+        settlement.addWorkersToBuilding(farm, -2);
+        updateWarnings(game);
+        expect(game.gameMessages).toEqual([]); // Only the first time, once it has been read
+    });
+
+    test('a food shortage is a ration below half that the stock can\'t give, not a low ration that was chosen', () => {
+        const game = makeGame();
+        game.gameMessages = [];
+        const [settlement] = game.settlements;
+        const [food] = settlement.rationsDemanded;
+        const isShortage = () => updateWarnings(game).some(({ text }) => text.includes('food shortage'));
+        setValue(food, 0.4);
+        expect(isShortage()).toBe(false);
+        getStock(game, Resources.food).setNewBaseValue(0, 'test');
+        settlement.resourceBuildings.filter(({ outputResource }) => outputResource === Resources.food).forEach(building => building.setNewFilledJobs(0));
+        expect(isShortage()).toBe(true);
+    });
 });
 
 describe('Losing the game', () => {
@@ -59,6 +94,10 @@ describe('Losing the game', () => {
         const [, gold] = rebellion.text.match(/half of your gold \(([\d.]+)\)/);
         expect(Math.abs(Number(gold) - game.treasury.baseValue)).toBeLessThanOrEqual(0.051); // The player keeps the other half
         expect(game.messageLog[game.messageLog.length - 1].text).toMatch(/game over/i);
+        // What the rebellion support reached, as the new leader's starts again from 0
+        expect(rebellion.text).toMatch(/has rebelled \(rebellion risk \d{3,}%\)/);
+        expect(game.rebellions).toEqual([expect.stringMatching(new RegExp(`^${settlement.name} rebelled on Day \\d+, \\w+, Year \\d+, when its total rebellion support had reached \\d+(\\.\\d+)? \\(rebellion risk \\d{3,}%\\)\\.$`))]);
+        expect(settlement.totalRebellionSupport.currentValue).toBeLessThan(1);
 
         const day = game.gameClock.currentValue;
         game.gameClock.startTimer();
@@ -108,7 +147,7 @@ describe('The first day', () => {
         tick(game);
         expect(getMood(game)).toEqual(full);
 
-        tick(game);
+        // Day 2 (the clock at 1): a raid on day 2 used to take happiness from 0.8 to 0.01 at once
         const before = getMood(game);
         setRations(game, 0);
         getMood(game).forEach((value, i) => {

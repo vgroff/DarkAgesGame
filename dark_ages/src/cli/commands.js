@@ -3,14 +3,14 @@
  * player can do becomes a move of playtest/moves.js, and so goes through game_logic/playerActions.js like a button.
  */
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
-import { canMake, getBattleMoves, getEventChoices } from '../game_logic/playerActions';
+import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { titleCase } from '../game_logic/utils';
 import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
-import { elementToText, inspectVariable } from '../playtest/tooltip';
-import { findVariable, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
+import { elementToText, inspectVariable, readTooltip } from '../playtest/tooltip';
+import { findVariable, followTooltips, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
 import { findOption, readListNumber, readNumber, simplify, splitNumber } from './names';
 import {
     getActiveEvents, getPlayerSettlement, showArmy, showBuildings, showCharacter, showEvent, showMarket, showMessageLog,
@@ -226,7 +226,7 @@ export const ACTIONS = {
             if (words.length === 1 && simplify(words[0]) === 'close') return [{ type: 'closeBattleReport', event: event.name }];
             const moves = getBattleMoves(event);
             if (moves.length === 0) throw new CliError('The battle is over. Close the report with: battle close');
-            return [{ type: 'battleMove', event: event.name, move: findOption(words.join(' '), moves.map(move => ({ names: [move.replace('_', ' ')], value: move })), 'move') }];
+            return [{ type: 'battleMove', event: event.name, move: findOption(words.join(' '), ALL_BATTLE_MOVES.map(move => ({ names: [move.replace('_', ' ')], value: move })), 'move') }]; // The game says why one of the other phase can't be done now
         },
     },
     read: {
@@ -266,7 +266,7 @@ export const SCREENS = {
         usage: 'inspect <name> [--depth N], or: inspect --list',
         help: 'Show a number with its tooltip, as when you hover over it. --depth 2 also opens the tooltips of the numbers in it, and so on. '
             + 'A name can be what the screen shows ("happiness", "food ration"), or a path such as "buildings/farm/productivity". '
-            + 'A path can go on into the tooltip: "happiness/happiness from food".',
+            + 'A path can go on into the tooltip: "happiness/happiness from food", "food market sell price/market sell price factor".',
         show: ({ game }, words, options) => inspect(game, words.join(' '), options),
     },
     options: {
@@ -285,7 +285,8 @@ function inspect(game, text, { depth = 1, list = false }) {
     }
     // Your own settlement first: the others start with their name
     const others = game.settlements.slice(1).map(({ name }) => `${name.toLowerCase()}/`);
-    let found = findVariable(game, text) || findByShownName(game, text, others);
+    const inTooltip = text.includes('/') ? findInTooltip(game, text, others) : {};
+    let found = findVariable(game, text) || findByShownName(game, text, others) || inTooltip.found;
     if (!found) {
         const allPaths = searchPaths(game, text);
         const ownPaths = allPaths.filter(path => !others.some(prefix => path.startsWith(prefix)));
@@ -294,6 +295,7 @@ function inspect(game, text, { depth = 1, list = false }) {
         const typedEnd = text.split('/').map(simplify).join('/');
         const ending = preferred.filter(path => path.split('/').map(simplify).join('/').endsWith(typedEnd));
         const paths = ending.length > 0 ? ending : preferred;
+        if (paths.length === 0 && inTooltip.hint) throw new CliError(inTooltip.hint);
         if (paths.length === 0) return inspectEvent(game, text);
         if (paths.length > 1 && !paths.some(path => simplify(path.split('/').pop()) === simplify(text))) {
             return `"${text}" could be:\n${paths.slice(0, 30).map(path => `  ${path}`).join('\n')}${paths.length > 30 ? `\n  ... and ${paths.length - 30} more` : ''}`;
@@ -317,6 +319,25 @@ function findByShownName(game, text, others) {
     return null;
 }
 
+/**
+ * A path that starts with a name on screen and goes on into the tooltips: "food market sell price/market sell price factor".
+ * @returns {{ found?: { path: string, variable: Variable }, hint?: string }} the hint if the start was found but not the rest
+ */
+function findInTooltip(game, text, others) {
+    const parts = text.split('/').filter(part => part.trim());
+    for (let length = parts.length - 1; length > 0; length--) {
+        const startText = parts.slice(0, length).join('/');
+        const start = findVariable(game, startText) || findByShownName(game, startText, others);
+        if (!start) continue;
+        const found = followTooltips(start, parts.slice(length));
+        if (found) return { found };
+        const names = readTooltip(start.variable).lines.flatMap(line => line.variables).map(variable => variable.name);
+        return { hint: `"${startText}" is ${start.path}, but "${parts.slice(length).join('/')}" is not in its tooltips. `
+            + (names.length > 0 ? `Its tooltip has: ${names.join(', ')}` : 'Its tooltip has no numbers to go on to') };
+    }
+    return {};
+}
+
 /** Events aren't Variables, but some have a tooltip on screen, like "Harvest this year" in the top bar */
 function inspectEvent(game, text) {
     const events = [game.harvestEvent, ...getPlayerSettlement(game).settlementEvents];
@@ -325,14 +346,19 @@ function inspectEvent(game, text) {
     return event.getText().map(line => elementToText(line).trim()).join('\n');
 }
 
-/** The moves as they are saved in the game file, by day as the game shows it */
+/** The commands as they were typed, by day as the game shows it. Older game files have only the moves. */
 function showHistory({ game, file }) {
     const dayText = day => game.gameClock.timeTranslator(day).text;
-    const lines = file.steps.map(({ day, move, refused }) => {
-        const { type, ...params } = move;
-        return `${dayText(day)}: ${type} ${Object.values(params).join(' ')}${refused ? ` (refused: ${refused})` : ''}`;
-    });
+    const lines = file.steps.map(({ day, move, command, refused }) =>
+        `${dayText(day)}: ${command || describeMove(game, move)}${refused ? ` (refused: ${refused})` : ''}`);
     return [...lines, `Now: ${dayText(file.day)}`].join('\n');
+}
+/** A move of playtest/moves.js in words: choices counted from 1 as `choose` does, buildings by the name the player sees now */
+function describeMove(game, { type, ...params }) {
+    if (type === 'chooseForEvent') return `choose ${params.index + 1} (${params.event})`;
+    const building = params.building !== undefined && settlementOf(game).getBuildingById(params.building);
+    const shown = building ? { ...params, building: building.displayName } : params;
+    return `${type} ${Object.values(shown).join(' ')}`;
 }
 
 // ─── What can be done now ─────────────────────────────────────────────────────
@@ -353,7 +379,7 @@ function listCandidates(game) {
     try { add('read', readMoves(game)[0]); } catch (error) { /* Nothing to read */ }
     getActiveEvents(game).forEach(event => {
         getEventChoices(event).forEach((choice, index) => add(`choose ${index + 1}  (${event.name}: ${choice.name})`, { type: 'chooseForEvent', event: event.name, index }));
-        getBattleMoves(event).forEach(move => add(`battle ${move.replace('_', ' ')}`, { type: 'battleMove', event: event.name, move }));
+        (getBattleMoves(event).length > 0 ? ALL_BATTLE_MOVES : []).forEach(move => add(`battle ${move.replace('_', ' ')}`, { type: 'battleMove', event: event.name, move }));
         if (event.occurrence.battle && event.occurrence.battle.ended) add('battle close', { type: 'closeBattleReport', event: event.name });
     });
     const traitsMissing = Object.values(game.playerCharacter.traitGroups).filter(({ trait }) => !trait).length;
@@ -402,7 +428,7 @@ function listOptions(session, filter) {
     return [
         ...(showAdvance ? [reason ? `advance: ${reason}` : 'advance: yes'] : []),
         `You can:\n${lines.yes.join('\n') || '  nothing'}`,
-        `You can't:\n${lines.no.join('\n') || '  -'}`,
+        `You can't:\n${lines.no.join('\n') || '  nothing'}`,
         'Trade agreements: see "neighbours" and "help trade". Names: "help rename".',
     ].join('\n');
 }

@@ -199,7 +199,7 @@ There are two timers:
 - `triggerChecks()` is called each tick to fire eligible events
 - `handleRebellion()` handles settlement loss; game-over if all settlements lost
 - `_applyScenario(scenario)` applies scenario overrides after full construction
-- Day 1 behaviour: trending variables (happiness/health) snap instantly to their long-term values on day 1 and continue to snap whenever the player changes anything (rationing, workers, etc.) before pressing Play. Direct subscriptions to `happiness` and `health` call `forceResetTrend()` on any change. At construction time, `recalculate()` is called explicitly on both before `forceResetTrend()` to ensure all modifier chains have propagated, so displayed values are correct from game load. Subscriptions are removed on day 2. Population is frozen via `min`/`max` modifiers on `populationSizeChange` (both removed on day 2).
+- Day 1 behaviour: trending variables (happiness/health) snap instantly to their long-term values on day 1 and continue to snap whenever the player changes anything (rationing, workers, etc.) before pressing Play. Direct subscriptions to `happiness` and `health` call `forceResetTrend()` on any change. At construction time, `recalculate()` is called explicitly on both before `forceResetTrend()` to ensure all modifier chains have propagated, so displayed values are correct from game load. Subscriptions are removed on the first tick (day 2 for the player). Population is frozen via `min`/`max` modifiers on `populationSizeChange` (both removed on day 2).
 
 ### Scenario System
 
@@ -312,7 +312,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)
 - Only what fits in the storage is bought: the room takes the stock at the start of the day, what is made and what is used today into account (`roomToBuy`, see `src/game_logic/settlement/knowledge.md`)
-- Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier. While bankrupt, the player can't buy more (the Buy button says why), but can sell and buy less. What was chosen is still shown, and is bought again once the debts are paid
+- Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier. While bankrupt, the player can't buy more (the Buy button says why), but can sell and buy less. What was chosen is still shown, and is bought again once the debts are paid: the market line says "(0.63 chosen, paused while bankrupt)", and when the bankruptcy ends, a message lists the purchases that resume (`warnings.js`)
 - `netMarketIncome` feeds into the `treasury` of the settlement leader's faction via `SumAggModifier`
 
 #### Research

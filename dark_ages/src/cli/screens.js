@@ -59,7 +59,7 @@ export function showTopBar(game) {
     if (forceStops.length > 0) lines.push(`The clock is stopped: ${forceStops.join('; ')}`);
     // The UI draws the banner all the time, so this doesn't change anything that the session hasn't done already
     updateWarnings(game).forEach(({ text }) => lines.push(`⚠ ${text}`));
-    if (game.isGameOver) lines.push('THE GAME IS OVER');
+    if (game.isGameOver) lines.push('THE GAME IS OVER', ...game.rebellions); // As the game-over pop-up says
     return lines.join('\n');
 }
 
@@ -168,7 +168,7 @@ export function showTradeAgreements(game) {
     if (game.tradeAgreements.length === 0) return 'No trade agreements.';
     return game.tradeAgreements.map((agreement, i) => (
         `${i + 1}. You give ${agreement.fromAmount} ${agreement.fromResource.name} for ${agreement.toAmount} ${agreement.toResource.name} each year`
-        + `${agreement.active ? '' : ' (ended)'}`
+        + `${agreement.active ? `, next delivery: ${game.gameClock.timeTranslator(agreement.getNextExchangeDay()).text}` : ' (ended)'}`
     )).join('\n');
 }
 

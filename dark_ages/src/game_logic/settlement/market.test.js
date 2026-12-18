@@ -10,6 +10,7 @@ import { addModifier, ChangePriceBonus } from './bonus';
 import { addition } from '../variable/modifier';
 import { Resources } from './resource';
 import { Variable } from '../UIUtils';
+import { inspectVariable } from '../../playtest/tooltip';
 
 setUpEnvironment();
 
@@ -63,6 +64,18 @@ describe('Prices', () => {
         expect(price(Resources.iron)).toBe(iron);
         settlement.deactivateBonus(expensiveFood);
         expect(prices(market)).toEqual(before);
+    });
+
+    test('the price tooltips show a price change, also in what is made from it, until it ends', () => {
+        const { settlement, marketFor } = makeTrader();
+        const tooltip = resource => inspectVariable(marketFor(resource).marketSellPrice);
+        const harvest = new ChangePriceBonus({ resource: Resources.food, amount: 1.25 });
+        settlement.activateBonus(harvest);
+        expect(tooltip(Resources.food)).toMatch(/Including the local price factor of food/i);
+        expect(tooltip(Resources.beer)).toMatch(/Including the local price factor of food/i);
+        expect(tooltip(Resources.iron)).not.toMatch(/local price factor/i);
+        settlement.deactivateBonus(harvest);
+        expect(tooltip(Resources.food)).not.toMatch(/local price factor/i);
     });
 
     test('a price change reaches the income of goods that are being sold', () => {

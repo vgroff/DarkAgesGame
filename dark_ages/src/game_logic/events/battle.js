@@ -140,7 +140,7 @@ export class Battle {
             this.skirmish();
         } else if (action === 'move_in') {
             this.phase = 'clash';
-            this.addToLog("Your archers hold their fire as your infantry advances into the fray.");
+            this.addToLog(this.describeAdvance(' into the fray'));
             this.fightMelee(true);
         } else if (action === 'clash') {
             this.fightMelee();
@@ -194,6 +194,7 @@ export class Battle {
     }
     /** The fighters clash, supported by the archers. The archers only get hurt once there are no fighters left to protect them. */
     fightMelee(isAdvancing = false) {
+        const advanceText = isAdvancing ? this.describeAdvance() : ''; // Before anyone falls
         const getAttack = (side, { bows, melee }, bowEffectiveness, ground) => {
             const bowSupport = bows.strength.currentValue * bowEffectiveness * (1 + ground);
             return explained(`${side} total attack (round ${this.round})`, melee.strength.currentValue + bowSupport,
@@ -214,8 +215,14 @@ export class Battle {
         const difference = playerAttack.currentValue - enemyAttack.currentValue;
         const result = difference > 0 ? "Your forces have the upper hand." : difference < 0 ? "The enemy is pressing hard." : "The lines are evenly matched.";
         const groundText = this.getGroundText() && `${this.getGroundText()}.`;
-        this.addToLog(`Melee round ${this.round}: ${result}${isAdvancing ? " Your archers hold their fire as your infantry advances." : ''}${groundText} `
+        this.addToLog(`Melee round ${this.round}: ${result}${isAdvancing ? ` ${advanceText}` : ''}${groundText} `
             + `Attack: yours {playerAttack} vs enemy {enemyAttack}. {playerMeleeDead} of your fighters fell, {enemyMeleeDead} enemy fighters fell.${archersText}`, vars);
+    }
+    /** Moving in, as the player's army is made up: there may be no archers, or no infantry. A sentence. */
+    describeAdvance(where = '') {
+        const { bows, melee } = this.playerArmy;
+        if (melee.count > 0) return bows.count > 0 ? `Your archers hold their fire as your infantry advances${where}.` : `Your infantry advances${where}.`;
+        return `Your archers advance${where}, with no infantry to protect them.`;
     }
     /** Returns the number of fallen soldiers, as a Variable for the log. */
     hit(troops, attack, strengthPerCasualty) {

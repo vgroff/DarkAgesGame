@@ -228,6 +228,26 @@ describe('buildings', () => {
         expectRefused('setAutoAssign', { settlement: npc, on: true }, /not yours/, () => npc.autoManageUnemployed);
     });
 
+    test('automatic job assignment also gives a job to those who lose theirs later', () => {
+        expectAllowed('build', { settlement: player, building: getBuilding(LumberjacksHut) }); // Room for those who lose their job
+        expectAllowed('setAutoAssign', { settlement: player, on: true });
+        const farm = getBuilding(Farm);
+        const jobsTaken = () => player.resourceBuildings.reduce((sum, b) => sum + b.filledJobs.currentValue, 0);
+        const hadWork = jobsTaken();
+        expect(farm.emptyJobs.currentValue).toBe(0);
+        // Room elsewhere for those who lose their job on the farm
+        const roomElsewhere = player.resourceBuildings.filter(b => b !== farm).reduce((sum, b) => sum + b.emptyJobs.currentValue, 0);
+        expect(roomElsewhere).toBeGreaterThanOrEqual(farm.totalJobs.currentValue / farm.size.currentValue);
+        expectAllowed('demolish', { settlement: player, building: farm });
+        expect(player.unemployed.currentValue).toBe(0);
+        expect(jobsTaken()).toBe(hadWork);
+
+        // Without it, they stay unemployed
+        expectAllowed('setAutoAssign', { settlement: player, on: false });
+        expectAllowed('demolish', { settlement: player, building: farm });
+        expect(player.unemployed.currentValue).toBeGreaterThan(0);
+    });
+
     test('only in your own settlement', () => {
         const args = { settlement: npc, building: npc.getBuildingByName(Farm.name) };
         for (const name of ['build', 'demolish', 'upgrade', 'downgrade', 'addWorkers', 'removeWorkers']) {
@@ -327,6 +347,16 @@ describe('trade agreements', () => {
         expectRefused('cancelTrade', { agreement }, /already ended/);
     });
 
+    test('a delivery is told with the day of the next one', () => {
+        expectAllowed('proposeTrade', offer);
+        const [agreement] = game.tradeAgreements;
+        expect(agreement.getNextExchangeDay()).toBe(12);
+        game.gameMessages = [];
+        for (let day = 0; day < 12; day++) game.gameClock.forceTick();
+        expect(agreement.getNextExchangeDay()).toBe(24);
+        expect(game.gameMessages).toContain(`Trade agreement: ${player.name} delivered 5 food to ${npc.name}, and got 3 research. Next delivery: Day 1, Spring, Year 3.`);
+    });
+
     test('no more than two at a time', () => {
         expectAllowed('proposeTrade', offer);
         expectAllowed('proposeTrade', offer);
@@ -393,6 +423,18 @@ describe('army', () => {
         expect(getSoldiers()).toBe(1);
         expectRefused('disarm', { ...args(), amount: 2 }, /don't have 2/, getSoldiers);
         expectRefused('disarm', { ...args(), amount: -2 }, /above 0/, getSoldiers);
+    });
+
+    test('disarming into a full storage says what is sold and lost', () => {
+        expectAllowed('arm', { ...args(), amount: 2 });
+        const storage = player.resourceStorages.find(({ resource }) => resource === Resources.ironWeaponry);
+        setAmount(Resources.ironWeaponry, storage.totalStorage.currentValue);
+        const logged = game.messageLog.length;
+        expectAllowed('disarm', args());
+        const [message] = game.messageLog.slice(logged).map(({ text }) => text);
+        expect(message).toMatch(/^1 iron weaponry handed in did not fit in the storage of .*\. At the end of the day it is sold as overflow, as far as the trade limit allows: [\d.]+ for [\d.]+ gold/);
+        const { overflowSold, overflowLost } = player.market.marketResources.find(({ resource }) => resource === Resources.ironWeaponry);
+        expect(overflowSold.currentValue + overflowLost.currentValue).toBeCloseTo(1);
     });
 
     test('refused', () => {
@@ -552,6 +594,7 @@ describe('events', () => {
         expect(getBattleMoves(event)).toContain('flee');
         expectRefused('build', { settlement: player, building: getBuilding(Farm) }, /in a battle/);
         expectRefused('battleMove', { event, move: 'dance' }, /^Choose one of/);
+        expectRefused('battleMove', { event, move: 'clash' }, /^Only in the clash phase. Now: skirmish, move_in, flee$/);
         expectRefused('closeBattleReport', { event }, /no battle report/);
         expectAllowed('battleMove', { event, move: 'flee' });
         expectRefused('battleMove', { event, move: 'flee' }, /no battle/);

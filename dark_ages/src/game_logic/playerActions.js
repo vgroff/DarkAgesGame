@@ -255,7 +255,14 @@ const proposeTrade = action({
             onCancel: (agreement, reason) => {
                 game.addGameMessage(`Trade agreement cancelled: ${reason}.`);
                 game.tradeAgreements = game.tradeAgreements.filter(other => other !== agreement);
-            }
+            },
+            // On the first day of the year, like the harvest's message, so it doesn't stop the clock on another day
+            onExchange: (agreement, { fromDidNotFit }) => {
+                const { fromSettlement, toSettlement, fromAmount, fromResource, toAmount, toResource } = agreement;
+                const overflow = fromDidNotFit > 0 ? ` ${roundNumber(fromDidNotFit, 2)} ${toResource.name} did not fit in the storage, and is sold as overflow as far as the trade limit allows.` : '';
+                game.addGameMessage(`Trade agreement: ${fromSettlement.name} delivered ${fromAmount} ${fromResource.name} to ${toSettlement.name}, and got ${toAmount} ${toResource.name}.${overflow}`
+                    + ` Next delivery: ${game.gameClock.timeTranslator(agreement.getNextExchangeDay()).text}.`);
+            },
         }));
     },
 });
@@ -387,6 +394,8 @@ const BATTLE_MOVES = {
     skirmish: ['skirmish', 'move_in', 'flee'],
     clash: ['clash', 'manoeuvre', 'flee'],
 };
+/** Every move of a battle, in any phase */
+export const ALL_BATTLE_MOVES = [...new Set(Object.values(BATTLE_MOVES).flat())];
 /** Which moves are possible now in the battle of this event */
 export function getBattleMoves(event) {
     const battle = getBattle(event);
@@ -411,8 +420,9 @@ const battleMove = action({
     evenDuringBattle: true,
     refuse: (game, { event, move }) => {
         const moves = getBattleMoves(event);
+        const phase = Object.keys(BATTLE_MOVES).find(phase => BATTLE_MOVES[phase].includes(move));
         return (moves.length === 0 && 'There is no battle going on')
-            || (!moves.includes(move) && `Choose one of: ${moves.join(', ')}`);
+            || (!moves.includes(move) && (phase ? `Only in the ${phase} phase. Now: ${moves.join(', ')}` : `Choose one of: ${moves.join(', ')}`));
     },
     apply: (game, { event, move }) => event.advanceBattle(move),
 });

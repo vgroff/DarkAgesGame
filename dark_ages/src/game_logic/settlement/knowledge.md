@@ -118,7 +118,7 @@ When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 - Creates a new `Character` with the same culture AND religion as the old leader (via `copyCulture` + `copyReligion`), with a culture-appropriate random name (via `getRandomCharacterName`)
 - Calls `setLeader(newLeader)` — replaces leader and re-creates support/rebellion Variables
 - The new leader's faction takes half of the old faction's gold, but none of its debt
-- If old leader was the player, calls `handleRebellion(this, goldTaken)`
+- If old leader was the player, calls `handleRebellion(this, goldTaken, rebellionSupport)`, with the total rebellion support that made it rebel
 
 `localLegitimacy` = leader's `legitimacy` Variable (additive). Leader's `diplomacy` adds a scaled bonus to `support` (scale=0.1).
 
@@ -126,7 +126,7 @@ When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 
 ### Job Assignment (`adjustJobs()`)
 
-Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemployed` or `unemployed < 0`, see `adjustJobsIfNeeded()`).
+Called when `populationSizeExternal` or `totalJobs` changes (if `autoManageUnemployed` or `unemployed < 0`, see `adjustJobsIfNeeded()`), and after a building gets smaller (`addToBuildingSize()`, `SpecificBuildingChangeSizeBonus` of fires, raids and other events). The last is for auto-assign: the building's jobs drop first and its workers only after that, so the subscriptions come too early, while nobody is unemployed yet. (A subscription to `unemployed` itself hired in the middle of that, and gave one more worker than people.)
 
 **Not during an upgrade or downgrade** (`peopleChangesHeld`): a building that makes something else stops making the old goods a moment before it makes the new ones. For homes that is a moment without homes, in which the population drops by a few. That used to send workers away for good (upgrading the mud huts took the 2 workers of the construction site), and could disarm soldiers. `upgradeBuilding()` now holds `adjustJobs()` and `Army.disarmSurplus()` until the change is done, and then calls both once.
 
@@ -160,7 +160,7 @@ That is two processes; don't start many more, as the machine has run out of memo
 ### Building Management
 
 - `addBuilding(building)`: if `ResourceBuilding`, adds to `resourceBuildings` and adds `generalProductivityModifier`; otherwise adds to `otherBuildings`. Refuses a second building with the same `id`
-- `name` is the kind of building, which effects of research, terrain, traits and events are for (all buildings of that kind). `displayName` is what the player sees, and follows upgrades (Mud Huts → Wooden Huts): use it in every text. `SpecificBuildingChangeSizeBonus` takes it as `displayName` for its text. `id` is one building: the same as the name, unless a settlement has two of a kind. Only the Mountains do: their extra coal mine is `Mountains.coalMineId` ("mountain coal mine"). Vincent decided both coal mines stay (2026-12-17)
+- `name` is the kind of building, which effects of research, terrain, traits and events are for (all buildings of that kind). `displayName` is what the player sees, and follows upgrades (Mud Huts → Wooden Huts): use it in every text. `SpecificBuildingChangeSizeBonus` takes it as `displayName` for its text. Change it with `setDisplayName()`, which renames the production as well ("Wooden Huts production"). `id` is one building: the same as the name, unless a settlement has two of a kind. Only the Mountains do: their extra coal mine is `Mountains.coalMineId` ("mountain coal mine"). Vincent decided both coal mines stay (2026-12-17)
 - `getBuildingById(id)`: one building. Use it for anything about one building: moves, scenarios, a change of size. `getBuildingByName(name)`: the first of a kind
 - These don't check whether the player is allowed to do it; `playerActions.js` does
 - `addToBuildingSize(building, direction)`: calls `build()` or `demolish()`
@@ -170,8 +170,8 @@ That is two processes; don't start many more, as the machine has run out of memo
 ### Price System
 
 `idealPrices` dict: maps resource name → idealised price from `DefaultBuildings`.
-`localPriceModifiers` dict: maps resource name → Variable with price multipliers.
-`recalculatePrices()` recomputes `idealPrices` and calls `market.setNewIdealPrices()`.
+`localPriceModifiers` dict: maps resource name → Variable "local price factor of X" with price multipliers (e.g. the harvest), made on first use.
+`recalculatePrices()` recomputes `idealPrices` and calls `market.setNewIdealPrices(idealPrices, priceFactors)`. `priceFactors` are the local price factors not equal to 1 in each ideal price (own and inputs, see `getLocalPriceFactors()`): the price tooltips show them after "ideal price: X" as "Including the local price factor of food".
 
 ### Army Strength & Military System
 
@@ -181,7 +181,7 @@ All of this is in the `Army` class in `army.js` (`settlement.army`). `Settlement
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
 - `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `Army.disarmSurplus()` disarms the weakest, and says so in the message log (`settlement.logMessage`, only given to the player's settlement): what made the people fewer (an event, lost homes, rations) doesn't say it. `src/playtest/` reads that message as part of the cost of an action
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
-- `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
+- `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons (`ResourceStorage.deliver()`). What doesn't fit is overflow, sold up to the trade limit and otherwise lost; `Army.tellOverflow()` writes in the message log how much of it is sold, for how much, and lost (the change of the market's `overflowSold`/`overflowLost`). The storage's `supply` is called "<good> added today", as it holds purchases, deliveries and these weapons too, not only production
 - `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population. Returns the unit name of each of them
 - `props.battleCasualtyDeathRate` — passed from `Game` constructor (from `scenario.battleCasualtyDeathRate`); forwarded to `BanditRaid` constructor. Controls what fraction of battle casualties are permanent deaths (default 0.4).
 
@@ -234,7 +234,7 @@ Every button goes through `playerActions.js`, both for whether it is enabled and
 
 ### `Building` (base class)
 
-Props: `name`, `displayName`, `startingSize`, `maxSize`, `buildInputs`, `upgrades`, `flammable`. A building with a limit has it as a static `maxSize` too, which terrains add to (`Terrain.getMaxSize()`). The buildings of a new settlement and their sizes are `startingBuildings` in `settlement.js`.
+Props: `name`, `displayName`, `startingSize`, `maxSize`, `buildInputs`, `upgrades`, `flammable`. A building with a limit has it as a static `maxSize` too, which terrains add to (`Terrain.getMaxSize()`). Its build text (`getBuildText()`) says the limit before it is reached ("It can't get larger than size 3"), not only when it is. The buildings of a new settlement and their sizes are `startingBuildings` in `settlement.js`.
 
 - `size`: Variable with min=0, optional max
 - `unlocked`: true if `startingSize > 0` or explicitly set
@@ -273,6 +273,7 @@ Input resource demand system:
 - `outputProductionRatio = localPriceModifier / outputResource.productionRatio`
 - `inputCost = sum(inputMultiplier × inputResource.defaultBuilding.getIdealisedPrice(...))`
 - Returns `outputProductionRatio + inputCost`
+`getLocalPriceFactors(localPriceModifiers)`: the price factor Variables of the output and, recursively, the inputs, each once.
 
 `changeOutputResource(newResource, destroyOld)`:
 - Removes supply from old resource storage, adds to new
@@ -282,7 +283,7 @@ Input resource demand system:
 
 ### `BuildingUpgrade`
 
-- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit). So an upgrade at size 0 is free, which is intended: every size built after it costs the upgraded price
+- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit). So an upgrade at size 0 is free, which is intended: every size built after it costs the upgraded price. `upgradeText()` then says "Free at size 0 (each size costs ...)" instead of "Need 0 ..."
 - `upgrade(resourceStorages, building)`: deducts resources, activates all `changes`, saves the old `buildInputs` and `displayName`
 - `downgrade(resourceStorages, building)`: deactivates all `changes`, restores the old `buildInputs` and `displayName`
 
@@ -862,7 +863,7 @@ All three use `scaledAddition` with `exponent: 0.75` on `tradeFactor` — dimini
 
 `buyProp` has a `scaledMultiplication` modifier: `bias=1, scale=-1` on the settlement's `bankrupt` Variable, which `setLeader()` connects to the leader's faction.
 - When `bankrupt=0`: multiplier = 1 (no effect)
-- When `bankrupt=1`: multiplier = 0 (zeroes out buy proportion)
+- When `bankrupt=1`: multiplier = 0 (zeroes out buy proportion). The base value (what the player chose) stays: `MarketResourceComponent` shows it as "(0.63 chosen, paused while bankrupt)" whenever `buyProp.currentValue < baseValue`, and `updateWarnings()` sends a message listing the purchases that resume when the bankruptcy ends (only if there are any)
 
 ### `setNewIdealPrices(idealPrices)`
 

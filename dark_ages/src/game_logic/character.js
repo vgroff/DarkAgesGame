@@ -1085,12 +1085,12 @@ export class Character {
 export const LEADER_PRESETS = [
     {
         name: "The Druid",
-        description: "Celtic wise-man. Strong administration and diplomacy, modest productivity bonus from peasant roots. Slightly reduced legitimacy.",
+        description: "Wise-man. Strong administration and diplomacy, modest productivity bonus from peasant roots. Slightly reduced legitimacy.",
         traits: [PeasantUpbringing, Intelligent, Careful, PoliticalVeteran, Ledger]
     },
     {
         name: "The Centurion",
-        description: "Roman military commander. Dominant strategy, some administrative discipline. Suited for defence and raids.",
+        description: "Military commander. Dominant strategy, some administrative discipline. Suited for defence and raids.",
         traits: [MilitaryUpbringing, Strategic, Brave, Officer, Sword]
     },
     {

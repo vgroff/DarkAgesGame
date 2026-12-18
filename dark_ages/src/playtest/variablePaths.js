@@ -122,7 +122,8 @@ export function findVariable(game, path) {
     return null;
 }
 
-function followTooltips({ path, variable }, names) {
+/** From a Variable on into its tooltip, then into the tooltip of what is there, and so on, by the names shown */
+export function followTooltips({ path, variable }, names) {
     if (names.length === 0) return { path, variable };
     const [name, ...otherNames] = names;
     const next = readTooltip(variable).lines.flatMap(line => line.variables).find(other => simplify(other.name) === simplify(name));

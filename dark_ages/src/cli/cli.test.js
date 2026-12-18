@@ -55,7 +55,8 @@ test('a short game, played again to exactly the same state', () => {
         else if (/unread message|\(new\)/.test(status)) expectOk('read');
         else expectOk('advance --until-event');
     }
-    expect(play('history').output).toMatch(/choosePreset The Chieftain/);
+    // As typed: `choose` counts from 1, and "sell X 0" is not the "buy" move that it stands for
+    expect(play('history').output).toMatch(/: preset chieftain\r?\n/);
 
     const file = readFile();
     expect(file.steps.length).toBeGreaterThan(5);
@@ -64,9 +65,9 @@ test('a short game, played again to exactly the same state', () => {
 
     // The same moves, live with all checks, and played again without them
     const live = new Session({ ...file, steps: [], day: 0, problems: [] });
-    file.steps.forEach(({ day, move }) => {
+    file.steps.forEach(({ day, move, command }) => {
         while (live.game.gameClock.currentValue < day) live.nextDay('advance');
-        live.act(move, 'test');
+        live.act(move, 'test', command);
     });
     while (live.game.gameClock.currentValue < file.day) live.nextDay('advance');
     const again = new Session({ ...file, checks: false });
@@ -100,6 +101,8 @@ test('screens and help show what the player would see', () => {
     expectOk('inspect happiness --depth 2', /^happiness\nHappiness: [\s\S]*\n {8}\S/);
     expectOk('inspect farm productivity', /^buildings\/farm\/productivity/);
     expectOk('inspect food ration', /^rations\/food\/demanded\nFood ration \(% of ideal\)/); // As the screen calls it
+    expectOk('inspect food market sell price/market sell price factor', /^market\/food\/market sell price\/market sell price factor\nMarket sell price factor: /); // A name on screen, then into its tooltip
+    expect(play('inspect food market sell price/bogus').output).toMatch(/"bogus" is not in its tooltips. Its tooltip has: market sell price factor/);
     expect(play('options apothecary').output).not.toMatch(/advance/);
     expectOk('help', /advance/);
     expectOk('help assign', /assign <building>/);
@@ -120,6 +123,12 @@ test('actions say what really happened, and the market can be stopped', () => {
     expect(coalLine()).toMatch(/coal[^:]*: 0\.05\/0\.62 · /); // What you buy, of at most 0.62
     expectOk('buy coal 0', /^Done/);
     expect(coalLine()).not.toMatch(/0\.05\//);
+    expect(play('history').output).toMatch(/: buy coal 0.05\r?\n.*: buy coal 0\r?\n/);
+    // Older game files have only the moves: buildings by the name the player sees
+    const file = readFile();
+    file.steps.forEach(step => delete step.command);
+    fs.writeFileSync(path.join(folder, 'game.json'), JSON.stringify(file));
+    expect(play('history').output).toMatch(/: removeWorkers hunting cabin 1\r?\n/);
     expect(play('cancel-trade 1').output).toBe('You have no trade agreements');
 }, 60000);
 
@@ -132,13 +141,15 @@ test('a name means a building on screen first: the coal mine of the Mountains, n
 test('a battle is shown as text, without the frame of its pop-up', () => {
     expectOk('new --seed 7 --scenario bandits');
     expectOk('read');
-    expectOk('advance', /Choose with: choose <1-3>/);
+    expect(expectOk('advance', /Choose with: choose <1-3>/)).toMatch(/Stopped: the event "bandit raid" came up./);
     for (const wrong of ['0', '1.5', '4']) {
         expect(play(`choose ${wrong}`).output).toBe(`The number of the choice has to be a whole number from 1 to 3, not "${wrong}"`);
     }
     const battle = expectOk('choose 2', /⚔ Battle: bandit raid\nPhase: skirmish Round: 1 Ground advantage:\s0\n/); // \s: the UI has a non-breaking space there
+    expect(play('history').output).toMatch(/: choose 2\r?\nNow/);
     expect(battle).toMatch(/🏹 Bow [\d.]+ \(\d+ archers\)/);
     expect(battle).toMatch(/battle skirmish, battle move in, battle flee/);
+    expect(play('options battle').output).toMatch(/You can't:\n  battle clash: Only in the clash phase/);
     expect(battle).not.toMatch(/drag|resize/);
 }, 60000);
 

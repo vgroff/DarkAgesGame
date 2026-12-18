@@ -156,6 +156,20 @@ describe('effects that outlast their event', () => {
         expect(hasModifier(health, 'pestilence')).toBe(false);
     });
 
+    test.each([[5, 4, 3], [6, 5, 3], [7, 6, 4]])('a pestilence of %i days lasts %i when the sick are quarantined, %i with their families', (days, quarantined, withFamilies) => {
+        for (const [choice, expected] of [['Quarantine the sick', quarantined], ['Quarantine the sick and their families', withFamilies]]) {
+            const game = makeGame();
+            const event = fireEvent(game, 'pestilence');
+            event.eventDuration.setNewBaseValue(days, 'test');
+            choose(event, choice);
+            expect(event.eventDuration.currentValue).toBe(expected);
+            tick(game, expected - 1);
+            expect(event.isActive()).toBe(true);
+            tick(game, 1);
+            expect(event.isActive()).toBe(false);
+        }
+    });
+
     test('pending effects survive a rebellion without errors', () => {
         const game = makeGame();
         const settlement = game.settlements[0];
@@ -607,12 +621,12 @@ describe('what an event does', () => {
         expect(event.getText()[0]).toBe('Event warm spell is over and had following effects:');
     });
 
-    test('a shorter duration that is not a whole number of days counts the days until it ends', () => {
+    test('a shorter duration is rounded to whole days, and counts down', () => {
         const game = makeFixedGame(0.5);
         const event = fireEvent(game, 'pestilence');
-        choose(event, 'Quarantine the sick'); // 6 days × 0.85 = 5.1, so it ends after 6 days
-        expect(event.getText()[1]).toBe(header('pestilence', 6, true));
-        tick(game, 5);
+        choose(event, 'Quarantine the sick'); // 6 days × 0.85 = 5.1, so it ends after 5 days
+        expect(event.getText()[1]).toBe(header('pestilence', 5, true));
+        tick(game, 4);
         expect(event.getText()[1]).toBe(header('pestilence', 1, true));
         tick(game, 1);
         expect(event.isActive()).toBe(false);
@@ -648,7 +662,7 @@ describe('what a choice does', () => {
         ['pestilence', 'Do nothing', NO_ROLL, ['Decrease health by 30%'], ['health: pestilence spreading = 0.7'], 6],
         ['pestilence', 'Quarantine the sick', NO_ROLL,
             ['Decrease productivity by 10%', 'Decrease health by 15%', 'Decrease event duration by 15%'],
-            ['health: pestilence slightly spreading = 0.85', 'productivity: the sick are quarantined = 0.9'], 6],
+            ['health: pestilence slightly spreading = 0.85', 'productivity: the sick are quarantined = 0.9'], 5],
         ['pestilence', 'Quarantine the sick and their families', NO_ROLL, ['Decrease productivity by 30%', 'Decrease event duration by 50%'],
             ['productivity: the sick & their family quarantined = 0.7'], 3],
         ['wolf attack', 'Do nothing', NO_ROLL, ['Decrease happiness by 0.05 (before multipliers) for up to 12 days'],

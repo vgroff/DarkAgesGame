@@ -148,12 +148,19 @@ export class Market {
             this.marketResources.map(mr => new VariableModifier({variable: mr.autoSellIncome, type: addition}))
         });
     }
-    setNewIdealPrices(idealPrices) {
+    /**
+     * @param {Object.<string, number>} idealPrices
+     * @param {Object.<string, Variable[]>} [priceFactors] the local price factors (e.g. the harvest) in each ideal price, shown in the price tooltips
+     */
+    setNewIdealPrices(idealPrices, priceFactors = {}) {
         this.idealPrices = idealPrices;
         this.marketResources.forEach(marketResource => {
-            marketResource.idealPrice = this.idealPrices[marketResource.resource.name];
-            marketResource.marketSellPrice.setNewBaseValue(this.idealPrices[marketResource.resource.name], `ideal price: ${roundNumber(this.idealPrices[marketResource.resource.name], 2)}`);
-            marketResource.marketBuyPrice.setNewBaseValue(this.idealPrices[marketResource.resource.name], `ideal price: ${roundNumber(this.idealPrices[marketResource.resource.name], 2)}`);
+            const name = marketResource.resource.name;
+            marketResource.idealPrice = this.idealPrices[name];
+            const explanations = [`ideal price: ${roundNumber(this.idealPrices[name], 2)}`].concat(
+                (priceFactors[name] || []).map(factor => ({ text: 'including the', variable: factor, textPriority: true })));
+            marketResource.marketSellPrice.setNewBaseValue(this.idealPrices[name], explanations);
+            marketResource.marketBuyPrice.setNewBaseValue(this.idealPrices[name], explanations);
         });
     }
     /** The market resource for this resource. Some can't be traded: then it's undefined. */
@@ -230,7 +237,8 @@ export class MarketResourceComponent extends UIBase {
                 <VariableComponent variable={mr.actualSellAmount} description="Actual units sold per day." /><br/>
             </span>}
             {buying && <span>
-                <VariableComponent variable={mr.buyProp} showMax={true} description="How much you want to buy each day, per inhabitant. At most the market amount factor. Nothing is bought while you are bankrupt." /><br/>
+                <VariableComponent variable={mr.buyProp} showMax={true} description="How much you want to buy each day, per inhabitant. At most the market amount factor. Nothing is bought while you are bankrupt." />
+                {mr.buyProp.currentValue < mr.buyProp.baseValue && <span style={{color: 'grey'}}> ({roundNumber(mr.buyProp.baseValue, 2)} chosen, paused while bankrupt)</span>}<br/>
                 <VariableComponent variable={mr.buyAmount} description="Units bought per day: only what fits in the storage." /><br/>
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}

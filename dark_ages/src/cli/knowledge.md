@@ -17,9 +17,11 @@ The command line lets testers (mostly LLM agents) play the game. See README.md f
 ## The game file
 
 `{version, gameVersion, setup, checks, day, steps, problems}`. `setup` is what `playtest/randomPlayer` `createGame`
-takes (scenario, changes, seed). `steps` are `{day, move, refused?}` with moves in the `moves.js` format (names, not
+takes (scenario, changes, seed). `steps` are `{day, move, command?, refused?}` with moves in the `moves.js` format (names, not
 objects), the same as the random player's, so `ReplayPlayer` and `shortenSteps` work on them. Refused moves are kept
-so that the history shows them; replay skips them. `problems` are what the checks found, kept apart from the game.
+so that the history shows them; replay skips them. `command` is what was typed, without the options: `history`
+shows it, as the move can say something else (`sell stone 0` is a `buy` move of what is sold). Older files have no
+`command`; `history` then describes the move, with choices counted from 1 and buildings by the name the player sees now. `problems` are what the checks found, kept apart from the game.
 
 Replay: the game is built from the seed, then for each step the clock is ticked up to its day and the move done.
 A move that can't be done again on replay is an error: the game is not deterministic any more.
@@ -44,7 +46,7 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
 
 - `updateWarnings` (game_logic/warnings.js) sends first-time warning messages. The UI calls it when it draws the
   banner; the session calls it after every step, also on replay, so that messages come on the same day.
-- Unread messages and events stop `advance`, as pop-ups do in the UI (`Session.whyNotAdvance`).
+- Unread messages and events stop `advance`, as pop-ups do in the UI (`Session.whyNotAdvance`). It names them (`Stopped: the event "bandit raid" came up`). `read` shows the events that it reads, as it closes an event without choices.
   Reading an event is `playerActions.readEvent`; the UI's EventComponent still sets `event.read` itself.
 - There is no undo, on purpose: the game has none.
 - Buy/sell amounts can be larger than a click (0.01). The game clamps the setting to its maximum, so selling 1 when
@@ -55,10 +57,12 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
   but comes back later. Negative amounts are refused with that hint.
 - `assign` and other actions can have a `report(game, moves)` in `ACTIONS`: it reads the game before the moves and
   returns a function that says afterwards what really happened (the game moves as many workers as it can, so
-  `assign X 2` with one free person moves one). Without it the answer is "Done."
+  `assign X 2` with one free person moves one). Without it the answer is "Done." After it come the messages that the action wrote only in the
+  message log (no pop-up), as "Message log: ...", e.g. weapons that didn't fit in the storage when disarming.
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
   Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
 - `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).
+- `battle <move>` takes the moves of both phases, so that the game can say why one of the other phase can't be done now; `options battle` lists them as well.
 
 ## Faithful to the web game
 
@@ -66,8 +70,8 @@ The command line shows what the game shows, and adds no rules. Where it shows mo
 
 - `status`: each building's card shows the daily change of the **whole stock** of its good (the same for the farm and
   the hunting cabin), as in the web game. After it comes the building's own production (`totalProduction`, which is in
-  the card's tooltip), shown without its Variable name, as that is the name of the first kind of building
-  ("Mud Huts production" for Wooden Huts).
+  the card's tooltip), shown without its Variable name. That name follows upgrades ("Wooden Huts production", set by
+  `Building.setDisplayName()`).
 - The battle: only the title and contents of its `DraggableModal`, without the frame ("drag · resize from corner").
   The moves are listed, as the buttons are.
 - `playtest/tooltip.js` `elementToText` puts a space between the children of a flex box and around an element with
@@ -75,7 +79,9 @@ The command line shows what the game shows, and adds no rules. Where it shows mo
 - Names are printed as text: React escapes them too, so "<b>name</b>" is shown with its tags in the web game as well.
   The game renders no HTML from strings (no `dangerouslySetInnerHTML`), and tags of its own JSX become text.
 - `inspect <name>` first looks for a number of your settlement on screen or in a tooltip whose name is (or starts with,
-  if only one does) what was typed: "food ration" is "Food ration (% of ideal)".
+  if only one does) what was typed: "food ration" is "Food ration (% of ideal)". A path can start with such a name and go on into
+  the tooltips (`findInTooltip`): "food market sell price/market sell price factor". If the start is found but not the rest,
+  it says which numbers the tooltip has.
 
 Left for the game (not the command line): tooltip lines name the owner by its first kind ("Mud Huts's building size"
 of Wooden Huts, "Roads's filled jobs", the fire's "Decrease size of Mud Huts"); two productivity lines called

@@ -370,6 +370,8 @@ export class Settlement {
         this.rebellionOngoing = true;
         const oldLeaderName = this.leader ? this.leader.name : 'unknown';
         const wasPlayer = this.leader ? this.leader.isPlayer : false;
+        // What it reached: the new leader starts again from 0, so afterwards the screen can't show it any more
+        const rebellionSupport = this.totalRebellionSupport ? this.totalRebellionSupport.valueAtTurnStart : 0; // That makes it rebel
         Logger.warn(`Rebellion in ${this.name}`, {
             settlement: this.name,
             oldLeader: oldLeaderName,
@@ -389,7 +391,7 @@ export class Settlement {
         oldLeader.faction.addToTreasury(-goldTaken, `taken by the rebels of ${this.name}`);
         this.addToTreasury(goldTaken, `taken from ${oldLeader.name}`);
         if (oldLeader.isPlayer) {
-            this.handleRebellion(this, goldTaken);
+            this.handleRebellion(this, goldTaken, rebellionSupport);
         }
         this.rebellionOngoing = false;
     }
@@ -491,6 +493,7 @@ export class Settlement {
         } else {
             throw Error("dont know what do");
         }
+        this.adjustJobsIfNeeded(); // For auto-assign: people who lost their job. They do so only after the jobs are gone, so the subscriptions are too early
     }
     upgradeBuilding(building, direction) {
         if (direction !== 1 && direction !== -1) {
@@ -527,7 +530,7 @@ export class Settlement {
             throw Error("should be a variable modifier")
         }
         if (!(resource.name in this.localPriceModifiers)) {
-            this.localPriceModifiers[resource.name] = new Variable({startingValue:1})
+            this.localPriceModifiers[resource.name] = new Variable({name: `local price factor of ${resource.name}`, startingValue: 1})
         }
         this.localPriceModifiers[resource.name].addModifier(modifier)
         this.recalculatePrices();
@@ -540,10 +543,13 @@ export class Settlement {
         this.recalculatePrices();
     }
     recalculatePrices() {
+        const priceFactors = {};
         getDefaultBuildings().forEach(building => {
             this.idealPrices[building.outputResource.name] = building.getIdealisedPrice(this.localPriceModifiers);
+            priceFactors[building.outputResource.name] = building.getLocalPriceFactors(this.localPriceModifiers)
+                .filter(factor => factor.currentValue !== 1);
         })
-        this.market.setNewIdealPrices(this.idealPrices);
+        this.market.setNewIdealPrices(this.idealPrices, priceFactors);
     }
     getBuildings() {
         return this.otherBuildings.concat(this.resourceBuildings);

@@ -21,7 +21,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `game.js` | `Game` class — top-level orchestrator; accepts optional scenario config |
 | `scenarios.js` | Scenario definitions (plain data objects, no game class imports) |
 | `ScenarioSelectUI.js` | Scenario selection screen shown before game starts |
-| `diplomacy.js` | `TradeAgreement` class + `judgeTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
+| `diplomacy.js` | `TradeAgreement` class + `judgeTrade()` (§5). Once a year both sides deliver; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. After each exchange `onExchange` sends a message (in `playerActions.proposeTrade`: what was delivered and got, and the day of the next delivery, `getNextExchangeDay()`, which the trade screen and the command line show too). Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
 | `seasons.js` | Season constants; `daysInYear = 12` |
 | `rolling.js` | Probabilistic roll helpers |
@@ -40,7 +40,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `config.js` | Global UI config (`buttonVariant: "outlined"`) |
 | `theme.js` | Theme system: `ThemeContext`, four themes, colour tokens |
 | `gameUI.js` | Top-level 3-column layout component |
-| `hud.js` | HUD: timer, harvest quality, play/pause/next-day, treasury |
+| `hud.js` | HUD: timer, harvest quality, play/pause/next-day, treasury. The countdown under the treasury (`daysUntilBankrupt()`) counts the day on which it goes below 0 (1 is "Bankrupt tomorrow"), and is hidden beyond `BANKRUPTCY_COUNTDOWN_LIMIT` (3 years) |
 | `mainUI.js` | Main panel: renders Settlement or Character view |
 | `sidePanelUI.js` | Side panel: navigation list |
 | `TutorialUI.js` | In-game tutorial / how-to-play page (📖 How to Play in side panel) |
@@ -86,6 +86,7 @@ Arguments are the game's own objects, not their names. All actions:
 - Unread messages don't block anything here, though in the UI they cover the screen
 - A trait that you already have, or a preset of which you have all traits (a scenario can give them), is refused with "You already have ...", instead of doing nothing
 - Traits, presets, culture and religion can only be chosen before the first day has passed (`afterDayOne`). On the character screen they are then locked, and the tooltip says why (`lockedReason` of `ChoiceComponent`)
+- A preset (`LEADER_PRESETS`) only chooses the five traits, not the culture, so its description names no culture ("Military commander", not "Roman military commander")
 - `buy` is refused while bankrupt, unless it only lowers what is sold. `sell` is always allowed. Both look at the base values that the player chose, not at the 0 of being bankrupt (`Market.getTradeVariable()`)
 - `proposeTrade` asks the NPC through `judgeTrade()` in `diplomacy.js` (plans/npc_trade_acceptance.md). Per good, the NPC has Variables made once (in a `WeakMap`, so they aren't subscribed to twice): the daily change of its stock, its value (market buy price if the stock shrinks, sell price if not; research has no market, so its prices are made the same way from the library's ideal price), and what it can give in a year (stock + 12 × the daily change). `worth` and `cost` are amount × value. The trade window shows them, and judges the offer when it changes, not while rendering. A good can't be traded for itself. Neither can labour time: `Resource.canBeTransported` is false for it, and `getTradeGoods()` leaves it out
 - Everything here that depends on the `events/` folder is in one section. The choices of an event are found by name, because `getEventChoices()` can make new ones every time
@@ -98,7 +99,7 @@ Arguments are the game's own objects, not their names. All actions:
 - `this._scenario` — the scenario config object passed to the constructor (or `null`)
 - `this.npcCharacter` — the first leader of the NPC settlement. After a rebellion there it no longer leads anything
 - NPC auto-research: once a year, the faction of whoever leads the NPC settlement (`settlements[1]`) now buys the cheapest research it can. Not when the player leads it
-- `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`)
+- `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`). `this.warningMessages` keeps the message of each. When a warning is gone while its message is still unread (moving workers in two steps: "3 unemployed workers" when nobody is), `updateWarnings()` takes the message back from `gameMessages` (it stays in the log) and forgets that it was shown, so it comes again if the warning does. The food shortage warning needs the food ration to be below half of the ideal *and* below the ration the player chose: a low ration that was chosen with food in store is no shortage
 - `this.isGameOver` — boolean; set to `true` when player loses all settlements
 - `this.tradeAgreements` — array of active `TradeAgreement` instances (max 2)
 
@@ -124,11 +125,13 @@ Constructor signature: `constructor(scenario, startNumbers = [])` — `scenario`
 ### Day-1 Behaviour
 Several subscriptions and modifiers are added unconditionally at construction time (regardless of scenario):
 
-**Direct snap subscriptions on `happiness` and `health`**: For each settlement, a callback is subscribed directly to `s.happiness` and `s.health` at priority 1000. Whenever either variable recalculates (triggered by any modifier change — rationing, workers, events, etc.), the callback calls `forceResetTrend()` to snap `trendingValueAtTurnStart` to the new target immediately. This means any UI change the player makes before pressing Play is reflected instantly in the displayed health/happiness values, as if the settlement had always been in that state. A re-entrancy guard (`snappingHappiness` / `snappingHealth` boolean flags) prevents `forceResetTrend()` from re-triggering itself. Both subscriptions are removed on day 2.
+**Direct snap subscriptions on `happiness` and `health`**: For each settlement, a callback is subscribed directly to `s.happiness` and `s.health` at priority 1000. Whenever either variable recalculates (triggered by any modifier change — rationing, workers, events, etc.), the callback calls `forceResetTrend()` to snap `trendingValueAtTurnStart` to the new target immediately. This means any UI change the player makes before pressing Play is reflected instantly in the displayed health/happiness values, as if the settlement had always been in that state. A re-entrancy guard (`snappingHappiness` / `snappingHealth` boolean flags) prevents `forceResetTrend()` from re-triggering itself. Both subscriptions are removed on the first tick (`stopSnapping`), which is day 2 for the player: the clock starts at 0, shown as day 1. (They used to stay until tick 2, so an event on day 2, such as a raid, still made happiness and health jump.)
 
 **Priority 1000 — `snapTrendsOnDayOne`** (timer subscription): fires on tick 1 only. Calls `forceResetTrend()` on all settlements' `happiness` and `health` after all supply/demand calculations have run for the first tick.
 
-**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, `snapTrendsOnDayOne`, and all direct snap subscriptions from `happiness`/`health`. Also removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
+**Priority 999 — `stopSnapping`** (timer subscription): fires on tick 1 only, after `snapTrendsOnDayOne`, then unsubscribes itself, `snapTrendsOnDayOne`, and the direct snap subscriptions from `happiness`/`health`.
+
+**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, and removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
 
 **Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 2.
 
@@ -172,8 +175,8 @@ Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog`
 
 
 
-### `handleRebellion(settlement, goldTaken)`
-Calls `addGameMessage()` with rebellion text. If `playerCharacter.settlements.length === 0`, calls `addGameMessage()` with game-over text, calls `gameClock.forceStopTimer("game over")`, and sets `isGameOver = true`.
+### `handleRebellion(settlement, goldTaken, rebellionSupport)`
+Calls `addGameMessage()` with rebellion text. `rebellionSupport` is the total rebellion support that made it rebel (`valueAtTurnStart`, read by `rebel()` before the new leader, whose support starts again from 0): it is in the message, and in `game.rebellions`, the lines that the game-over pop-up (and the command line) show, as the settlement's screen can't show it any more. If `playerCharacter.settlements.length === 0`, calls `addGameMessage()` with game-over text, calls `gameClock.forceStopTimer("game over")`, and sets `isGameOver = true`.
 
 ### Known Issues
 - `init()` re-subscribes the game clock to `triggerChecks()` but the constructor does not — so after load there is a subscription but before load there is none (events only fire via `triggerChecks()` called from `Settlement` constructor indirectly via timer)
@@ -566,13 +569,13 @@ If the player has to decide something, add `forcePause: true` to the constructor
 - `fire()`: undoes what is left of the last time, calls `occur()`, applies the effects, and stops the clock for `forcePause` or `pause` (the player can start the clock again after `pause`)
 - `applyChoice(choice)`: calls `onChosen()`, applies the effects, and lets the clock run again, unless the choice has `keepsPaused`
 - `end()`: undoes the effects. The occurrence can still be read
-- `getText()`: the text of the occurrence, a header and the effects. The header counts down ("will last for 3 days", rounded up, as a shorter duration can be a fraction), says "is over" once it has ended, and only mentions effects if there are any
+- `getText()`: the text of the occurrence, a header and the effects. The header counts down ("will last for 3 days"), says "is over" once it has ended, and only mentions effects if there are any
 - `applyEffect(effect)`: every effect that should end with the event goes through this, which remembers how to undo it
 - `setEventBan(days)`: the event can't happen for a while. The harvest isn't affected by the bans in scenarios, as those are only for `settlement.settlementEvents`
 
 To see events quickly, set `forceLastCheckedDebug` and `forceFireEvents` at the top of `event.js` to true: then every event happens on day 2.
 
-`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, not undone at the end).
+`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, not undone at the end). `eventDuration` is rounded to whole days, to the nearest (a `roundTo` modifier of 0 decimals in the `Event` constructor): an event ends on the first day that it has lasted its duration, so before, 5 days × 0.85 = 4.25 still ended after 5 days. Now it is 4. Half a day rounds up (2.5 → 3), as it did before, so the halved durations didn't change.
 
 ### The events
 
@@ -623,7 +626,7 @@ Rolls a severity of 1-3 and a success roll, and calculates the damage with Varia
 The player can pay tribute, fight, or do nothing (then they raid). `occurrence` also has `tributePaid`, `raidSummary` or `battle` then, depending on the choice, for the pop-up.
 
 **`Battle`** (`battle.js`): `advance(action)` plays a round. `buildPlayerArmy()` and `buildBanditArmy()` make the `Army`s, each with `bows` and `melee` `Troops`.
-- The phase is `skirmish` (the archers shoot at each other, after both leaders have rolled on strategy for a better position), then `clash` (everybody attacks; the fighters fall first, and once there are none left, the rest of the casualties are archers, already in the same round). The player decides when to move in, or the enemy charges when it has no archers left.
+- The phase is `skirmish` (the archers shoot at each other, after both leaders have rolled on strategy for a better position), then `clash` (everybody attacks; the fighters fall first, and once there are none left, the rest of the casualties are archers, already in the same round). The player decides when to move in, or the enemy charges when it has no archers left. The text of moving in (`describeAdvance()`) follows what the player's army is made of: archers holding their fire as the infantry advances, only infantry, or only archers with no infantry to protect them. A move of the other phase is refused with "Only in the <phase> phase" (`playerActions.battleMove`; `ALL_BATTLE_MOVES` lists all of them).
 - Casualties are the attack divided by the strength needed per casualty (3 for bows, 4 in melee), so the stronger side kills more in absolute terms. Fractions carry over to the next round.
 - The enemy flees when 25% of its strength is left. The player loses without any soldiers left, or after 8 rounds.
 - `strength` of `Troops` has a modifier for each type of unit and one for the fraction that survives, so that the tooltip shows both. Use `takeCasualties()`, don't change `strength` directly.
@@ -634,7 +637,7 @@ The player can pay tribute, fight, or do nothing (then they raid). `occurrence` 
 - `advanceBattle(action)` is called by the pop-up. When the battle has ended, `endBattle()` deals with the consequences and returns `battle.report`. The clock only runs again after `closeBattleReport()`.
 - **Casualties**: a part dies (`battleCasualtyDeathRate`, default 0.4, from the scenario), the others are injured and simply stay in the army. The dead are divided over archers and fighters like the casualties were; within those the type of unit is random (`Settlement.killSoldiers()`).
 - **After a victory the weapons of the dead are recovered** (`recoverWeapons()`): they go back into storage as weapons, except that a random 20-30% broke. What doesn't fit is sold like other overflow, up to the trade limit (`deliver()`), and the report says how many didn't fit (`didNotFit`). That is rolled once per battle, and the broken ones are rounded to the nearest whole number for each type of weapon. So with one or two weapons nothing breaks, or only sometimes. After a defeat or a flight they are lost.
-- **`raid()`** happens if the player does nothing, loses or flees. The bandits take everything that is kept in storage, including weapons, but not research, labour time or armed soldiers. They damage 1-3 flammable buildings and kill some civilians, more if the player fled.
+- **`raid()`** happens if the player does nothing, loses or flees. The bandits take everything that is kept in storage, including weapons, but not research, labour time or armed soldiers. They damage 1-3 flammable buildings and kill some civilians, more if the player fled. The report names each building as the player sees it, and says whether it was destroyed (size 0) or only damaged (with its sizes).
 - The happiness and health penalties depend on the proportion of the population that was killed: soldiers and civilians, divided by the population before any of them died.
 
 ### Pop-ups
