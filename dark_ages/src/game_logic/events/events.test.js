@@ -18,6 +18,7 @@ import { ChangePopulationBonus } from '../settlement/bonus';
 import { getProbabilities, successToQualityText } from '../rolling';
 import { HarvestEvent } from './settlementEvents';
 import { ProbabilisticEventChoice, TemporaryEventDisabled } from './event';
+import { playerActions } from '../playerActions';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -197,11 +198,87 @@ test('the outcome of a choice is rolled once, not again when the event ends', ()
 });
 
 describe('tribute to bandits', () => {
-    test.each([[100, 100 - 48, 0], [10, 10 - 48, 1]])('with %i gold leaves %i', (gold, goldAfter, bankrupt) => {
+    test.each([[100, 100 - 48], [48, 0]])('with %i gold leaves %i', (gold, goldAfter) => {
         const game = makeGame({ startingTreasury: gold });
-        choose(fireEvent(game, 'bandit raid'), 'Pay tribute (costs 48 gold)');
+        const event = fireEvent(game, 'bandit raid');
+        expect(playerActions.chooseForEvent.do(game, { event, choice: 'Pay tribute (costs 48 gold)' })).toEqual({ allowed: true, reason: null });
         expect(game.treasury.baseValue).toBe(goldAfter);
-        expect(game.bankrupt.currentValue).toBe(bankrupt);
+        expect(game.bankrupt.currentValue).toBe(0);
+    });
+
+    test.each([[47, 'The tribute is 48 gold, and you have 47'], [-3.456, 'The tribute is 48 gold, and you have -3.46']])(
+        'is refused without the gold, with %d (question 58)', (gold, reason) => {
+            const game = makeGame({ startingTreasury: gold });
+            const event = fireEvent(game, 'bandit raid');
+            expect(playerActions.chooseForEvent.do(game, { event, choice: 'Pay tribute (costs 48 gold)' })).toEqual({ allowed: false, reason });
+            expect(event.appliedChoice).toBe(null);
+            expect(game.treasury.baseValue).toBe(gold);
+            expect(playerActions.chooseForEvent.can(game, { event, choice: 'Do nothing (they will raid)' }).allowed).toBe(true);
+        });
+});
+
+describe('the bandits of a raid (questions 57, 59 and 63)', () => {
+    const setArmy = (settlement, count) => getStorage(settlement, Resources.ironSpears).amount.setNewBaseValue(count, 'test');
+
+    test('fighting is refused without soldiers', () => {
+        const game = makeGame();
+        const event = fireEvent(game, 'bandit raid');
+        expect(playerActions.chooseForEvent.can(game, { event, choice: 'Fight them off' })).toEqual({ allowed: false, reason: 'You have no soldiers' });
+        setArmy(game.settlements[0], 1); // Also while the raid waits for an answer
+        expect(playerActions.chooseForEvent.can(game, { event, choice: 'Fight them off' })).toEqual({ allowed: true, reason: null });
+    });
+
+    test('their number is 0.15 × the population + 0.25 × your army strength^0.75, rounded down', () => {
+        const game = makeFixedGame(0.5); // Strategy 0.4
+        const [settlement] = game.settlements;
+        const event = fireEvent(game, 'bandit raid');
+        const { bandits } = event.occurrence.vars;
+        const expected = () => Math.floor(0.15*settlement.populationSizeExternal.currentValue + 0.25*settlement.armyStrength.currentValue**0.75);
+        expect(settlement.populationSizeExternal.currentValue).toBe(60);
+        expect(bandits.currentValue).toBe(9);
+        const counts = [10, 30, 100, 300].map(soldiers => {
+            setArmy(settlement, soldiers);
+            expect(bandits.currentValue).toBe(expected());
+            return [settlement.armyStrength.currentValue, bandits.currentValue];
+        });
+        expect(counts.map(([, count]) => count)).toEqual([10, 12, 17, 28]);
+        // A larger army pays off: the bandits are fewer per strength of the army, and more of them come only slowly
+        counts.slice(1).forEach(([strength, count], i) => expect(count / strength).toBeLessThan(counts[i][1] / counts[i][0]));
+        const tooltip = bandits.explanations.map(({ variable, text }) => variable ? variable.name : text);
+        expect(tooltip).toEqual(expect.arrayContaining(['bandits drawn by the people', 'Army strength']));
+    });
+
+    test('the battle is against the bandits that there are when the player chooses to fight', () => {
+        const game = makeGame();
+        const [settlement] = game.settlements;
+        const event = fireEvent(game, 'bandit raid');
+        setArmy(settlement, 40);
+        const { bandits } = event.occurrence.vars;
+        choose(event, 'Fight them off');
+        const { enemyArmy } = event.occurrence.battle;
+        expect(enemyArmy.bows.count + enemyArmy.melee.count).toBe(bandits.currentValue);
+    });
+
+    test('the text gives the stakes before the player chooses, with numbers that follow the settlement', () => {
+        const game = makeFixedGame(0.5);
+        const [settlement] = game.settlements;
+        const event = fireEvent(game, 'bandit raid');
+        const lines = event.getText();
+        expect(lines).toEqual([
+            '9 bandits threaten Village 1, against your army strength of 0. About 60% of them are spearmen (attack 1), 30% archers (attack 1.2) and the rest swordsmen (attack 2).',
+            'Pay tribute: 48 gold, and you look weak.',
+            'Fight them off: of your soldiers who fall, 40% die and the others are injured. If you lose, they raid as if you had done nothing. '
+                + 'If you flee, they raid too, but worse: 7.5% to 18% of the people die, each building they damage loses up to 2 sizes, and you lose legitimacy.',
+            'Do nothing: they take everything in storage, weapons too, but no gold, research, labour time or armed soldiers. They damage 1 to 3 buildings that can burn, and kill 5% to 8% of the people.',
+            header('bandit raid', 1, false),
+        ]);
+        setArmy(settlement, 10);
+        const strength = roundNumber(settlement.armyStrength.currentValue, settlement.armyStrength.displayRound);
+        expect(event.getText()[0]).toBe(`10 bandits threaten Village 1, against your army strength of ${strength}. ${lines[0].split('. ')[1]}`);
+        // For the pop-up, the numbers are Variables with their tooltips
+        const [withVariables] = event.getText({ withVariables: true });
+        expect(withVariables.text).toMatch(/^\{bandits\} bandits threaten Village 1, against your army strength of \{armyStrength\}\./);
+        expect(withVariables.vars.armyStrength).toBe(settlement.armyStrength);
     });
 });
 
@@ -308,7 +385,7 @@ describe('BanditRaid', () => {
     });
 
     test.each([
-        ['won', 1.5, 1], ['won', 1.5, 0.4], ['won', 1.5, 0], ['lost', 0.2, 1], ['lost', 0.2, 0.4], ['lost', 0.2, 0],
+        ['won', 3, 1], ['won', 3, 0.4], ['won', 3, 0], ['lost', 0.2, 1], ['lost', 0.2, 0.4], ['lost', 0.2, 0],
     ])('battle %s with strength %d and death rate %d: the dead leave the army and the population once', (result, strength, deathRate) => {
         const { game, settlement } = makeRaidGame(deathRate);
         const [soldiers, population] = [countSoldiers(settlement), settlement.populationSizeInternal.baseValue];
@@ -327,7 +404,7 @@ describe('BanditRaid', () => {
 
     test('only melee soldiers die if there were no archers among the casualties', () => {
         const { game, settlement } = makeRaidGame(1);
-        const event = fight(game, 1.5);
+        const event = fight(game, 3);
         expect(event.occurrence.battle.playerArmy.bows.fallen).toBe(0);
         expect(getAmount(settlement, Resources.shortbowmen)).toBe(4);
         expect(getAmount(settlement, Resources.ironSpears)).toBe(6 - event.occurrence.battle.report.dead);
@@ -564,7 +641,8 @@ describe('what an event does', () => {
     ])('%s, rolling %d', (name, roll, days, text, effects, left) => {
         const game = makeFixedGame(roll);
         const result = play(game, name);
-        expect(result.text).toEqual([header(name, days, effects.length > 0), ...text]);
+        const stakes = name === 'bandit raid' ? 4 : 0; // Its text comes first, see 'the bandits of a raid'
+        expect(result.text.slice(stakes)).toEqual([header(name, days, effects.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         if (name !== 'nomads arrive') expect(result.left).toEqual(left);
         expect(result.days).toBe(days);

@@ -47,11 +47,20 @@ function readSettlement(prefix, settlement) {
 function readBattle(event) {
     const { battle } = event.occurrence;
     if (!battle) return [];
+    // The numbers of the log, by their names: "battle/your total attack (round 3)"
+    const logVariables = battle.log.flatMap(({ vars }) => Object.values(vars)).map(variable => ({ path: `battle/${variable.name}`, aliases: [], variable }));
     return [
         ...readVariables('battle/', battle),
         ...readVariables('battle/your army/', battle.playerArmy),
         ...readVariables('battle/enemy army/', battle.enemyArmy),
+        ...logVariables,
     ];
+}
+
+/** The numbers in the text of an event that is going on, such as the bandits of a raid: "bandit raid/bandits" */
+function readEventText(event) {
+    if (!event.isActive()) return [];
+    return Object.entries(event.occurrence.vars || {}).map(([key, variable]) => ({ path: `${event.name}/${splitCamelCase(key)}`, aliases: [], variable }));
 }
 
 /** Every Variable with a path, in order. The same Variable can have several paths. */
@@ -61,6 +70,7 @@ export function listVariables(game) {
         { path: 'day', aliases: ['time'], variable: game.gameClock },
         ...game.settlements.flatMap((settlement, i) => readSettlement(i === 0 ? '' : `${settlement.name.toLowerCase()}/`, settlement)),
         ...game.settlements.flatMap(settlement => settlement.settlementEvents.flatMap(readBattle)),
+        ...game.settlements.flatMap(settlement => settlement.settlementEvents.flatMap(readEventText)),
     ];
 }
 
@@ -98,7 +108,8 @@ function getVariablesOnScreen(game) {
         settlement.resourceStorages.filter(storage => storage.amount.currentValue !== 0 || isProduced(storage.resource)).map(storage => storage.amount),
         ...market.marketResources.filter(({ resource }) => isProduced(resource)).map(resource => Object.values(resource).filter(value => value instanceof Variable)),
         leader.diplomacy, leader.strategy, leader.administration, leader.legitimacy, leader.administrativeEfficiency,
-        ...settlement.settlementEvents.flatMap(readBattle).map(entry => entry.variable)
+        ...settlement.settlementEvents.flatMap(readBattle).map(entry => entry.variable),
+        ...settlement.settlementEvents.flatMap(readEventText).map(entry => entry.variable)
     );
 }
 

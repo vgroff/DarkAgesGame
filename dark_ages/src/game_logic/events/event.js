@@ -2,7 +2,15 @@ import { Logger } from "../logger";
 import { failureText, getProbabilities, majorFailureText, majorSuccessText, rollSuccess, successText } from "../rolling";
 import { Bonus, addModifier } from "../settlement/bonus";
 import { Variable, VariableModifier, addition, multiplication, roundTo } from "../UIUtils";
-import { describeChange, percentagize, randomRange } from "../utils";
+import { describeChange, percentagize, randomRange, roundNumber } from "../utils";
+
+/**
+ * Replaces each {key} in the text by the number of the Variable vars[key], as the player sees it. Texts with numbers that
+ * have tooltips (the battle log, the text of an event) are { text, vars }; the pop-ups show those numbers with their tooltips.
+ */
+export function fillInVariables(text, vars = {}) {
+    return text.replace(/\{(\w+)\}/g, (token, key) => vars[key] ? String(roundNumber(vars[key].currentValue, vars[key].displayRound)) : token);
+}
 
 // For debugging. With both set to true, every event happens on day 2.
 const forceLastCheckedDebug = false; // Check all events on day 2 (besides the harvest)
@@ -37,7 +45,7 @@ export class Event {
         this.lastTriggered = null;
         this.lastEnded = null;
         this.read = false;
-        this.occurrence = { text: null, effects: [], choices: [], chosen: null }; // What happened the last time, see fire()
+        this.occurrence = { text: null, vars: {}, effects: [], choices: [], chosen: null }; // What happened the last time, see fire()
         this.undoFunctions = []; // For the effects that are active now
 
         this.timer.subscribe(() => this.triggerChecks());
@@ -50,7 +58,9 @@ export class Event {
     }
     /**
      * Decides what happens this time. Called once each time, so this is the place to roll dice. Returns any of:
-     * - text: what the player reads about it
+     * - text: what the player reads about it, one line or a list of them. It can have numbers that follow Variables: each
+     *   {key} in it is the Variable vars[key] (see fillInVariables), so the player sees the number now, with its tooltip.
+     * - vars: the Variables of the text
      * - effects: bonuses (or EventEffects) that are active until the event ends. Permanent and Temporary ones stay longer.
      * - choices: EventChoices for the player. A choice can also be a function that returns the EventChoice, or nothing if it
      *   isn't possible. That is for what can still change while the player decides, such as the number of soldiers. It is
@@ -96,7 +106,7 @@ export class Event {
         this.lastTriggered = this.timer.currentValue;
         this.read = false;
         this.undoEffects();
-        this.occurrence = { text: null, effects: [], choices: [], chosen: null, ...this.occur(this.settlements[0]) };
+        this.occurrence = { text: null, vars: {}, effects: [], choices: [], chosen: null, ...this.occur(this.settlements[0]) };
         Logger.info(`Event fired: ${this.name}`, { day: this.timer.currentValue, duration: this.eventDuration.currentValue });
         this.occurrence.effects.forEach(effect => {
             effect.setOrigin("Event:" + this.name);
@@ -157,9 +167,11 @@ export class Event {
             this.resume();
         }
     }
-    getText() {
-        const { text, effects } = this.occurrence;
-        return [...(text ? [text] : []), this.getHeader(effects.length > 0), ...effects.map(effect => effect.getEffectText())];
+    /** All lines are text, with the numbers filled in. With `withVariables`, the lines of the occurrence's text are { text, vars } instead. */
+    getText({ withVariables = false } = {}) {
+        const { text, vars, effects } = this.occurrence;
+        const lines = text ? [].concat(text).map(line => withVariables ? { text: line, vars } : fillInVariables(line, vars)) : [];
+        return [...lines, this.getHeader(effects.length > 0), ...effects.map(effect => effect.getEffectText())];
     }
     /** Counts down: the days until it ends */
     getHeader(hasEffects) {
@@ -202,13 +214,19 @@ export class TemporaryEventDisabled extends EventEffect {
 /**
  * Something the player can choose to do about an event.
  * onChosen() is for what isn't an effect. keepsPaused: the event itself calls resume() later, as there is more to come.
+ * refuse() says why it can't be chosen now (e.g. "You have no soldiers"), or returns something falsy if it can.
  */
 export class EventChoice {
-    constructor({ name, effects = [], onChosen = () => {}, keepsPaused = false }) {
+    constructor({ name, effects = [], onChosen = () => {}, keepsPaused = false, refuse = () => null }) {
         this.name = name;
         this.effects = effects;
         this.onChosen = onChosen;
         this.keepsPaused = keepsPaused;
+        this.refuse = refuse;
+    }
+    /** Why it can't be chosen now, or null */
+    whyNot() {
+        return this.refuse() || null;
     }
     /** Called once, when this is chosen. Returns the effects. */
     roll() {

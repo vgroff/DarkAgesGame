@@ -1,14 +1,22 @@
 import { failureText, majorFailureText, majorSuccessText, rollSuccess, successText, successToNumber } from "../rolling";
 import { MilitaryUnits } from "../settlement/military";
-import { Variable, VariableModifier, addition, multiplication } from "../UIUtils";
+import { Variable, VariableModifier, addition, max, min, multiplication } from "../UIUtils";
 import { roundNumber } from "../utils";
 
 const BOW_STRENGTH_PER_CASUALTY = 3; // So the stronger side kills more in absolute terms, not just as a proportion
 const MELEE_STRENGTH_PER_CASUALTY = 4;
 const MAX_ROUNDS = 8;
 const FLEE_THRESHOLD = 0.25; // The enemy flees when only this proportion of its strength is left
+const GROUND_ADVANTAGE_LIMITS = [-0.5, 0.5];
+const STRATEGY_CHANCE_LIMITS = [0.1, 0.85]; // Even the best general can fail, and the worst can be lucky
+/** How much of the bow strength helps in a melee round, with the name in the tooltip */
+export const BOW_EFFECTIVENESS = {
+    inMelee: { value: 0.4, name: 'bow effectiveness in the melee' },
+    whileAdvancing: { value: 0.2, name: 'bow effectiveness while your own infantry advances' },
+    atAdvancingTroops: { value: 0.5, name: 'bow effectiveness at troops that advance' },
+};
 
-const MANOEUVRES = {
+export const MANOEUVRES = {
     [majorSuccessText]: { groundChange: 0.25, text: "Your general executed a brilliant flanking move." },
     [successText]: { groundChange: 0.15, text: "Your forces found a better position." },
     [failureText]: { groundChange: -0.05, text: "The manoeuvre was disrupted." },
@@ -18,12 +26,17 @@ const MANOEUVRES = {
 const toPercentage = number => `${Math.round(number * 100)}%`;
 const toSignedPercentage = number => `${number >= 0 ? '+' : ''}${roundNumber(number * 100, 0)}%`;
 
-/** A number in the battle log, which the player can hover over to read the explanation. */
+/**
+ * A number in the battle log, which the player can hover over to read the explanation. The explanation can be a list,
+ * with { text, variable, textPriority: true } for a number in it that has a tooltip of its own.
+ */
 function explained(name, value, explanation) {
     const variable = new Variable({ name, displayRound: 1, startingValue: value - 1 }); // Only a change updates the explanation
     variable.setNewBaseValue(value, explanation);
     return variable;
 }
+/** A number of this round, for a tooltip in the log. It doesn't follow the Variable it comes from, as that changes in later rounds */
+const fixed = (name, value, type = addition) => new VariableModifier({ name, startingValue: value, type });
 
 /**
  * The archers or the fighters of an army. The strength has a modifier for each type of unit, and one for the fraction that
@@ -35,6 +48,7 @@ class Troops {
         this.count = 0;
         this.startingCount = 0;
         this.partialCasualties = 0; // Carried over to the next round
+        this.outsideModifier = null; // See multiplyBy()
         this.survivingFraction = new Variable({ name: `${soldierName} survival fraction`, startingValue: 1 });
         this.strength = new Variable({ name: strengthName, startingValue: 0, displayRound: 1,
             modifiers: [new VariableModifier({ variable: this.survivingFraction, type: multiplication })] });
@@ -47,6 +61,15 @@ class Troops {
         this.count += count;
         this.startingCount += count;
         this.strength.addModifier(new VariableModifier({ name: `${count} ${unitName} (×${attack} each)`, startingValue: count*attack, type: addition }));
+    }
+    /** A multiplier that comes from outside the battle, such as the leader's strategy. Undone by release(). */
+    multiplyBy(variable) {
+        this.outsideModifier = new VariableModifier({ variable, type: multiplication });
+        this.strength.addModifier(this.outsideModifier);
+    }
+    release() {
+        if (this.outsideModifier) this.strength.removeModifier(this.outsideModifier);
+        this.outsideModifier = null;
     }
     /** Returns how many soldiers fell, always a whole number. */
     takeCasualties(casualties) {
@@ -77,38 +100,61 @@ class Army {
             new VariableModifier({ variable: this.bows.strength, type: addition }),
             new VariableModifier({ variable: this.melee.strength, type: addition }),
         ]});
-    }
-    get strategyChance() {
-        return Math.min(0.85, Math.max(0.1, this.strategySkill.currentValue));
+        // For a better position in a skirmish, and for a manoeuvre
+        const [lowest, highest] = STRATEGY_CHANCE_LIMITS;
+        this.strategyChance = new Variable({ name: `${name} chance of success in strategy`, startingValue: 0, displayRound: 2, modifiers: [
+            new VariableModifier({ variable: strategySkill, type: addition }),
+            new VariableModifier({ name: 'lowest chance', startingValue: lowest, type: max, customPriority: 50 }),
+            new VariableModifier({ name: 'highest chance', startingValue: highest, type: min, customPriority: 51 }),
+        ]});
     }
     rollStrategy() {
-        const chance = this.strategyChance;
+        const chance = this.strategyChance.currentValue;
         return { chance, roll: rollSuccess(chance) };
+    }
+    /** Stops following Variables from outside the battle, so that nothing is left subscribed to them */
+    release() {
+        this.bows.release();
+        this.melee.release();
+        this.strategyChance.setModifiers([]);
     }
 }
 
 const countUnits = (settlement, unitName) =>
     Math.floor(settlement.resourceStorages.find(({ resource }) => resource.name === unitName).amount.baseValue);
 
+/**
+ * The soldiers of the settlement, with the strategy of its leader, as the army strength of the Military tab (question 53).
+ * So the total strength at the start of the battle is that army strength.
+ */
 export function buildPlayerArmy(settlement) {
     const army = new Army(settlement.name, settlement.leader.strategy);
     const addUnits = (troops, unitNames) => unitNames.forEach(name => troops.add(name, countUnits(settlement, name), MilitaryUnits.attackValues[name]));
     addUnits(army.bows, MilitaryUnits.bowUnitNames);
     addUnits(army.melee, MilitaryUnits.meleeUnitNames);
+    const strategyEffect = settlement.armyStrengthStrategyModifier.variable;
+    army.bows.multiplyBy(strategyEffect);
+    army.melee.multiplyBy(strategyEffect);
     return army;
 }
 
-/** The number of bandits depends on the population, or on the number of soldiers if there are many. */
-export function buildBanditArmy(settlement) {
-    const numSoldiers = MilitaryUnits.allUnitNames.reduce((total, name) => total + countUnits(settlement, name), 0);
-    const numBandits = Math.max(Math.floor(settlement.populationSizeExternal.currentValue * 0.15), Math.floor(numSoldiers * 0.8));
-    const numSpearmen = Math.floor(numBandits * 0.6);
-    const numArchers = Math.floor(numBandits * 0.3);
+/** What a band of bandits is made of: the proportion of each (rounded down, the swordsmen are the rest) and their attack */
+export const BANDITS = {
+    spearmen: { name: "bandit spearmen", proportion: 0.6, attack: 1 },
+    archers: { name: "bandit shortbowmen", proportion: 0.3, attack: 1.2 },
+    swordsmen: { name: "bandit swordsmen", proportion: 0.1, attack: 2 },
+};
+
+/** See BanditRaid.getBandits() for how many there are */
+export function buildBanditArmy(numBandits) {
+    const { spearmen, archers, swordsmen } = BANDITS;
+    const numSpearmen = Math.floor(numBandits * spearmen.proportion);
+    const numArchers = Math.floor(numBandits * archers.proportion);
     const strategy = new Variable({ name: "bandit leader strategy", startingValue: 0.1 + 0.15*Math.random() });
     const army = new Army("Bandit Warband", strategy);
-    army.bows.add("bandit shortbowmen", numArchers, 1.2);
-    army.melee.add("bandit spearmen", numSpearmen, 1);
-    army.melee.add("bandit swordsmen", numBandits - numSpearmen - numArchers, 2);
+    army.bows.add(archers.name, numArchers, archers.attack);
+    army.melee.add(spearmen.name, numSpearmen, spearmen.attack);
+    army.melee.add(swordsmen.name, numBandits - numSpearmen - numArchers, swordsmen.attack);
     return army;
 }
 
@@ -118,8 +164,10 @@ export class Battle {
         this.playerArmy = playerArmy;
         this.enemyArmy = enemyArmy;
         this.startingEnemyStrength = enemyArmy.totalStrength.currentValue;
-        this.groundAdvantage = new Variable({ name: "Ground advantage", startingValue: 0, // Of the player, negative is good for the enemy
-            min: new Variable({ startingValue: -0.5 }), max: new Variable({ startingValue: 0.5 }) });
+        // Of the player, negative is good for the enemy. Each change is a modifier, so that the tooltip shows all of them
+        const [lowest, highest] = GROUND_ADVANTAGE_LIMITS;
+        this.groundAdvantage = new Variable({ name: "Ground advantage", startingValue: 0, displayRound: 2,
+            min: new Variable({ name: 'lowest ground advantage', startingValue: lowest }), max: new Variable({ name: 'highest ground advantage', startingValue: highest }) });
         this.phase = 'skirmish'; // Or 'clash'
         this.round = 1;
         this.log = []; // [{text, vars}], each {key} in the text stands for the Variable vars[key]
@@ -128,6 +176,11 @@ export class Battle {
         this.playerWon = false;
         this.playerFled = false;
         this.report = null; // Set by the event when the battle has ended
+    }
+    /** Once the battle is over and its report closed: stops following the Variables of the settlement and the leader */
+    release() {
+        this.playerArmy.release();
+        this.enemyArmy.release();
     }
     /** Plays one round. The action is 'skirmish' or 'move_in' in the skirmish phase, 'clash' or 'manoeuvre' after that, or 'flee'. */
     advance(action) {
@@ -156,8 +209,13 @@ export class Battle {
     addToLog(text, vars = {}) {
         this.log.push({ text, vars });
     }
+    /** Adds a modifier with the change. Within the limits, so the tooltip says how much really changed */
     changeGroundAdvantage(change, explanation) {
-        this.groundAdvantage.setNewBaseValue(this.groundAdvantage.currentValue + change, explanation);
+        const [lowest, highest] = GROUND_ADVANTAGE_LIMITS;
+        const before = this.groundAdvantage.currentValue;
+        const after = Math.min(highest, Math.max(lowest, before + change));
+        const isLimited = Math.abs(after - before - change) > 1e-9;
+        this.groundAdvantage.addModifier(fixed(isLimited ? `${explanation} (${toSignedPercentage(change)}, but at most ±${toPercentage(highest)})` : explanation, after - before));
     }
     /** For the log, e.g. ' GA +15%', or nothing if neither side has an advantage */
     getGroundText() {
@@ -174,8 +232,10 @@ export class Battle {
         this.changeGroundAdvantage(groundChange, `Round ${this.round}: player rolled ${player.roll} (chance ${toPercentage(player.chance)}), `
             + `enemy rolled ${enemy.roll} (chance ${toPercentage(enemy.chance)})`);
 
-        const getAttack = (side, { bows }, ground) => explained(`${side} effective bow (round ${this.round})`, bows.strength.currentValue * (1 + ground),
-            `${roundNumber(bows.strength.currentValue, 1)} bow strength × (1 ${ground >= 0 ? '+' : ''}${roundNumber(ground, 2)} GA)`);
+        const getAttack = (side, { bows }, ground) => new Variable({ name: `${side} effective bow (round ${this.round})`, startingValue: 0, displayRound: 1, modifiers: [
+            fixed(`${side} bow strength`, bows.strength.currentValue),
+            fixed(`1 + ${side === 'your' ? 'your' : "the enemy's"} ground advantage`, 1 + ground, multiplication),
+        ]});
         const ground = this.groundAdvantage.currentValue;
         const playerEffBow = getAttack('your', this.playerArmy, ground);
         const enemyEffBow = getAttack('enemy', this.enemyArmy, -ground);
@@ -196,14 +256,20 @@ export class Battle {
     fightMelee(isAdvancing = false) {
         const advanceText = isAdvancing ? this.describeAdvance() : ''; // Before anyone falls
         const getAttack = (side, { bows, melee }, bowEffectiveness, ground) => {
-            const bowSupport = bows.strength.currentValue * bowEffectiveness * (1 + ground);
-            return explained(`${side} total attack (round ${this.round})`, melee.strength.currentValue + bowSupport,
-                `melee ${roundNumber(melee.strength.currentValue, 1)} + bow support ${roundNumber(bowSupport, 1)} `
-                + `(${toPercentage(bowEffectiveness)} effectiveness, ${toSignedPercentage(ground)} GA)`);
+            const bowSupport = new Variable({ name: `${side} bow support (round ${this.round})`, startingValue: 0, displayRound: 1, modifiers: [
+                fixed(`${side} bow strength`, bows.strength.currentValue),
+                fixed(bowEffectiveness.name, bowEffectiveness.value, multiplication),
+                fixed(`1 + ${side === 'your' ? 'your' : "the enemy's"} ground advantage`, 1 + ground, multiplication),
+            ]});
+            return new Variable({ name: `${side} total attack (round ${this.round})`, startingValue: 0, displayRound: 1, modifiers: [
+                fixed(`${side} melee strength`, melee.strength.currentValue),
+                new VariableModifier({ variable: bowSupport, type: addition }),
+            ]});
         };
         const ground = this.groundAdvantage.currentValue;
-        const playerAttack = getAttack('your', this.playerArmy, isAdvancing ? 0.2 : 0.4, ground);
-        const enemyAttack = getAttack('enemy', this.enemyArmy, isAdvancing ? 0.5 : 0.4, -ground);
+        const { inMelee, whileAdvancing, atAdvancingTroops } = BOW_EFFECTIVENESS;
+        const playerAttack = getAttack('your', this.playerArmy, isAdvancing ? whileAdvancing : inMelee, ground);
+        const enemyAttack = getAttack('enemy', this.enemyArmy, isAdvancing ? atAdvancingTroops : inMelee, -ground);
         const vars = { playerAttack, enemyAttack,
             playerMeleeDead: this.hit(this.playerArmy.melee, enemyAttack, MELEE_STRENGTH_PER_CASUALTY),
             enemyMeleeDead: this.hit(this.enemyArmy.melee, playerAttack, MELEE_STRENGTH_PER_CASUALTY),
@@ -226,21 +292,37 @@ export class Battle {
     }
     /** Returns the number of fallen soldiers, as a Variable for the log. */
     hit(troops, attack, strengthPerCasualty) {
+        const [carried, standing] = [troops.partialCasualties, troops.count];
         const fallen = troops.takeCasualties(attack.currentValue / strengthPerCasualty);
-        return explained(`${troops.soldierName}s lost (round ${this.round})`, fallen,
-            `attack of ${roundNumber(attack.currentValue, 1)} ÷ ${strengthPerCasualty} per casualty`);
+        return explained(`${troops.soldierName}s lost (round ${this.round})`, fallen, [
+            { text: 'From the', variable: attack, textPriority: true },
+            `÷ ${strengthPerCasualty} attack per casualty: ${roundNumber(attack.currentValue / strengthPerCasualty, 2)}`,
+            ...this.describeRest(carried, standing, troops.partialCasualties),
+        ]);
+    }
+    /** How the casualties became a whole number, for the tooltip */
+    describeRest(carried, standing, carriedOn) {
+        return [
+            ...(carried > 0 ? [`+ ${roundNumber(carried, 2)} left over from the rounds before`] : []),
+            `Rounded down, and at most the ${standing} still standing`,
+            ...(carriedOn > 0 ? [`${roundNumber(carriedOn, 2)} carried over to the next round`] : []),
+        ];
     }
     /** The casualties that are left over after the last fighter has fallen are archers. */
     hitUnprotectedArchers({ bows, melee }) {
         const overflow = melee.takeOverflow();
-        return explained(`${bows.soldierName}s lost (round ${this.round})`, bows.takeCasualties(overflow),
-            `${roundNumber(overflow, 1)} casualties left over after the last fighter had fallen`);
+        const [carried, standing] = [bows.partialCasualties, bows.count];
+        const fallen = bows.takeCasualties(overflow);
+        return explained(`${bows.soldierName}s lost (round ${this.round})`, fallen, [
+            `${roundNumber(overflow, 2)} casualties left over after the last fighter had fallen`,
+            ...(overflow > 0 ? this.describeRest(carried, standing, bows.partialCasualties) : []),
+        ]);
     }
     manoeuvre() {
         const player = this.playerArmy.rollStrategy();
         this.lastRoll = { player, enemy: null };
         const { groundChange, text } = MANOEUVRES[player.roll];
-        this.changeGroundAdvantage(groundChange, `manoeuvre: ${player.roll} (chance ${toPercentage(player.chance)})`);
+        this.changeGroundAdvantage(groundChange, `Round ${this.round}: manoeuvre, ${player.roll} (chance ${toPercentage(player.chance)})`);
         this.addToLog(text);
     }
     endIfDecided() {

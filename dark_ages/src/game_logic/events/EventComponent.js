@@ -6,9 +6,10 @@ import { playerActions } from "../playerActions";
 import UIBase from "../UIBase";
 import { CustomTooltip, titleCase } from "../utils";
 import { BattleUI } from "./BattleUI";
-import { RaidReport, TributeReport } from "./RaidReport";
+import { RaidReport, TextWithVariables, TributeReport } from "./RaidReport";
 
-const Lines = ({ lines }) => lines.map((line, i) => <span key={i}>{line}<br /></span>);
+/** Lines of text, or { text, vars } for a line with numbers that have tooltips */
+const Lines = ({ lines }) => lines.map((line, i) => <span key={i}>{line.vars ? <TextWithVariables {...line} /> : line}<br /></span>);
 
 /** The name of an active event. Clicking on it opens a pop-up with the choices, which also opens by itself when the event happens. */
 export class EventComponent extends UIBase {
@@ -40,13 +41,15 @@ export class EventComponent extends UIBase {
             </CustomTooltip>
             {this.state.modalOpen && <DraggableModal title={`Event: ${event.name}`} width={600} minWidth={320} minHeight={200}
                 onClose={() => this.setModalOpen(false)}>
-                <div><Lines lines={event.getText()} /></div>
+                <div><Lines lines={event.getText({ withVariables: true })} /></div>
                 <br />
-                {event.getEventChoices().map((choice, i) =>
-                    <div key={i}><CustomTooltip items={choice.getText()} style={tooltipStyle}>
-                        <Button variant='outlined' onClick={() => { playerActions.chooseForEvent.do(game, { event, choice: choice.name }); this.forceUpdate(); }}>{choice.name}</Button>
-                    </CustomTooltip></div>
-                )}
+                {event.getEventChoices().map((choice, i) => {
+                    const { allowed, reason } = playerActions.chooseForEvent.can(game, { event, choice: choice.name });
+                    // A disabled button gets no mouse events, so the span is what shows the tooltip
+                    return <div key={i}><CustomTooltip items={[...choice.getText(), ...(reason ? [reason] : [])]} style={tooltipStyle}>
+                        <span><Button variant='outlined' disabled={!allowed} onClick={() => { playerActions.chooseForEvent.do(game, { event, choice: choice.name }); this.forceUpdate(); }}>{choice.name}</Button></span>
+                    </CustomTooltip></div>;
+                })}
                 <br />
                 {event.appliedChoice && <div>You chose to: <Lines lines={event.appliedChoice.getText()} /></div>}
                 {tributePaid !== undefined && <TributeReport gold={tributePaid} />}

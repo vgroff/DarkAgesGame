@@ -31,7 +31,7 @@ That takes about 3 seconds. Use `--game <file>` to keep more than one game.
   building's own production.
 - **Time** only passes with `advance` (one day), `advance 5`, or `advance --until-event`.
   It stops when a message or event comes up. Close messages with `read`, answer events with `choose <n>`.
-  Battles: `battle <move>`, then `battle close`.
+  Battles: `battle <move>`, then `battle close`. The numbers of a battle can be inspected too, e.g. `inspect "your total attack (round 2)"`.
 - Names can be shortened as long as only one thing fits: `build lumber` is "build Lumberjack's hut".
 
 There is no undo, as in the game.

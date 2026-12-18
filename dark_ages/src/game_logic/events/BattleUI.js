@@ -2,10 +2,11 @@ import React from "react";
 import { Button, Grid, Typography } from "@mui/material";
 import { DraggableModal } from "../DraggableModal";
 import { playerActions } from "../playerActions";
-import { failureText, majorSuccessText, successText } from "../rolling";
+import { failureText, majorFailureText, majorSuccessText, successText } from "../rolling";
 import { VariableComponent } from "../UIUtils";
 import { HTMLTooltip, roundNumber } from "../utils";
-import { RaidReport, ReportPanel } from "./RaidReport";
+import { BOW_EFFECTIVENESS, MANOEUVRES } from "./battle";
+import { RaidReport, ReportPanel, TextWithVariables } from "./RaidReport";
 
 const grey = { color: '#888' };
 const percentage = chance => `${Math.round(chance * 100)}%`;
@@ -23,7 +24,7 @@ export function BattleUI({ game, event, onChange }) {
         </Grid>
         {battle.lastRoll && <LastRoll {...battle.lastRoll} />}
         <BattleLog log={battle.log} />
-        {battle.ended ? <BattleReport battle={battle} onClose={close} /> : <BattleActions battle={battle} act={act} />}
+        {battle.ended ? <BattleReport battle={battle} onClose={close} /> : <BattleActions battle={battle} act={act} fleeing={event.describeFleeing?.()} />}
     </DraggableModal>;
 }
 
@@ -81,25 +82,20 @@ function BattleLog({ log }) {
     </div>;
 }
 
-/** Replaces each {key} in the text by the Variable with that key, so that the player can hover over the numbers. */
-function LogEntry({ entry: { text, vars } }) {
-    return text.split(/(\{\w+\})/g).map((part, i) => {
-        const variable = vars[part.slice(1, -1)];
-        return variable ? <VariableComponent key={i} variable={variable} showName={false} showOwner={false} style={{ fontSize: '12px', display: 'inline' }} />
-            : <span key={i}>{part}</span>;
-    });
-}
+/** The numbers can be hovered over */
+const LogEntry = ({ entry: { text, vars } }) => <TextWithVariables text={text} vars={vars} />;
 
-function BattleReport({ battle: { playerWon, playerFled, report: { casualties, dead, injured, weapons, raidSummary } }, onClose }) {
+function BattleReport({ battle: { playerWon, playerFled, killed, injured, report: { casualties, weapons, raidSummary }, ...battle }, onClose }) {
     const separator = <span style={{ ...grey, margin: '0 8px' }}>·</span>;
+    const number = (variable, description) => <VariableComponent variable={variable} showName={false} showOwner={false} style={{ display: 'inline' }} description={description} />;
     return <div>
         <Typography sx={{ color: playerWon ? 'green' : 'red', fontWeight: 'bold', mb: 1 }}>
             {playerWon ? '⚔ Victory!' : playerFled ? '🏃 Fled' : '💀 Defeat'}
         </Typography>
         {casualties > 0 && <ReportPanel title="Your casualties" background="#fff8f0" border="#e0c8a0" color="#5a3e00">
-            <span style={{ color: '#c62828' }}>⚰ {dead} killed</span>{separator}
-            <span style={{ color: '#b26a00' }}>🩹 {injured} injured (will recover)</span>{separator}
-            <span style={{ color: '#555' }}>{casualties} total casualties</span>
+            <span style={{ color: '#c62828' }}>⚰ {number(killed, 'Soldiers who fell and died. They leave the army and the population, and their weapons are lost unless you won.')} killed</span>{separator}
+            <span style={{ color: '#b26a00' }}>🩹 {number(injured, 'Soldiers who fell but survived. They stay in the army.')} injured (will recover)</span>{separator}
+            <span style={{ color: '#555' }}>{number(battle.casualties, 'Soldiers who fell in the battle')} total casualties</span>
             {weapons.map(({ name, recovered, broken, didNotFit }) =>
                 <div key={name} style={{ marginTop: '4px' }}>⚒ {name} of the dead: {recovered} recovered, {broken} broken
                     {didNotFit > 0 && ` (${roundNumber(didNotFit)} did not fit in the storage, and are sold as far as the trade limit allows)`}</div>)}
@@ -115,7 +111,10 @@ function BattleReport({ battle: { playerWon, playerFled, report: { casualties, d
     </div>;
 }
 
-function BattleActions({ battle: { phase, playerArmy, enemyArmy }, act }) {
+function BattleActions({ battle: { phase, playerArmy, enemyArmy }, act, fleeing }) {
+    const chance = army => <VariableComponent variable={army.strategyChance} showName={false} showOwner={false} style={{ display: 'inline' }} />;
+    const { inMelee, whileAdvancing, atAdvancingTroops } = BOW_EFFECTIVENESS;
+    const describeManoeuvre = (roll, color) => <><span style={{ color }}>{roll[0].toUpperCase() + roll.slice(1)}: {MANOEUVRES[roll].groundChange > 0 ? '+' : '−'}{percentage(Math.abs(MANOEUVRES[roll].groundChange))} ground advantage</span><br/></>;
     const renderAction = (action, name, explanation) =>
         <HTMLTooltip key={action} title={<div><div style={{ fontWeight: 'bold', marginBottom: '4px' }}>{name}</div>{explanation}</div>}>
             <Button variant='outlined' onClick={() => act(action)}>{name}</Button>
@@ -124,27 +123,29 @@ function BattleActions({ battle: { phase, playerArmy, enemyArmy }, act }) {
         {phase === 'skirmish' ? <>
             {renderAction('skirmish', 'Continue skirmishing', <>
                 <div>Both sides' archers exchange fire. Your general and the enemy leader each make a strategy roll to gain ground advantage.</div>
-                <div style={{ marginTop: '4px', color: '#555' }}>Your strategy chance: {percentage(playerArmy.strategyChance)}</div>
-                <div style={{ color: '#555' }}>Enemy strategy chance: {percentage(enemyArmy.strategyChance)}</div>
+                <div style={{ marginTop: '4px', color: '#555' }}>Your chance of success: {chance(playerArmy)}</div>
+                <div style={{ color: '#555' }}>The enemy's chance of success: {chance(enemyArmy)}</div>
             </>)}
             {renderAction('move_in', 'Move in (melee)',
-                <div>Your infantry advances. Your archers fire at reduced effectiveness (20%) while the enemy archers fire at increased effectiveness (50%) during the charge.</div>)}
+                <div>Your infantry advances. Your archers fire at reduced effectiveness ({percentage(whileAdvancing.value)}) while the enemy archers fire at increased effectiveness ({percentage(atAdvancingTroops.value)}) during the charge.</div>)}
         </> : <>
             {renderAction('clash', 'Hold the line',
-                <div>Both sides fight in place. Archers fire at 40% effectiveness into the melee. Casualties are proportional to relative attack strength.</div>)}
+                <div>Both sides fight in place. Archers fire at {percentage(inMelee.value)} effectiveness into the melee. Casualties are proportional to relative attack strength.</div>)}
             {renderAction('manoeuvre', 'Attempt a manoeuvre (strategy check)', <>
                 <div>Your general attempts a flanking move or tactical repositioning. Rolls against your strategy skill.</div>
                 <div style={{ marginTop: '4px', color: '#555' }}>Your strategy: <VariableComponent variable={playerArmy.strategySkill} showName={false} showOwner={false} /></div>
-                <div style={{ color: '#555' }}>Success chance: {percentage(playerArmy.strategyChance)}</div>
+                <div style={{ color: '#555' }}>Chance of success: {chance(playerArmy)}</div>
                 <div style={{ marginTop: '4px' }}>
-                    <span style={{ color: '#1a7a1a' }}>Major success: +25% ground advantage</span><br/>
-                    <span style={{ color: '#2e7d32' }}>Success: +15% ground advantage</span><br/>
-                    <span style={{ color: '#b26a00' }}>Failure: −5% ground advantage</span><br/>
-                    <span style={{ color: '#c62828' }}>Major failure: −15% ground advantage</span>
+                    {describeManoeuvre(majorSuccessText, '#1a7a1a')}
+                    {describeManoeuvre(successText, '#2e7d32')}
+                    {describeManoeuvre(failureText, '#b26a00')}
+                    {describeManoeuvre(majorFailureText, '#c62828')}
                 </div>
                 <div style={{ marginTop: '4px', color: '#555' }}>Melee combat also resolves this round.</div>
             </>)}
         </>}
-        <Button variant='outlined' color='error' onClick={() => act('flee')}>Flee</Button>
+        <HTMLTooltip title={<div><div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Flee</div>{fleeing || 'The battle ends, and you lose it.'}</div>}>
+            <Button variant='outlined' color='error' onClick={() => act('flee')}>Flee</Button>
+        </HTMLTooltip>
     </div>;
 }

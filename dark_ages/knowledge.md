@@ -208,7 +208,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 **Available scenarios** (`SCENARIOS` object, also exported as `SCENARIO_LIST` array):
 - `newGame` — standard start, 37 pop, 10 gold; the player picks terrain and a difficulty preset or sliders (`DIFFICULTY_PRESETS.intended` / `.easy`)
 - `testScenario` — 80 pop, 500 gold, pre-built mid-game settlement, pre-set traits, army (10 iron spears, 8 short bows), normal events
-- `banditRaid` — same as `testScenario` but with `BanditRaid` forced on day 1
+- `banditRaid` — same as `testScenario` but with `BanditRaid` forced on day 1, and food and coal rations at the tutorial's 0.6
 
 **Scenario config fields:**
 | Field | Type | Description |
@@ -231,8 +231,9 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 | `goodFirstYearHarvest` | boolean | If true (default), forces the first harvest to be a "success" outcome (modifier=1.0, "Good" quality). Prevents a terrible first harvest ruining the start. |
 | `startingLabourTime` | number \| null | Override the starting labour time resource amount. 500 = intended, 1000 = easy. Controlled by the difficulty slider in ScenarioSelectUI. |
 | `battleCasualtyDeathRate` | number | Fraction of battle casualties that are permanent deaths (rest recover as injured). Default 0.4 (40% die). Easy = 0.2. Controlled by difficulty slider. |
+| `startingRations` | `{[resourceName]: number}` | The rations the player starts with (1 = full, the default) |
 
-**`_applyScenario(scenario)` steps (in order):** building sizes → building upgrades → starting resources (sets the amount, not additive) → pre-research → pre-arm soldiers → player traits → player religion → bandit raid ban → forced day-1 events → research rate multiplier → general productivity bonus → legitimacy bonus → event ban → starting labour time → auto-assign workers. Sizes and upgrades come before resources because upgrades can destroy the old output resource. See `src/game_logic/knowledge.md` for detail.
+**`_applyScenario(scenario)` steps (in order):** building sizes → building upgrades → starting resources (sets the amount, not additive) → pre-research → pre-arm soldiers → player traits → player religion → bandit raid ban → forced day-1 events → research rate multiplier → general productivity bonus → legitimacy bonus → event ban → starting labour time → starting rations → auto-assign workers. Sizes and upgrades come before resources because upgrades can destroy the old output resource. See `src/game_logic/knowledge.md` for detail.
 
 **`ScenarioSelectUI`** (React class component):
 - Props: `onStart: (scenarioConfig) => void`
@@ -500,7 +501,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - **Court intrigue**: trials, corruption, noble dealings — affects legitimacy and happiness, depends on character abilities. (Partly implemented.)
 - **Large group of nomads arrives**: choices — take them in, trade with them, send them away. Possibly force-pause. Risk of robbery triggering a follow-up event. Could be a one-time event.
 - **Pestilence**: health loss, then choice to isolate (productivity hit) or lose more health. **Note from developer: the health penalty should NOT be temporary.** (Currently implemented as temporary — this may be a bug or design change.)
-- **Bandit raid**: fight, pay off, or get raided.
+- **Bandit raid**: fight, pay off, or get raided. ✅ Implemented: the raid's text gives the stakes, the bandits grow with the army but more slowly, tribute needs the gold and fighting needs soldiers (see `src/game_logic/knowledge.md`).
 
 #### Event System Improvements
 - **Wolf attack**: make it depend on how much weaponry the settlement has available.

@@ -454,8 +454,10 @@ export function getEventChoices(event) {
 const chooseForEvent = action({
     refuse: (game, { event, choice }) => {
         const choices = getEventChoices(event);
+        const found = choices.find(({ name }) => name === choice);
         return (choices.length === 0 && `There is nothing to choose for ${event.name}`)
-            || (!choices.some(({ name }) => name === choice) && `Choose one of: ${choices.map(({ name }) => name).join(', ')}`);
+            || (!found && `Choose one of: ${choices.map(({ name }) => name).join(', ')}`)
+            || found.whyNot(); // E.g. a tribute without the gold (question 58), or a fight without soldiers (59)
     },
     apply: (game, { event, choice }) => event.applyChoice(getEventChoices(event).find(({ name }) => name === choice)),
 });
