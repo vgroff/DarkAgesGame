@@ -530,7 +530,7 @@ export class Settlement {
             throw Error("should be a variable modifier")
         }
         if (!(resource.name in this.localPriceModifiers)) {
-            this.localPriceModifiers[resource.name] = new Variable({startingValue:1})
+            this.localPriceModifiers[resource.name] = new Variable({name: `local price factor of ${resource.name}`, startingValue: 1})
         }
         this.localPriceModifiers[resource.name].addModifier(modifier)
         this.recalculatePrices();
@@ -543,10 +543,13 @@ export class Settlement {
         this.recalculatePrices();
     }
     recalculatePrices() {
+        const priceFactors = {};
         getDefaultBuildings().forEach(building => {
             this.idealPrices[building.outputResource.name] = building.getIdealisedPrice(this.localPriceModifiers);
+            priceFactors[building.outputResource.name] = building.getLocalPriceFactors(this.localPriceModifiers)
+                .filter(factor => factor.currentValue !== 1);
         })
-        this.market.setNewIdealPrices(this.idealPrices);
+        this.market.setNewIdealPrices(this.idealPrices, priceFactors);
     }
     getBuildings() {
         return this.otherBuildings.concat(this.resourceBuildings);

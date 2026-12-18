@@ -170,8 +170,8 @@ That is two processes; don't start many more, as the machine has run out of memo
 ### Price System
 
 `idealPrices` dict: maps resource name → idealised price from `DefaultBuildings`.
-`localPriceModifiers` dict: maps resource name → Variable with price multipliers.
-`recalculatePrices()` recomputes `idealPrices` and calls `market.setNewIdealPrices()`.
+`localPriceModifiers` dict: maps resource name → Variable "local price factor of X" with price multipliers (e.g. the harvest), made on first use.
+`recalculatePrices()` recomputes `idealPrices` and calls `market.setNewIdealPrices(idealPrices, priceFactors)`. `priceFactors` are the local price factors not equal to 1 in each ideal price (own and inputs, see `getLocalPriceFactors()`): the price tooltips show them after "ideal price: X" as "Including the local price factor of food".
 
 ### Army Strength & Military System
 
@@ -273,6 +273,7 @@ Input resource demand system:
 - `outputProductionRatio = localPriceModifier / outputResource.productionRatio`
 - `inputCost = sum(inputMultiplier × inputResource.defaultBuilding.getIdealisedPrice(...))`
 - Returns `outputProductionRatio + inputCost`
+`getLocalPriceFactors(localPriceModifiers)`: the price factor Variables of the output and, recursively, the inputs, each once.
 
 `changeOutputResource(newResource, destroyOld)`:
 - Removes supply from old resource storage, adds to new

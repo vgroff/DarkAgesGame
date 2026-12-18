@@ -372,6 +372,13 @@ export class ResourceBuilding extends Building {
         }
         return outputProductionRatio + inputCost;
     }
+    /** The local price factors (Variables) in getIdealisedPrice(): that of the output and those of the inputs, each once */
+    getLocalPriceFactors(localPriceModifiers) {
+        const own = localPriceModifiers[this.outputResource.name] ? [localPriceModifiers[this.outputResource.name]] : [];
+        const all = this.inputResources.reduce((prev, resource) =>
+            prev.concat(resource.resource.defaultBuilding.getLocalPriceFactors(localPriceModifiers)), own);
+        return [...new Set(all)];
+    }
     changeOutputResource(newResource, destroyOld) {
         const oldStorage = this.getStorage(this.outputResource);
         this.outputResource = newResource;

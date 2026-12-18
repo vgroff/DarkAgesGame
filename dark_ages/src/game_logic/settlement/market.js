@@ -148,12 +148,19 @@ export class Market {
             this.marketResources.map(mr => new VariableModifier({variable: mr.autoSellIncome, type: addition}))
         });
     }
-    setNewIdealPrices(idealPrices) {
+    /**
+     * @param {Object.<string, number>} idealPrices
+     * @param {Object.<string, Variable[]>} [priceFactors] the local price factors (e.g. the harvest) in each ideal price, shown in the price tooltips
+     */
+    setNewIdealPrices(idealPrices, priceFactors = {}) {
         this.idealPrices = idealPrices;
         this.marketResources.forEach(marketResource => {
-            marketResource.idealPrice = this.idealPrices[marketResource.resource.name];
-            marketResource.marketSellPrice.setNewBaseValue(this.idealPrices[marketResource.resource.name], `ideal price: ${roundNumber(this.idealPrices[marketResource.resource.name], 2)}`);
-            marketResource.marketBuyPrice.setNewBaseValue(this.idealPrices[marketResource.resource.name], `ideal price: ${roundNumber(this.idealPrices[marketResource.resource.name], 2)}`);
+            const name = marketResource.resource.name;
+            marketResource.idealPrice = this.idealPrices[name];
+            const explanations = [`ideal price: ${roundNumber(this.idealPrices[name], 2)}`].concat(
+                (priceFactors[name] || []).map(factor => ({ text: 'including the', variable: factor, textPriority: true })));
+            marketResource.marketSellPrice.setNewBaseValue(this.idealPrices[name], explanations);
+            marketResource.marketBuyPrice.setNewBaseValue(this.idealPrices[name], explanations);
         });
     }
     /** The market resource for this resource. Some can't be traded: then it's undefined. */
