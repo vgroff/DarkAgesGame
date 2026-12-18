@@ -49,11 +49,23 @@ export class ResourceStorage {
         this.wantedToday = new Variable({name: `${this.resource.name} that everyone wants today`, startingValue: 0}); // The allocator sets it
         // Building and upgrading may use what the screen shows, the stock at the end of today (open question 37). What the
         // stock at the start of the day can't pay is paid from what is added today, before anyone else uses it. See payToday()
-        this.owedToday = new Variable({name: `${this.resource.name} for building today, from what is added today`, startingValue: 0});
+        // What is still unpaid at the end of the day (fewer workers after building) is owed the next day, until it is paid.
+        this.owedToday = new Variable({name: `${this.resource.name} owed for building, paid first`, startingValue: 0});
         this.demand.variable.addModifier(new VariableModifier({variable: this.owedToday, type: addition}));
+        this.unpaidAtTheEnd = 0;
         if (props.gameClock) {
             props.gameClock.subscribe(() => {
-                if (this.owedToday.baseValue !== 0) this.owedToday.setNewBaseValue(0, 'paid yesterday');
+                // Just before the storages bank (sharing has stopped): the stock would go below 0 by what is not paid
+                this.unpaidAtTheEnd = this.owedToday.currentValue > 0
+                    ? Math.max(0, -(this.amount.baseValue + this.supply.variable.currentValue - this.demand.variable.currentValue)) : 0;
+                return true;
+            }, (bankingOrder.stopSharing + bankingOrder.storages) / 2, 'building costs not paid today');
+            props.gameClock.subscribe(() => {
+                if (this.owedToday.baseValue !== 0 || this.unpaidAtTheEnd !== 0) { // Also the same amount, for the new explanation
+                    this.owedToday.setNewBaseValue(this.unpaidAtTheEnd, this.unpaidAtTheEnd > 0
+                        ? [{ text: `not paid yesterday: ${roundNumber(this.unpaidAtTheEnd, 2)}, paid first from the stock and what is added today` }]
+                        : 'paid yesterday');
+                }
                 return true;
             }, bankingOrder.treasury, 'building costs paid'); // When all storages have banked it
         }
@@ -118,7 +130,7 @@ export class ResourceStorage {
     /**
      * Pays the cost of building or upgrading: from the stock at the start of the day, and what that can't pay from what
      * is added today (production, purchases), before anyone else uses it. Check getAvailableToBuild() first: if what is
-     * added today becomes less later on (fewer workers), the part that is missing is never paid.
+     * added today becomes less later on (fewer workers), the part that is missing is owed the next day, until it is paid.
      */
     payToday(amount, explanation) {
         const fromStock = this.oneOffDemand(amount, explanation);

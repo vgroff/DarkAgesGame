@@ -24,7 +24,8 @@ function readFlows(settlement, storage) {
         demands: [
             ...storage.demands.map(({ amount, taken }) => ({ variable: amount, amount: taken.currentValue })),
             // Building costs that the stock couldn't pay, paid from what is added today (ResourceStorage.payToday)
-            ...(storage.owedToday.currentValue > 0 ? [{ variable: storage.owedToday, amount: storage.owedToday.currentValue }] : []),
+            // What is not paid by the end of the day stays owed (unpaidAtTheEnd, set just before banking)
+            ...(storage.owedToday.currentValue > 0 ? [{ variable: storage.owedToday, amount: storage.owedToday.currentValue - storage.unpaidAtTheEnd }] : []),
         ],
         space: storage.resource.storageMultiplier ? storage.totalStorage.currentValue : Infinity,
         ...(marketResource && {

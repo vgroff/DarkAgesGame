@@ -295,6 +295,25 @@ describe('building and upgrading may use the stock on the screen, the stock at t
         expect([stock(wood), storage(wood).owedToday.currentValue, expected(wood)]).toEqual([2, 0, 7]);
     });
 
+    test('what is owed and not paid today, because fewer workers make it, is paid the next day, first', () => {
+        const { buildings: [farm, hut], storages, storage, stock, expected, clock } = makeYard();
+        farm.build(storages); // 2 wood from the stock, 3 owed from the 5 that the lumberjacks make today
+        hut.setNewFilledJobs(0); // Now nothing is made, and the 3 can't be paid today
+        expect([stock(wood), storage(wood).owedToday.currentValue, expected(wood)]).toEqual([0, 3, 0]);
+        clock.forceTick();
+        expect([stock(wood), storage(wood).owedToday.currentValue, expected(wood)]).toEqual([0, 3, 0]); // Still owed
+        expect(storage(wood).owedToday.explanations.map(({ text }) => text).join(' ')).toMatch(/not paid yesterday: 3/);
+        expect(farm.canBuild(storages)).toBe(false);
+        storage(wood).oneOffSupply(1, 'test'); // The stock pays first
+        expect([stock(wood), expected(wood)]).toEqual([1, 0]);
+        clock.forceTick();
+        expect([stock(wood), storage(wood).owedToday.currentValue]).toEqual([0, 2]);
+        hut.setNewFilledJobs(5); // And what is made
+        expect(expected(wood)).toBe(3);
+        clock.forceTick();
+        expect([stock(wood), storage(wood).owedToday.currentValue, expected(wood)]).toEqual([3, 0, 8]); // Paid, so free again
+    });
+
     test('what is used today counts too: enough at the start of the day is not enough, if the screen shows less', () => {
         const { buildings: [farm, , kiln], storages, stock, expected } = makeYard(2); // The kiln uses 1.8 of the wood
         expect(stock(wood)).toBe(2);

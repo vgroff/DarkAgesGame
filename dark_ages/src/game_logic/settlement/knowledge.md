@@ -395,7 +395,7 @@ Immediately reduces `amount.baseValue` by `amount`. Used for building costs and 
 
 Building and upgrading may use the stock at the end of today (`amount.currentValue`, what the screen shows), as long as that doesn't go below 0 (decided 2026-12-18, open question 37; testers saw "Wood 56, cost 50" refused). `payToday()` takes what it can from the stock at the start of the day (`oneOffDemand`), and adds the rest to `owedToday`. That is part of the storage's `demand`, so the stock on screen shows it, and it is taken off `stockAndOutsideSupply()`, so the allocator sees a negative amount: `shareOut()` pays it first from what the producers make, before any later round uses it. `startOfDay` (for the market's room to buy) is the stock less what is owed. At the tick, after the storages have banked, `owedToday` goes back to 0.
 
-If what is added today becomes less after building (fewer lumberjacks), the part of the debt that it no longer covers is never paid: the stock just ends at 0. Nothing stops that yet.
+If what is added today becomes less after building (fewer lumberjacks), the part of the debt that it no longer covers is not lost: just before the storages bank, `unpaidAtTheEnd` is how far the stock would go below 0, and after banking `owedToday` becomes that ("not paid yesterday: 3", in the tooltip of the stock's demand). The next day it is paid first, from the stock and then from what is added, until it is paid. So building never comes for free.
 
 ### `oneOffSupply(amount, explanation)`
 
