@@ -66,6 +66,15 @@ describe('upgrading a building', () => {
         expect(building.getUpgradeText(settlement.resourceStorages).join('\n')).toMatch(/need 34.266 more$/m);
     });
 
+    test('at size 0 it says that the upgrade is free, and what each size costs, instead of "Need 0"', () => {
+        const { settlement, building } = setUp();
+        building.forceNewSize(0);
+        const perSize = building.upgrades[0].newBuildCost.map(([resource, amount]) => `${amount} ${resource.name}`).join(', ');
+        const text = building.getUpgradeText(settlement.resourceStorages);
+        expect(text).toContain(`Free at size 0 (each size costs ${perSize})`);
+        expect(text.join('\n')).not.toMatch(/Need/);
+    });
+
     test('does nothing while the upgrade has not been researched', () => {
         const { settlement, building, getAmount, getState } = setUp();
         const before = [getState(), getAmount(Resources.stoneBricks)];

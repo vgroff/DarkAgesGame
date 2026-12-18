@@ -282,7 +282,7 @@ Input resource demand system:
 
 ### `BuildingUpgrade`
 
-- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit). So an upgrade at size 0 is free, which is intended: every size built after it costs the upgraded price
+- `canUpgrade(resourceStorages, building)`: checks `unlocked`, not already upgraded, and resource costs (per size unit). So an upgrade at size 0 is free, which is intended: every size built after it costs the upgraded price. `upgradeText()` then says "Free at size 0 (each size costs ...)" instead of "Need 0 ..."
 - `upgrade(resourceStorages, building)`: deducts resources, activates all `changes`, saves the old `buildInputs` and `displayName`
 - `downgrade(resourceStorages, building)`: deactivates all `changes`, restores the old `buildInputs` and `displayName`
 

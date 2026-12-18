@@ -222,7 +222,11 @@ export class BuildingUpgrade {
     }
     upgradeText(resourceStorages, building) {
         let upgradeText = this.changes.map(upgrade => upgrade.getText(building));
-        for (const buildCost of this.newBuildCost) {
+        if (building.size.currentValue === 0 && this.newBuildCost.length > 0) {
+            // The cost is per size, so nothing at size 0 (decided, open question 4)
+            upgradeText.push(`Free at size 0 (each size costs ${this.newBuildCost.map(([resource, amount]) => `${roundNumber(amount)} ${resource.name}`).join(', ')})`);
+        }
+        for (const buildCost of building.size.currentValue === 0 ? [] : this.newBuildCost) {
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
             let resourceText = `Need ${roundNumber(amountNeeded)} ${buildCost[0].name}`
