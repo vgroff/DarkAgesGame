@@ -108,7 +108,7 @@ describe('The first day', () => {
         tick(game);
         expect(getMood(game)).toEqual(full);
 
-        tick(game);
+        // Day 2 (the clock at 1): a raid on day 2 used to take happiness from 0.8 to 0.01 at once
         const before = getMood(game);
         setRations(game, 0);
         getMood(game).forEach((value, i) => {

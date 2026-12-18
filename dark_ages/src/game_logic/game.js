@@ -268,18 +268,24 @@ class Game {
         };
         this.gameClock.subscribe(snapTrendsOnDayOne, 1000, 'day 1: snap trending on tick');
 
-        // Day 2: remove snap subscriptions and population freeze modifiers
-        const restoreOnDayTwo = () => {
-            if (this.gameClock.currentValue !== 2) return;
-            Logger.debug('Day 2: removing day-1 snap subscriptions and population freeze');
-            this.gameClock.unsubscribe(restoreOnDayTwo);
+        // The first tick (the clock goes from 0 to 1, which the player sees as day 2): after the last snap above, happiness
+        // and health trend again. Before, this waited for tick 2, so on day 2 an event (a raid) still snapped them at once.
+        const stopSnapping = () => {
+            if (this.gameClock.currentValue !== 1) return;
+            this.gameClock.unsubscribe(stopSnapping);
             this.gameClock.unsubscribe(snapTrendsOnDayOne);
-
-            // Remove direct snap subscriptions from happiness/health
             snapSubs.forEach(({ happiness, health, snapHappiness, snapHealth }) => {
                 happiness.unsubscribe(snapHappiness);
                 health.unsubscribe(snapHealth);
             });
+        };
+        this.gameClock.subscribe(stopSnapping, 999, 'day 2: stop snapping happiness and health');
+
+        // Tick 2: remove the population freeze modifiers
+        const restoreOnDayTwo = () => {
+            if (this.gameClock.currentValue !== 2) return;
+            Logger.debug('Tick 2: removing the population freeze');
+            this.gameClock.unsubscribe(restoreOnDayTwo);
 
             // Remove population freeze modifiers
             popFreezeModifiers.forEach(({ settlement, modMin, modMax }) => {
@@ -287,7 +293,7 @@ class Game {
                 settlement.populationSizeChange.removeModifier(modMax);
             });
         };
-        this.gameClock.subscribe(restoreOnDayTwo, 999, 'day 2: remove snap subs and pop freeze');
+        this.gameClock.subscribe(restoreOnDayTwo, 999, 'tick 2: remove pop freeze');
     }
 
     // Each faction has its own treasury. These are the ones the player sees.

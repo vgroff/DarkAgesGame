@@ -124,11 +124,13 @@ Constructor signature: `constructor(scenario, startNumbers = [])` — `scenario`
 ### Day-1 Behaviour
 Several subscriptions and modifiers are added unconditionally at construction time (regardless of scenario):
 
-**Direct snap subscriptions on `happiness` and `health`**: For each settlement, a callback is subscribed directly to `s.happiness` and `s.health` at priority 1000. Whenever either variable recalculates (triggered by any modifier change — rationing, workers, events, etc.), the callback calls `forceResetTrend()` to snap `trendingValueAtTurnStart` to the new target immediately. This means any UI change the player makes before pressing Play is reflected instantly in the displayed health/happiness values, as if the settlement had always been in that state. A re-entrancy guard (`snappingHappiness` / `snappingHealth` boolean flags) prevents `forceResetTrend()` from re-triggering itself. Both subscriptions are removed on day 2.
+**Direct snap subscriptions on `happiness` and `health`**: For each settlement, a callback is subscribed directly to `s.happiness` and `s.health` at priority 1000. Whenever either variable recalculates (triggered by any modifier change — rationing, workers, events, etc.), the callback calls `forceResetTrend()` to snap `trendingValueAtTurnStart` to the new target immediately. This means any UI change the player makes before pressing Play is reflected instantly in the displayed health/happiness values, as if the settlement had always been in that state. A re-entrancy guard (`snappingHappiness` / `snappingHealth` boolean flags) prevents `forceResetTrend()` from re-triggering itself. Both subscriptions are removed on the first tick (`stopSnapping`), which is day 2 for the player: the clock starts at 0, shown as day 1. (They used to stay until tick 2, so an event on day 2, such as a raid, still made happiness and health jump.)
 
 **Priority 1000 — `snapTrendsOnDayOne`** (timer subscription): fires on tick 1 only. Calls `forceResetTrend()` on all settlements' `happiness` and `health` after all supply/demand calculations have run for the first tick.
 
-**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, `snapTrendsOnDayOne`, and all direct snap subscriptions from `happiness`/`health`. Also removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
+**Priority 999 — `stopSnapping`** (timer subscription): fires on tick 1 only, after `snapTrendsOnDayOne`, then unsubscribes itself, `snapTrendsOnDayOne`, and the direct snap subscriptions from `happiness`/`health`.
+
+**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, and removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
 
 **Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 2.
 
