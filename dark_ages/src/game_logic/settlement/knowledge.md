@@ -324,12 +324,12 @@ Input resource demand system:
 
 - Subscribes to `size`, `filledJobs`, `totalJobs`, `totalProduction` (for ResourceBuildings)
 - Shows building name with filled/total jobs or passive production or size
-- Tooltip shows output resource, production per worker, input requirements, alerts
+- Tooltip shows output resource, production per worker, input requirements, alerts. The production in it is called just "production" (`{ variable, label }` item of `CustomTooltip`), not "Wooden Huts' Wooden Huts production" (open question 75); elsewhere, where the building isn't said, the Variable keeps its full name
 - Buttons: +/- workers (ResourceBuilding only), Build, Demolish, Upgrade, Downgrade
 - No buttons for non-player settlements (`isPlayerOwned` prop). Use the `disabled` prop to disable a button: `variant="disabled"` only changes how it looks
-- **Resource change rate**: `SettlementComponent` passes `outputStorage` prop (the `ResourceStorage` for the building's output resource) to `BuildingComponent`. `childRender()` reads `outputStorage.cumulates` to decide display mode:
-  - **Accumulating resources** (`cumulates: true`): shows `CumulatorComponent` in `deltaOnly` mode with a `deltaLabel` of `"{icon} daily change: "` — e.g. `🌾 daily change: +2.4`. Green for positive, red for negative.
-  - **Flow/non-accumulating resources** (`cumulates: false`, e.g. housing, roads, religion, entertainment, tools): shows `"{icon} excess: "` label (styled span) followed by `VariableComponent` for the excess value. Both the label and value are colored green if > 0 (surplus), red if = 0 (none).
+- **Own production and stock change** (open question 52, both on the row, labelled): `SettlementComponent` passes `outputStorage` prop (the `ResourceStorage` for the building's output resource) to `BuildingComponent`. A building with workers first shows its own production, "Production: 12.3" (`totalProduction`). Testers read the stock's change as the building's output, as the farm and the hunting cabin both showed "-17.1". `childRender()` reads `outputStorage.cumulates` to decide how to show the stock:
+  - **Accumulating resources** (`cumulates: true`): shows `CumulatorComponent` in `deltaOnly` mode with a `deltaLabel` of `"{icon} {good} stock, daily change: "` — e.g. `🌾 food stock, daily change: +2.4`. Green for positive, red for negative.
+  - **Flow/non-accumulating resources** (`cumulates: false`, e.g. housing, roads, religion, entertainment, tools): shows `"{icon} {good} excess: "` label (styled span) followed by `VariableComponent` for the excess value. Both the label and value are colored green if > 0 (surplus), red if = 0 (none).
 
 ### Known Issues
 

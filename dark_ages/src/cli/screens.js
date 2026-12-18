@@ -99,15 +99,13 @@ function getBuildingProps(game, settlement, building) {
 }
 
 /**
- * One line per building: what its card shows, then its own production and its size, which are in the card's tooltip.
- * The card shows the daily change of the whole stock of its good, the same for all buildings that make it.
+ * One line per building: what its card shows, then its size, which is in the card's tooltip. The card shows the
+ * building's own production, and the daily change of the whole stock of its good, the same for all buildings that make it.
  */
 function showBuildingLine(game, settlement, building) {
     const { text } = readScreen(BuildingComponent, getBuildingProps(game, settlement, building));
     const card = inLine(text, ' · ').replace(/^\W+/u, ''); // Without the icon
-    // Without the Variable's name, which is that of the first kind of building: "Mud Huts production" for Wooden Huts
-    const production = building instanceof ResourceBuilding ? [`own production: ${showVariable(building.totalProduction, { showName: false })}`] : [];
-    return [card, ...production, showVariable(building.size)].join(' · ');
+    return [card, showVariable(building.size)].join(' · ');
 }
 
 /** The name to type for a building, where it isn't its name: the Mountains have a second coal mine */
@@ -272,7 +270,7 @@ export function showStatus(game) {
         showTopBar(game),
         showSettlementHeader(settlement),
         showPopulation(settlement),
-        section('Buildings (workers/jobs, the daily change of the whole stock of their good, their own production, size):', showBuildings(game, settlement)),
+        section('Buildings (workers/jobs, their own production, the daily change of the whole stock of their good, size):', showBuildings(game, settlement)),
         section('Rations:', showRations(game, settlement) || 'none'),
         section('Stock:', showStock(settlement)),
         section('Market:', showMarket(game, settlement)),

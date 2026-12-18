@@ -438,7 +438,8 @@ export class BuildingComponent extends UIBase {
     childRender() {
         this.building = this.props.building;
         const { size, filledJobs, totalJobs, totalProduction } = this.building;
-        const toolTipVars = this.building instanceof ResourceBuilding ? [size, filledJobs, totalJobs, totalProduction] : [size];
+        // On its own row, its production is just "production": the Variable's name repeats the building (open question 75)
+        const toolTipVars = this.building instanceof ResourceBuilding ? [size, filledJobs, totalJobs, { variable: totalProduction, label: 'production' }] : [size];
         const theme = this.context;
         const c = theme ? theme.colors : null;
 
@@ -536,20 +537,22 @@ export class BuildingComponent extends UIBase {
         };
         const buildingIcon = BUILDING_ICONS[titleCase(this.building.displayName)] || '';
 
-        // Resource change rate display — shown when outputStorage prop is provided.
-        // For accumulating resources (Cumulator): shows "🌾 daily change: +N" label.
-        // For flow/non-accumulating resources (cumulates:false): shows excess colored green (>0) or red (=0).
+        // Shown when the outputStorage prop is provided: the building's own production (if it has workers), and then the
+        // whole stock of its good, which other buildings can make or use too (open question 52: both, clearly labelled).
+        // For accumulating resources (Cumulator): "🌾 food stock, daily change: +N".
+        // For flow/non-accumulating resources (cumulates:false): the excess, green (>0) or red (=0).
         const outputStorage = this.props.outputStorage;
         let changeDisplay = null;
+        const productionDisplay = outputStorage && this.building instanceof ResourceBuilding && this.building.sizeJobsMultiplier ? (
+            <div style={{ marginTop: '2px', fontSize: '12px' }}>
+                <VariableComponent variable={totalProduction} label="production" showOwner={false}
+                    description={`What this ${this.building.displayName} makes a day, by itself`} />
+            </div>
+        ) : null;
         if (outputStorage && outputStorage.amount) {
             const resourceIcon = outputStorage.resource.icon || '';
             if (outputStorage.cumulates) {
-                // Accumulating resource: show delta with "daily change:" label
-                const expectedChange = outputStorage.amount.expectedChange
-                    ? roundNumber(parseFloat(outputStorage.amount.expectedChange.toFixed(3)), 3)
-                    : 0;
-                const changeColor = expectedChange > 0 ? '#2e7d32' : expectedChange < 0 ? '#c62828' : undefined;
-                const changeText = expectedChange > 0 ? `+${expectedChange}` : `${expectedChange}`;
+                // Accumulating resource: the change of the whole stock
                 changeDisplay = (
                     <div style={{ marginTop: '2px' }}>
                         <CumulatorComponent
@@ -558,7 +561,7 @@ export class BuildingComponent extends UIBase {
                             showChange={true}
                             showMax={false}
                             deltaOnly={true}
-                            deltaLabel={`${resourceIcon} daily change: `}
+                            deltaLabel={`${resourceIcon} ${outputStorage.resource.name} stock, daily change: `}
                         />
                     </div>
                 );
@@ -568,7 +571,7 @@ export class BuildingComponent extends UIBase {
                 const excessColor = excessVal > 0 ? '#2e7d32' : '#c62828';
                 changeDisplay = (
                     <div style={{ marginTop: '2px', fontSize: '11px', fontStyle: 'italic', color: excessColor }}>
-                        <span>{resourceIcon} excess: </span>
+                        <span>{resourceIcon} {outputStorage.resource.name} excess: </span>
                         <VariableComponent
                             variable={outputStorage.amount}
                             showName={false}
@@ -588,6 +591,7 @@ export class BuildingComponent extends UIBase {
                         {buildingIcon} {titleCase(this.building.displayName)} {this.building.sizeJobsMultiplier ? <span>{this.building.filledJobs.currentValue}/{this.building.totalJobs.currentValue}</span> : this.building.passiveProduction ? this.building.passiveProduction.currentValue : this.building.size.currentValue}
                     </span>
                 </CustomTooltip>
+                {productionDisplay}
                 {changeDisplay}
             </Grid>
             {this.props.addWorkers && this.props.isPlayerOwned ?

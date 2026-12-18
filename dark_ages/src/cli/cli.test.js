@@ -111,7 +111,7 @@ test('screens and help show what the player would see', () => {
 
 test('actions say what really happened, and the market can be stopped', () => {
     expectOk('new --seed 3 --scenario test');
-    expectOk('status', /Farm \d+\/\d+ · 🌾 daily change: \S+ · own production: [\d.]+ · Building size: \d+/);
+    expectOk('status', /Farm \d+\/\d+ · Production: [\d.]+ · 🌾 food stock, daily change: \S+ · Building size: \d+/);
     expect(play('buildings').output).not.toMatch(/\(Mud Huts\)/);
     // Nobody is unemployed, so only the one who leaves the hunting cabin can go to the farm
     expectOk('assign hunting -1', /^Done\. Hunting cabin has 2\/3 workers now\./);

@@ -225,13 +225,57 @@ describe('BuildingComponent', () => {
         fireEvent.click(screen.getByText(label));
         expect(callback).toHaveBeenCalledTimes(1);
     });
+
+    const rowOf = (settlement, building) => {
+        const outputStorage = settlement.resourceStorages.find(storage => storage.resource === building.outputResource);
+        return render(<BuildingComponent building={building} outputStorage={outputStorage} isPlayerOwned={true} addWorkers={() => {}} buildText={[]} upgradeText={[]} />);
+    };
+
+    test('a row shows the building\'s own production and, apart from it, the daily change of the whole stock (open question 52)', () => {
+        const { settlement } = setUp();
+        const farm = settlement.getBuildingByName('farm');
+        const cabin = settlement.getBuildingByName(HuntingCabin.name);
+        cabin.forceNewSize(1);
+        cabin.setNewFilledJobs(2);
+        const texts = [farm, cabin].map(building => {
+            const { container, unmount } = rowOf(settlement, building);
+            const text = container.textContent;
+            unmount();
+            return text;
+        });
+        texts.forEach((text, i) => {
+            const own = [farm, cabin][i].totalProduction.currentValue;
+            expect(own).toBeGreaterThan(0);
+            expect(text).toContain(`Production: ${roundNumber(own, 2)}`);
+        });
+        // The same stock for both
+        const changes = texts.map(text => text.match(/food stock, daily change: ([+-]?[\d.]+)/)[1]);
+        expect(changes[0]).toBe(changes[1]);
+        expect(farm.totalProduction.currentValue).not.toBeCloseTo(cabin.totalProduction.currentValue);
+    });
+
+    test('its tooltip calls the production just "production", not "Wooden Huts\' Wooden Huts production" (open question 75)', async () => {
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {}); // MUI complains about tooltips in tests
+        const { settlement } = setUp();
+        const housing = settlement.getBuildingByName(Housing.name);
+        housing.upgrade(settlement.resourceStorages, true);
+        rowOf(settlement, housing);
+        fireEvent.mouseOver(screen.getByText(/Wooden Huts/));
+        const tooltip = await screen.findByRole('tooltip');
+        expect(tooltip).toHaveTextContent(/Production: \d/);
+        expect(tooltip).toHaveTextContent(/Wooden Huts' building size/); // The others keep their names
+        expect(tooltip).not.toHaveTextContent(/Wooden Huts production/);
+        // Where the building isn't said already, the full name stays
+        expect(housing.totalProduction.name).toBe('Wooden Huts production');
+        error.mockRestore();
+    });
 });
 
 describe('building and upgrading may use the stock on the screen, the stock at the end of today (open question 37)', () => {
     const { makeWorkshop } = require('./resourceTestHelpers');
     const { CharcoalKiln, ConstructionSite, Farm, LumberjacksHut } = require('./building');
     const { wood, labourTime } = Resources;
-    /** 10 wood and 5 labour time in stock; lumberjacks make 15 wood a day, and a kiln uses `kilnWood` */
+    /** 2 wood and 10 labour time in stock; 5 lumberjacks make 5 wood a day, and each worker of the kiln uses 0.9 */
     const makeYard = (kilnWorkers = 0) => makeWorkshop({
         buildings: [[Farm, 0], [LumberjacksHut, 5], [CharcoalKiln, kilnWorkers], [ConstructionSite, 0]],
         stock: { wood: 2, labourTime: 10 },

@@ -308,6 +308,8 @@ export const CustomTooltip = (props) => {
         props.items.map((item, i) => {
             if (item instanceof Variable) {
                 return <span key={i}><VariableComponent variable={item}/><br /></span>
+            } else if (item.variable instanceof Variable) { // { variable, label }: a Variable with a shorter name, see VariableComponent
+                return <span key={i}><VariableComponent variable={item.variable} label={item.label}/><br /></span>
             } else if (typeof(item) === 'string') {
                 return <span key={i} style={{fontStyle: 'italics'}}>{item}<br /></span>
             } else if (item.text) {
