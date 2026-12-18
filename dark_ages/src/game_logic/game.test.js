@@ -8,7 +8,7 @@
 import { getAllowedReligions, TrinketTraits } from './character';
 import { BanditRaid } from './events';
 import Game from './game';
-import { DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, SCENARIO_LIST, SCENARIOS, TERRAIN_OPTIONS } from './scenarios';
+import { DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, SCENARIO_LIST, SCENARIOS, TERRAIN_OPTIONS, TUTORIAL_STARTING_RATION } from './scenarios';
 import { Farm, Housing, Library, Quarry } from './settlement/building';
 import { Resources } from './settlement/resource';
 import { UnlockBuildingBonus, UnlockBuildingUpgradeBonus } from './settlement/bonus';
@@ -340,6 +340,24 @@ describe('Scenario fields', () => {
         });
         expect(new Set(getQualities(true)).size).toBe(1);
         expect(new Set(getQualities(false)).size).toBeGreaterThan(1);
+    });
+
+    test('the starting rations are set as the player would set them, and the others stay full', () => {
+        const getRations = game => Object.fromEntries(game.settlements[0].rationResources.map((resource, i) => [resource.name, game.settlements[0].rationsDemanded[i].currentValue]));
+        const normal = getRations(makeGame());
+        expect(Object.values(normal).every(ration => ration === 1)).toBe(true);
+        const game = makeGame({ startingRations: { [Resources.food.name]: 0.6, [Resources.coal.name]: 0.75 } });
+        expect(getRations(game)).toEqual({ ...normal, [Resources.food.name]: 0.6, [Resources.coal.name]: 0.75 });
+        const [settlement] = game.settlements;
+        expect(settlement.happiness.currentValue).toBeLessThan(makeGame().settlements[0].happiness.currentValue); // Day 1 follows at once
+        makeGame({ startingRations: { manna: 0.5 } });
+        expectWarning('manna');
+    });
+
+    test('the bandit scenario starts at the rations of the tutorial (question 69)', () => {
+        expect(TUTORIAL_STARTING_RATION).toBe(0.6);
+        expect(SCENARIOS.banditRaid.startingRations).toEqual({ [Resources.food.name]: 0.6, [Resources.coal.name]: 0.6 });
+        expect(SCENARIOS.testScenario.startingRations).toBeUndefined();
     });
 
     test('an unknown name is only a warning, and the rest still happens', () => {

@@ -601,6 +601,19 @@ class Game {
                 Logger.debug('Scenario: set starting labour time', { amount: scenario.startingLabourTime });
             }
         }
+
+        // ── 14. Starting rations ───────────────────────────────────────────────
+        // The ration of a good, as the player sets it (1 is a full ration), e.g. the tutorial's rations in the bandit scenario
+        if (scenario.startingRations) {
+            for (const [resourceName, ration] of Object.entries(scenario.startingRations)) {
+                const index = playerSettlement.rationResources.findIndex(resource => resource.name === resourceName);
+                if (index === -1) {
+                    console.warn(`[Scenario] Unknown ration: "${resourceName}"`);
+                    continue;
+                }
+                playerSettlement.rationsDemanded[index].setNewBaseValue(ration, `scenario starting ration: ${ration}`);
+            }
+        }
     }
 
     initEvents() {
