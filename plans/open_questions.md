@@ -236,3 +236,10 @@ Summary: `plans/playtesting/round2/results.md`. Three testers (war and raids, ma
     *Suggestion: keep both.* - yes, keep both
 75. **"Wooden Huts' Wooden Huts production"**: with the names the player sees, the building rows repeat the name, as "farm's farm production" always did.
     *Suggestion: call it "production" on the building's own row. (A text change: I'll do it unless you say no.)* - yes, do it
+
+## New, from building the answers (18 December, day)
+
+All the answers except the AI's (48-50, waiting for the training PC) are built and merged: 1431 tests pass, browser OK.
+
+76. **Rebellion support and culture traits.** Byzantine "incessant infighting" (×1.5) and Germanic "barracks emperors" (×2) multiply rebellion support. Now that it can be negative (29), they also make the total fall 1.5 or 2 times faster in good times, which rewards those cultures.
+    *Suggestion: they multiply only the rise: a separate decay line (−support while positive) that the traits don't touch.*
