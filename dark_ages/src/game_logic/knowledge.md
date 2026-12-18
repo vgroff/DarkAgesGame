@@ -98,7 +98,7 @@ Arguments are the game's own objects, not their names. All actions:
 - `this._scenario` — the scenario config object passed to the constructor (or `null`)
 - `this.npcCharacter` — the first leader of the NPC settlement. After a rebellion there it no longer leads anything
 - NPC auto-research: once a year, the faction of whoever leads the NPC settlement (`settlements[1]`) now buys the cheapest research it can. Not when the player leads it
-- `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`)
+- `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`). `this.warningMessages` keeps the message of each. When a warning is gone while its message is still unread (moving workers in two steps: "3 unemployed workers" when nobody is), `updateWarnings()` takes the message back from `gameMessages` (it stays in the log) and forgets that it was shown, so it comes again if the warning does. The food shortage warning needs the food ration to be below half of the ideal *and* below the ration the player chose: a low ration that was chosen with food in store is no shortage
 - `this.isGameOver` — boolean; set to `true` when player loses all settlements
 - `this.tradeAgreements` — array of active `TradeAgreement` instances (max 2)
 

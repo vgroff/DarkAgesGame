@@ -67,6 +67,7 @@ class Game {
         this.gameMessages = [];
         this.messageLog = []; // Permanent log — messages are never removed from here
         this.warningsShown = new Set(); // Tracks which first-time warnings have been shown
+        this.warningMessages = new Map(); // The message of each warning in warningsShown, to take it back while unread, see warnings.js
         this.isGameOver = false;
 
         // Determine starting population from scenario (default 37)

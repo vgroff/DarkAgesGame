@@ -12,6 +12,7 @@ import { DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, SCENARIO_LIST, SCENARIOS,
 import { Farm, Housing, Library, Quarry } from './settlement/building';
 import { Resources } from './settlement/resource';
 import { UnlockBuildingBonus, UnlockBuildingUpgradeBonus } from './settlement/bonus';
+import { updateWarnings } from './warnings';
 import * as terrains from './settlement/terrain';
 import { setUpEnvironment, setValue, withSeededRandom } from './settlement/resourceTestHelpers';
 
@@ -39,6 +40,40 @@ describe('Messages', () => {
         game.messageRead(); // Nothing left
         expect(game.gameMessages).toEqual([]);
         expect(game.messageLog).toEqual(expect.arrayContaining([{ text: 'first', day: 0 }, { text: 'second', day: 1 }]));
+    });
+
+    test('a warning that is gone before it was read is taken back, and comes again if the warning does', () => {
+        const game = makeGame();
+        game.gameMessages = [];
+        const [settlement] = game.settlements;
+        const farm = getBuilding(game, Farm);
+        settlement.addWorkersToBuilding(farm, -3);
+        updateWarnings(game);
+        expect(game.gameMessages).toEqual([`Warning: ${settlement.name} has 3 unemployed workers.`]);
+        settlement.addWorkersToBuilding(farm, 3);
+        expect(updateWarnings(game)).toEqual([]);
+        expect(game.gameMessages).toEqual([]);
+        expect(game.messageLog.map(({ text }) => text)).toContain(`Warning: ${settlement.name} has 3 unemployed workers.`);
+        settlement.addWorkersToBuilding(farm, -1);
+        updateWarnings(game);
+        game.messageRead();
+        settlement.addWorkersToBuilding(farm, 1);
+        settlement.addWorkersToBuilding(farm, -2);
+        updateWarnings(game);
+        expect(game.gameMessages).toEqual([]); // Only the first time, once it has been read
+    });
+
+    test('a food shortage is a ration below half that the stock can\'t give, not a low ration that was chosen', () => {
+        const game = makeGame();
+        game.gameMessages = [];
+        const [settlement] = game.settlements;
+        const [food] = settlement.rationsDemanded;
+        const isShortage = () => updateWarnings(game).some(({ text }) => text.includes('food shortage'));
+        setValue(food, 0.4);
+        expect(isShortage()).toBe(false);
+        getStock(game, Resources.food).setNewBaseValue(0, 'test');
+        settlement.resourceBuildings.filter(({ outputResource }) => outputResource === Resources.food).forEach(building => building.setNewFilledJobs(0));
+        expect(isShortage()).toBe(true);
     });
 });
 
