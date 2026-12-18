@@ -21,7 +21,11 @@ function readFlows(settlement, storage) {
     const marketResource = settlement.market.marketResources.find(({ resource }) => resource === storage.resource);
     return {
         supplies: storage.supply.variable.modifiers.map(({ variable }) => ({ variable, amount: variable.currentValue })),
-        demands: storage.demands.map(({ amount, taken }) => ({ variable: amount, amount: taken.currentValue })),
+        demands: [
+            ...storage.demands.map(({ amount, taken }) => ({ variable: amount, amount: taken.currentValue })),
+            // Building costs that the stock couldn't pay, paid from what is added today (ResourceStorage.payToday)
+            ...(storage.owedToday.currentValue > 0 ? [{ variable: storage.owedToday, amount: storage.owedToday.currentValue }] : []),
+        ],
         space: storage.resource.storageMultiplier ? storage.totalStorage.currentValue : Infinity,
         ...(marketResource && {
             trade: marketResource.netIncome.currentValue,
@@ -110,6 +114,7 @@ export function takeSnapshot(game, { variables }) {
         values: new Map(variables.map(variable => [variable, { base: variable.baseValue, current: variable.currentValue }])),
         other: readOtherState(game),
         messageCount: game.messageLog.length,
+        owed: new Map(game.settlements[0].resourceStorages.map(storage => [storage.amount, storage.owedToday.currentValue])),
     };
 }
 
@@ -268,7 +273,7 @@ export function readPromisedChanges(lines) {
     const changes = {};
     const add = (name, change) => { changes[name] = (changes[name] || 0) + change; };
     for (const line of lines.map(line => String(line).trim())) {
-        const cost = line.match(/^(?:Costs|Need) ([\d.]+) ([^,]+)/);
+        const cost = line.match(/^(?:Costs|Need) ([\d.]+) ([^,(]+)/); // Not "(3 of it from what is added today)"
         if (cost) add(cost[2].trim(), -Number(cost[1]));
         const goldCost = line.match(/costs ([\d.]+) gold/);
         if (goldCost) add('gold', -Number(goldCost[1]));
@@ -340,7 +345,10 @@ function checkPromisedChanges(game, before, { name: actionName, changes: textCha
     for (const [name, variable] of stocks) {
         if (changes[name] === null) continue; // The text says that it changes, but not exactly how much
         const { base, current } = before.values.get(variable);
-        const actual = variable.baseValue - base;
+        // A building cost that the stock can't pay is owed, and paid from what is added today (ResourceStorage.payToday)
+        const owedNow = settlement.resourceStorages.find(storage => storage.amount === variable);
+        const owed = owedNow ? owedNow.owedToday.currentValue - (before.owed.get(variable) || 0) : 0;
+        const actual = variable.baseValue - base - owed;
         const promised = changes[name] || 0;
         const growth = name === 'population' ? current - base : 0;
         if (!isClose(actual, promised, 1e-3, 5e-3)) {
