@@ -135,6 +135,7 @@ export class Market {
                 marketSellPrice,
                 marketBuyPrice,
                 buyProp,
+                isBankrupt: () => props.bankrupt.currentValue > 0, // Why buyProp can be less than chosen, see whyLessBought()
                 desiredBuyAmount,
                 roomToBuy,
                 wantedBuyAmount,
@@ -228,6 +229,12 @@ export class Market {
 
 
 
+/** Why less is bought than was chosen: bankruptcy, or the market amount factor, which the trade factor sets (e.g. a blizzard) */
+function whyLessBought({ buyProp, isBankrupt }) {
+    if (isBankrupt()) return 'paused while bankrupt';
+    return `at most ${roundNumber(buyProp.max.currentValue, 2)} now: the ${buyProp.max.name}, from the trade factor`;
+}
+
 export class MarketResourceComponent extends UIBase {
     constructor(props){
         super(props);
@@ -272,7 +279,7 @@ export class MarketResourceComponent extends UIBase {
             </span>}
             {buying && <span>
                 <VariableComponent variable={mr.buyProp} showMax={true} description="How much you want to buy each day, per inhabitant. At most the market amount factor. Nothing is bought while you are bankrupt." />
-                {mr.buyProp.currentValue < mr.buyProp.baseValue && <span style={{color: 'grey'}}> ({roundNumber(mr.buyProp.baseValue, 2)} chosen, paused while bankrupt)</span>}<br/>
+                {mr.buyProp.currentValue < mr.buyProp.baseValue && <span style={{color: 'grey'}}> ({roundNumber(mr.buyProp.baseValue, 2)} chosen, {whyLessBought(mr)})</span>}<br/>
                 <VariableComponent variable={mr.buyAmount} description="Units bought per day: only what fits in the storage, and only what the gold of the treasury and today's sales can pay." /><br/>
                 {mr.shareOfPurchasesPaid.currentValue < 1 && mr.buyProp.currentValue > 0 && <span><VariableComponent variable={mr.shareOfPurchasesPaid} style={{color: lossColor}}
                     description="The gold is not enough for all purchases: each gets this part of what you want, and the rest waits until there is gold. You can't spend past 0." /><br/></span>}
