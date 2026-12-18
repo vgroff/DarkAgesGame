@@ -88,4 +88,4 @@ of Wooden Huts, "Roads's filled jobs", the fire's "Decrease size of Mud Huts"); 
 "GeneralProductivity bonus" (the default name in `settlement/bonus.js`); "need 290.3560000000001 more" (unrounded in
 `building.js` `upgradeText`).
 
-Not done yet: stopping `advance` at a new season, as the testers asked. That is open question 38.
+`advance` stops at a new season (open question 38): "Stopped: winter began (coal ×1.5)." If the new season comes on the last day asked for, it is said without "Stopped". The top bar (the HUD) says when the next one comes.
