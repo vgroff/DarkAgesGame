@@ -289,13 +289,17 @@ describe('rations and the market', () => {
         const getTrade = () => [buyProp.currentValue, desiredSellProp.currentValue];
         expectAllowed('buy', { ...args, amount: 0.1 });
         expect(getTrade()).toEqual([0.1, 0]);
-        expectAllowed('sell', { ...args, amount: 0.2 }); // First stops buying
+        expectAllowed('sell', { ...args, amount: 0.2 }); // First stops buying, then sells the rest
+        expect(getTrade()).toEqual([0, 0.1]);
+        expectAllowed('buy', { ...args, amount: 0.25 }); // And back
+        expect(getTrade()).toEqual([0.15, 0]);
+        expectAllowed('sell', { ...args, amount: 0.15 }); // Exactly to 0
         expect(getTrade()).toEqual([0, 0]);
         expectAllowed('sell', { ...args, amount: 100 });
         expect(desiredSellProp.currentValue).toBe(player.market.marketAmountFactor.currentValue);
         expectRefused('sell', { ...args, amount: 0.1 }, /can't sell more than/, getTrade);
-        expectAllowed('buy', { ...args, amount: 100 });
-        expectAllowed('buy', { ...args, amount: 100 });
+        expectAllowed('buy', { ...args, amount: 100 }); // Crosses over all the way to the most it can buy
+        expect(buyProp.currentValue).toBe(player.market.marketAmountFactor.currentValue);
         expectRefused('buy', { ...args, amount: 0.1 }, /can't buy more than/, getTrade);
         expectRefused('buy', { ...args, amount: -1 }, /above 0/, getTrade);
         expectRefused('sell', { ...args, amount: NaN }, /above 0/, getTrade);
@@ -313,7 +317,7 @@ describe('rations and the market', () => {
         expectAllowed('sell', args);
         expectAllowed('sell', args);
         expect(getChoices()).toEqual([0, 0.1]);
-        expectAllowed('buy', args); // Sells less
+        expectAllowed('buy', { ...args, amount: 0.3 }); // Sells less, but stops at 0: it can't buy
         expect(getChoices()).toEqual([0, 0]);
         expectRefused('buy', args, /bankrupt/, getChoices);
     });

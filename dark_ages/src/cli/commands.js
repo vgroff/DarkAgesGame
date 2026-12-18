@@ -113,7 +113,7 @@ export const ACTIONS = {
     ...Object.fromEntries(['buy', 'sell'].map(type => [type, {
         usage: `${type} <good> <amount>, or: ${type} <good> 0`,
         help: `${titleCase(type)} more on the market each day, per inhabitant (one click of the ${titleCase(type)} button is 0.01). `
-            + (type === 'buy' ? 'Buying more first sells less, if you sell this. ' : 'Selling more first buys less, if you buy this. ')
+            + (type === 'buy' ? 'Buying more first sells less, if you sell this, and what is left of the amount is bought: "buy coal 0.3" while selling 0.1 buys 0.2. ' : 'Selling more first buys less, if you buy this, and what is left of the amount is sold: "sell coal 0.3" while buying 0.1 sells 0.2. ')
             + `"${type} <good> 0" stops ${type === 'buy' ? 'buying' : 'selling'} it.`,
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words);

@@ -204,7 +204,8 @@ const changeRation = action({
 
 /**
  * { settlement, resource, amount }: the amount is per inhabitant per day, and is added to what is already bought or sold.
- * Buying more first reduces what you sell, and the other way round.
+ * Buying more first reduces what you sell, and what is left of the amount is bought; the other way round too. While bankrupt,
+ * buying stops at 0.
  */
 const marketAction = direction => action({
     refuse: (game, { settlement, resource, amount }) => {
@@ -221,7 +222,9 @@ const marketAction = direction => action({
             || (settlement.market.isAtLimit(marketResource, direction)
                 && `You can't ${direction > 0 ? 'buy' : 'sell'} more than ${roundNumber(settlement.market.marketAmountFactor.currentValue)} ${resource.name} per person per day`);
     },
-    apply: (game, { settlement, resource, amount }) => settlement.market.changeTrade(settlement.market.find(resource), direction, amount),
+    // Crosses over from selling to buying, and the other way round, except into buying while bankrupt
+    apply: (game, { settlement, resource, amount }) => settlement.market.changeTrade(settlement.market.find(resource), direction, amount,
+        !(direction > 0 && settlement.bankrupt.currentValue === 1)),
 });
 const buy = marketAction(1);
 const sell = marketAction(-1);

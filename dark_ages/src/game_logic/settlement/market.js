@@ -177,10 +177,21 @@ export class Market {
         const isOpposite = more.baseValue === 0 && less.baseValue > 0;
         return isOpposite ? { variable: less, sign: -1 } : { variable: more, sign: 1 };
     }
-    /** @param amount per inhabitant per day */
-    changeTrade(marketResource, direction, amount) {
+    /**
+     * Buying more first sells less, and the other way round. What is left of the amount then crosses over: selling 0.3 while
+     * buying 0.15 ends selling 0.15 (decided 2026-12-18, question 67).
+     * @param amount per inhabitant per day
+     * @param canCrossOver if false, it stops at 0 (buying while bankrupt)
+     */
+    changeTrade(marketResource, direction, amount, canCrossOver = true) {
         const { variable, sign } = this.getTradeVariable(marketResource, direction);
-        const wanted = variable.baseValue + sign * amount;
+        if (sign < 0) {
+            const left = Math.round((amount - variable.baseValue) * 1e9) / 1e9; // So that 0.3 - 0.15 is 0.15
+            variable.setNewBaseValue(Math.max(0, variable.baseValue - amount), 'set by player');
+            if (left > 0 && canCrossOver) this.changeTrade(marketResource, direction, left);
+            return;
+        }
+        const wanted = variable.baseValue + amount;
         // The Variable keeps it within its maximum by itself, but only the tooltip can tell the player
         const isTooMuch = wanted > variable.max.currentValue;
         variable.setNewBaseValue(wanted, isTooMuch ? ['set by player', { text: 'but at most the', variable: variable.max, textPriority: true }] : 'set by player');
