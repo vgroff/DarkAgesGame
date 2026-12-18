@@ -5,7 +5,7 @@ import { CumulatorComponent, TrendingVariableComponent, VariableComponent } from
 import { Settlement } from '../game_logic/settlement/settlement';
 import { createGame, createSetup, playGame, RandomPlayer, ReplayPlayer, shortenSteps } from './randomPlayer';
 import { withSeededRandom } from './seededRandom';
-import { inspectVariable, readTooltip } from './tooltip';
+import { elementToText, inspectVariable, readTooltip } from './tooltip';
 import { findVariable, listVariables, listVisibleVariables, searchPaths } from './variablePaths';
 import { listMoves, prepareMove } from './moves';
 import { GameChecker } from './gameChecker';
@@ -90,6 +90,14 @@ describe('text', () => {
         expect(lines[1].join()).toMatch(/Happiness from food/);
         expect(lines[2].length).toBeGreaterThan(lines[1].length);
         expect(lines[2].some(line => line.startsWith('        '))).toBe(true);
+    });
+    test('puts a space where the screen has a gap: between the parts of a flex box, and at a side margin', () => {
+        const element = <div>
+            <div style={{ display: 'flex', gap: '16px' }}><span>Phase: <b>skirmish</b></span><span>Round: <b>1</b></span></div>
+            <span>2 killed</span><span style={{ margin: '0 8px' }}>·</span><span>3 injured</span>
+            <span style={{ margin: '4px 0' }}>!</span>
+        </div>;
+        expect(elementToText(element)).toBe('Phase: skirmish Round: 1\n2 killed · 3 injured!\n');
     });
     test('no tooltip that the player can reach has a line without a name, or the old "scaled by  with" text', () => {
         const game = makeGame();

@@ -33,6 +33,13 @@ export function readNumber(text, what) {
     return { value: Number(text), isChange: /^[+-]/.test(text.trim()) };
 }
 
+/** Reads the number of something in a list that is shown numbered from 1, e.g. a choice. Returns its index from 0. */
+export function readListNumber(text, what, length) {
+    const { value } = readNumber(text, what);
+    if (!Number.isInteger(value) || value < 1 || value > length) throw new CliError(`${what} has to be a whole number from 1 to ${length}, not "${text}"`);
+    return value - 1;
+}
+
 /**
  * Splits the words into a name and a number at the end, e.g. ["iron", "spears", "5"]. Without a default number the last
  * word is always the number, so that a mistake there is reported as such.

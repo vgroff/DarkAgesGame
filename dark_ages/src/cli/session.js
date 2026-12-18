@@ -108,7 +108,7 @@ export class Session {
      */
     act(move, command) {
         const prepared = prepareMove(this.game, move);
-        if (!prepared) throw new CliError(`That doesn't exist: ${JSON.stringify(move)}`);
+        if (!prepared) throw new CliError(`That isn't there (any more): ${Object.values(move).join(' ')}`);
         this.file.steps.push({ day: this.game.gameClock.currentValue, move, ...(!prepared.isAllowed && { refused: prepared.reason }) });
         let answer;
         const run = () => { answer = this.inGame(prepared.run); };
