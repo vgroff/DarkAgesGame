@@ -218,10 +218,10 @@ export class BuildingUpgrade {
         for (const buildCost of this.newBuildCost) {
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
-            let resourceText = `Need ${amountNeeded} ${buildCost[0].name}`
+            let resourceText = `Need ${roundNumber(amountNeeded)} ${buildCost[0].name}`
             if (amountNeeded > resourceStorage.amount.baseValue) {
                 let missing = amountNeeded - resourceStorage.amount.baseValue;
-                resourceText += `, need ${missing} more`
+                resourceText += `, need ${roundNumber(missing)} more`
             }
             upgradeText.push(resourceText);
         }

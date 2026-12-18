@@ -48,6 +48,16 @@ function setUp() {
 }
 
 describe('upgrading a building', () => {
+    test('says how much is missing without the noise of floating point numbers', () => {
+        // Seen in a play test: "need 234.2660000000001 more"
+        const { settlement, building } = setUp();
+        const [resource, amount] = building.upgrades[0].newBuildCost[0];
+        const stock = settlement.resourceStorages.find(storage => storage.resource === resource).amount;
+        stock.setNewBaseValue(amount*building.size.currentValue - 34.266, 'test');
+        expect(amount*building.size.currentValue - stock.baseValue).not.toBe(34.266); // The noise
+        expect(building.getUpgradeText(settlement.resourceStorages).join('\n')).toMatch(/need 34.266 more$/m);
+    });
+
     test('does nothing while the upgrade has not been researched', () => {
         const { settlement, building, getAmount, getState } = setUp();
         const before = [getState(), getAmount(Resources.stoneBricks)];
