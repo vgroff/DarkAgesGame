@@ -287,7 +287,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Population growth/decline driven by health, homelessness, and immigration factor
 - `generalProductivity` is a `Variable` modified by health (invLogit curve), happiness (invLogit curve), leader administration, and research/traits
 - `happiness` and `health` are `TrendingVariable`s (slow to change)
-- `support = happiness + localLegitimacy + diplomacyEffect - 1`; negative support accumulates in `totalRebellionSupport`; when ≥ 1, rebellion fires
+- `support = happiness + localLegitimacy + diplomacyEffect - 1`; `rebellionSupport = -support` is added to `totalRebellionSupport` each day (min 0): negative support makes it grow, positive support makes it decay at the same rate; when ≥ 1, rebellion fires
 - Rebellion replaces the leader with a new NPC copying the old leader's culture and religion, with a culture-appropriate random name; if the player loses all settlements, game over
 - **`setLeader()` ordering**: `leader.addSettlement(this)` is called AFTER `rebellionSupport` is created, so cultural/religious trait modifiers targeting `rebellionSupport` are applied to the correct Variable instance
 

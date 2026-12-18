@@ -458,10 +458,40 @@ describe('Settlement — happiness and health', () => {
 // ─── Settlement — rebellion system ───────────────────────────────────────────
 
 describe('Settlement — rebellion system', () => {
-    test('rebellionSupport is >= 0 (floored at 0)', () => {
+    test('rebellion support is minus the popular support, also when that is positive (question 29)', () => {
         const game = freshGame();
         const s = playerSettlement(game);
-        expect(s.rebellionSupport.currentValue).toBeGreaterThanOrEqual(0);
+        s.leader.legitimacy.setNewBaseValue(1, 'test: a well-liked leader');
+        expect(s.support.currentValue).toBeGreaterThan(0);
+        expect(s.rebellionSupport.currentValue).toBeCloseTo(-s.support.currentValue, 10);
+    });
+
+    test('positive support takes away from the total rebellion support as fast as negative support adds to it', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        s.leader.legitimacy.setNewBaseValue(-0.5, 'test: an unpopular leader');
+        expect(s.support.currentValue).toBeLessThan(0);
+        s.totalRebellionSupport.setNewBaseValue(0.5, 'test');
+        expect(s.totalRebellionSupport.currentValue).toBeCloseTo(0.5 - s.support.currentValue, 10);
+        s.leader.legitimacy.setNewBaseValue(0.1, 'test: a leader liked a little');
+        expect(s.support.currentValue).toBeGreaterThan(0);
+        expect(s.totalRebellionSupport.currentValue).toBeCloseTo(0.5 - s.support.currentValue, 10);
+        game.gameClock.forceTick();
+        expect(game.gameClock.currentValue).toBe(1);
+        expect(s.totalRebellionSupport.valueAtTurnStart).toBeLessThan(0.5); // The support may still move a little during the day
+        expect(s.totalRebellionSupport.baseValue).toBe(s.totalRebellionSupport.valueAtTurnStart);
+    });
+
+    test('the total rebellion support never goes below 0', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        s.leader.legitimacy.setNewBaseValue(1, 'test: a well-liked leader');
+        s.totalRebellionSupport.setNewBaseValue(0.1, 'test');
+        expect(0.1 + s.rebellionSupport.currentValue).toBeLessThan(0);
+        expect(s.totalRebellionSupport.currentValue).toBe(0);
+        game.gameClock.forceTick();
+        expect(game.gameClock.currentValue).toBe(1);
+        expect(s.totalRebellionSupport.valueAtTurnStart).toBe(0);
     });
 
     test('totalRebellionSupport starts at 0', () => {

@@ -110,9 +110,11 @@ Health modifiers:
 
 ```
 support = happiness + localLegitimacy + diplomacyEffect - 1
-rebellionSupport = max(0, -support)  (floored at 0 — never negative)
+rebellionSupport = -support  (no floor, question 29)
 totalRebellionSupport (Cumulator, min=0) += rebellionSupport each tick
 ```
+
+So positive support takes away from the total at the same rate as negative support adds to it, and the total decays back towards 0 while support is positive (decided 2026-12-18; before, the floor came before the sum, so the total could only go up). Traits that multiply `rebellionSupport` (Byzantine ×1.5, Germanic ×2) also multiply that decay.
 
 When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 - Creates a new `Character` with the same culture AND religion as the old leader (via `copyCulture` + `copyReligion`), with a culture-appropriate random name (via `getRandomCharacterName`)
@@ -219,7 +221,7 @@ Every button goes through `playerActions.js`, both for whether it is enabled and
 
 **Production tab — Legitimacy group** includes (in order):
 1. `s.localLegitimacy` — the smoothed legitimacy value
-2. `s.rebellionSupport` — instantaneous rebellion pressure this tick (positive = support is negative, **floored at 0**); shown so the player can see what is accumulating each tick
+2. `s.rebellionSupport` — rebellion pressure this tick: minus the support, so negative while support is positive (then it brings the total down); shown so the player can see what is added each tick
 3. `s.totalRebellionSupport` — cumulated total rebellion support (shown as `CumulatorComponent`)
 
 ### Known Issues
@@ -735,7 +737,7 @@ All tests use `new Game(scenario)` as the entry point to get a fully-wired `Sett
 | `Settlement — adjustJobs` | `unemployed=0` after `SETTLEMENT_TEST_SCENARIO`, total assigned ≤ population |
 | `Settlement — generalProductivity` | between 0 and 2, has modifiers |
 | `Settlement — happiness and health` | between 0 and 1, `trendingChange` defined |
-| `Settlement — rebellion system` | `rebellionSupport ≥ 0`, `totalRebellionSupport ≥ 0`, `rebel()` replaces leader, new leader has culture/religion/name, `rebellionOngoing=false` |
+| `Settlement — rebellion system` | `rebellionSupport` = -support, positive support brings the total down at the same rate, the total never goes below 0, `rebel()` replaces leader, new leader has culture/religion/name, `rebellionOngoing=false` |
 | `Settlement — setLeader` | creates new `rebellionSupport`, wires `localLegitimacy` |
 | `Settlement — population` | positive integer, `populationSizeChange` is Variable, close to 1 at start |
 | `Settlement — army system` | `armyStrength=0` with no soldiers, increases with `SETTLEMENT_TEST_SCENARIO`, `armSoldiers`/`disarmSoldiers` inverse |

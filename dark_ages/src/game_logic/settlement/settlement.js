@@ -336,9 +336,11 @@ export class Settlement {
             new VariableModifier({variable: this.localLegitimacy, type: addition}),
             new VariableModifier({variable: diplomacySupport, type: addition})
         ]});
-        this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", min: new Variable({startingValue: 0}), modifiers: [
+        // Negative support is rebellion support. It has no floor (question 29): positive support takes away from the total
+        // at the same rate as negative support adds to it, and only the total stays at 0 or more
+        this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", modifiers: [
             new VariableModifier({variable: this.support, type: addition}),
-            new VariableModifier({name: "negation", startingValue: -1, type: multiplication}) // Negative support is rebellion support
+            new VariableModifier({name: "negation", startingValue: -1, type: multiplication})
         ]});
         let zero = new Variable({startingValue: 0});
         this.totalRebellionSupport = new Cumulator({startingValue: 0, name: "total rebellion support",

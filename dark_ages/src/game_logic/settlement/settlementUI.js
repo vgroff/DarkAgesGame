@@ -143,7 +143,7 @@ export class SettlementComponent extends UIBase {
                 {/* Group 3: Legitimacy */}
                 {groupLabel('Legitimacy')}
                 <VariableComponent showOwner={false} variable={s.localLegitimacy} description="How much the population accepts the current leader. Contributes to popular support." /><br />
-                <VariableComponent showOwner={false} variable={s.rebellionSupport} description="Instantaneous rebellion pressure this tick (positive = support is negative). Accumulates into total rebellion support." /><br />
+                <VariableComponent showOwner={false} variable={s.rebellionSupport} description="Rebellion pressure today: minus the popular support. Added to the total rebellion support each day, so positive support (a negative number here) brings the total down again." /><br />
                 <CumulatorComponent showOwner={false} variable={s.totalRebellionSupport} description="Accumulated rebellion pressure. When this reaches 1, the settlement rebels and the leader is replaced." /><br />
 
                 {divider}
