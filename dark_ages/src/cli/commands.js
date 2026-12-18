@@ -21,8 +21,14 @@ import { CliError } from './session';
 // ─── Finding things by name ───────────────────────────────────────────────────
 
 const settlementOf = game => getPlayerSettlement(game);
-const buildingOptions = game => settlementOf(game).getBuildings().map(building => ({ names: [titleCase(building.id !== building.name ? building.id : building.displayName), building.displayName, building.name], value: building.id }));
-const findBuilding = (game, typed) => findOption(typed, buildingOptions(game), 'building');
+const buildingOptions = buildings => buildings.map(building => ({ names: [titleCase(building.id !== building.name ? building.id : building.displayName), building.displayName, building.name], value: building.id }));
+/** The screen shows only unlocked buildings, so those come first: "coal mine" on the Mountains is the one you have */
+function findBuilding(game, typed) {
+    const all = settlementOf(game).getBuildings();
+    const shown = buildingOptions(all.filter(({ unlocked }) => unlocked));
+    const isShown = shown.some(({ names }) => names.some(name => simplify(name).includes(simplify(typed))));
+    return findOption(typed, isShown ? shown : buildingOptions(all), 'building');
+}
 const resourceOptions = list => list.map(resource => ({ names: [resource.name], value: resource.name }));
 const findAnyResource = (typed) => findOption(typed, resourceOptions(Object.values(Resources)), 'good');
 const findUnit = typed => findOption(typed, MilitaryUnits.allUnitNames.map(name => ({ names: [name], value: name })), 'kind of soldier');

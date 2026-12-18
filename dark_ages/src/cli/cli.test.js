@@ -122,6 +122,12 @@ test('actions say what really happened, and the market can be stopped', () => {
     expect(play('cancel-trade 1').output).toBe('You have no trade agreements');
 }, 60000);
 
+test('a name means a building on screen first: the coal mine of the Mountains, not the locked plain one', () => {
+    expectOk('new --seed 1 --terrain Mountains');
+    expectOk('assign farm -1');
+    expectOk('assign coal mine +1', /^Done\. Coal mine has 1\/\d+ workers now\./);
+}, 60000);
+
 test('a battle is shown as text, without the frame of its pop-up', () => {
     expectOk('new --seed 7 --scenario bandits');
     expectOk('read');

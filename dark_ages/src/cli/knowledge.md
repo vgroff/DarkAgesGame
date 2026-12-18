@@ -48,4 +48,38 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
   Reading an event is `playerActions.readEvent`; the UI's EventComponent still sets `event.read` itself.
 - There is no undo, on purpose: the game has none.
 - Buy/sell amounts can be larger than a click (0.01). The game clamps the setting to its maximum, so selling 1 when
-  the maximum is 0.49 sets 0.49, and buying 0.8 then only takes it to 0.
+  the maximum is 0.49 sets 0.49, and buying 0.8 then only takes it to 0. (This is what a tester of round 1 took for
+  "buy coal 0.25 had no effect": an earlier sell had been clamped, so two buys of 0.25 took 0.499 to 0.249 and then 0.)
+- `buy <good> 0` / `sell <good> 0` stop it with the other button, by exactly the base value: the game has no "set to"
+  action, but "selling more first buys less". The base value, as the market does: while bankrupt, what you buy is 0
+  but comes back later. Negative amounts are refused with that hint.
+- `assign` and other actions can have a `report(game, moves)` in `ACTIONS`: it reads the game before the moves and
+  returns a function that says afterwards what really happened (the game moves as many workers as it can, so
+  `assign X 2` with one free person moves one). Without it the answer is "Done."
+- A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
+  Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
+- `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).
+
+## Faithful to the web game
+
+The command line shows what the game shows, and adds no rules. Where it shows more, it is from a tooltip:
+
+- `status`: each building's card shows the daily change of the **whole stock** of its good (the same for the farm and
+  the hunting cabin), as in the web game. After it comes the building's own production (`totalProduction`, which is in
+  the card's tooltip), shown without its Variable name, as that is the name of the first kind of building
+  ("Mud Huts production" for Wooden Huts).
+- The battle: only the title and contents of its `DraggableModal`, without the frame ("drag · resize from corner").
+  The moves are listed, as the buttons are.
+- `playtest/tooltip.js` `elementToText` puts a space between the children of a flex box and around an element with
+  a side margin, as the screen has a gap there ("Phase: skirmish Round: 1", "2 killed · 3 injured").
+- Names are printed as text: React escapes them too, so "<b>name</b>" is shown with its tags in the web game as well.
+  The game renders no HTML from strings (no `dangerouslySetInnerHTML`), and tags of its own JSX become text.
+- `inspect <name>` first looks for a number of your settlement on screen or in a tooltip whose name is (or starts with,
+  if only one does) what was typed: "food ration" is "Food ration (% of ideal)".
+
+Left for the game (not the command line): tooltip lines name the owner by its first kind ("Mud Huts's building size"
+of Wooden Huts, "Roads's filled jobs", the fire's "Decrease size of Mud Huts"); two productivity lines called
+"GeneralProductivity bonus" (the default name in `settlement/bonus.js`); "need 290.3560000000001 more" (unrounded in
+`building.js` `upgradeText`).
+
+Not done yet: stopping `advance` at a new season, as the testers asked. That is open question 38.
