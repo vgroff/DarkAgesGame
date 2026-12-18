@@ -1,7 +1,7 @@
 import { Logger } from "../logger";
 import { failureText, getProbabilities, majorFailureText, majorSuccessText, rollSuccess, successText } from "../rolling";
 import { Bonus, addModifier } from "../settlement/bonus";
-import { Variable, VariableModifier, addition, multiplication } from "../UIUtils";
+import { Variable, VariableModifier, addition, multiplication, roundTo } from "../UIUtils";
 import { describeChange, percentagize, randomRange } from "../utils";
 
 // For debugging. With both set to true, every event happens on day 2.
@@ -23,7 +23,11 @@ export class Event {
         this.checkEveryAvg = checkEvery;
         this.variance = variance;
         this.chance = chance;
-        this.eventDuration = new Variable({ startingValue: eventDuration });
+        // Whole days, to the nearest: a shorter duration (e.g. 15% of 5 days) would otherwise end on the same day, as an event
+        // ends on the first day that it has lasted its duration
+        this.eventDuration = new Variable({ name: "event duration", startingValue: eventDuration, modifiers: [
+            new VariableModifier({ type: roundTo, startingValue: 0, customPriority: 100 }),
+        ] });
         this.forcePause = forcePause; // Stop the clock until the player has chosen something
         this.pause = pause; // Stop the clock, but the player can start it again
 
@@ -157,7 +161,7 @@ export class Event {
         const { text, effects } = this.occurrence;
         return [...(text ? [text] : []), this.getHeader(effects.length > 0), ...effects.map(effect => effect.getEffectText())];
     }
-    /** Counts down: the days until it ends, which a shorter duration can make a fraction (it ends on the day after it) */
+    /** Counts down: the days until it ends */
     getHeader(hasEffects) {
         if (!this.isActive()) return `Event ${this.name} is over${hasEffects ? ' and had following effects:' : ''}`;
         const days = Math.ceil(this.daysLeft());

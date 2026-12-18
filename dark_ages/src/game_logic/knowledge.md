@@ -566,13 +566,13 @@ If the player has to decide something, add `forcePause: true` to the constructor
 - `fire()`: undoes what is left of the last time, calls `occur()`, applies the effects, and stops the clock for `forcePause` or `pause` (the player can start the clock again after `pause`)
 - `applyChoice(choice)`: calls `onChosen()`, applies the effects, and lets the clock run again, unless the choice has `keepsPaused`
 - `end()`: undoes the effects. The occurrence can still be read
-- `getText()`: the text of the occurrence, a header and the effects. The header counts down ("will last for 3 days", rounded up, as a shorter duration can be a fraction), says "is over" once it has ended, and only mentions effects if there are any
+- `getText()`: the text of the occurrence, a header and the effects. The header counts down ("will last for 3 days"), says "is over" once it has ended, and only mentions effects if there are any
 - `applyEffect(effect)`: every effect that should end with the event goes through this, which remembers how to undo it
 - `setEventBan(days)`: the event can't happen for a while. The harvest isn't affected by the bans in scenarios, as those are only for `settlement.settlementEvents`
 
 To see events quickly, set `forceLastCheckedDebug` and `forceFireEvents` at the top of `event.js` to true: then every event happens on day 2.
 
-`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, not undone at the end).
+`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, not undone at the end). `eventDuration` is rounded to whole days, to the nearest (a `roundTo` modifier of 0 decimals in the `Event` constructor): an event ends on the first day that it has lasted its duration, so before, 5 days × 0.85 = 4.25 still ended after 5 days. Now it is 4. Half a day rounds up (2.5 → 3), as it did before, so the halved durations didn't change.
 
 ### The events
 
