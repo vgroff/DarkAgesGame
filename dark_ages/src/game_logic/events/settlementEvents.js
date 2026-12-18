@@ -11,7 +11,7 @@ import { ChangeEventDuration, Event, EventChoice, ProbabilisticEventChoice, Temp
 /** Destroys a part of the building, rounded up: at least 1, but never more than there is. */
 function destroyPartOfBuilding(building, proportion) {
     const size = building.size.currentValue;
-    return new SpecificBuildingChangeSizeBonus({ building: building.id, amount: -Math.min(size, Math.max(1, Math.round(0.5 + size * proportion))) });
+    return new SpecificBuildingChangeSizeBonus({ building: building.id, displayName: building.displayName, amount: -Math.min(size, Math.max(1, Math.round(0.5 + size * proportion))) });
 }
 
 /** Never more than there are, so that the text says how many really die */
@@ -89,7 +89,7 @@ export class Fire extends Event {
         const building = chooseRandomly(buildings);
         const size = building.size.currentValue;
         const numDestroyed = Math.round(Math.max(1, Math.min(size, (0.3 - 0.2*successNumber)*size)));
-        const effects = [new SpecificBuildingChangeSizeBonus({ building: building.id, amount: -numDestroyed })];
+        const effects = [new SpecificBuildingChangeSizeBonus({ building: building.id, displayName: building.displayName, amount: -numDestroyed })];
         const numDead = countDeaths(settlement, Math.round(Math.max(1, Math.min(10, size*(0.5 - successNumber)))));
         if (!successToTruthy(success) && numDead > 0) {
             effects.push(
@@ -206,7 +206,10 @@ export class CourtIntrigue extends Event {
                 new ProbabilisticEventChoice({
                     name: "Negotiate with them",
                     successChance: getSkillChance(0.15, settlement.leader.diplomacy),
-                    majorSuccessEffects: [changeLegitimacy("consolidated power", 0.1)],
+                    majorSuccessEffects: [
+                        new TemporaryEventDisabled({ amount: 2*this.checkEveryAvg }), // As long as for a success
+                        changeLegitimacy("consolidated power", 0.1),
+                    ],
                     successEffects: [
                         new TemporaryEventDisabled({ amount: 2*this.checkEveryAvg }),
                         changeLegitimacy("negotiated with nobles", 0.05),
@@ -325,10 +328,18 @@ export class RatsInStorage extends Event {
     static name = "RatsInStorage";
     constructor(props) {
         super({ name: "rats in storage", checkEvery: daysInYear*2, variance: 0.5, chance: 0.2, eventDuration: 1, forcePause: true, ...props });
+        this.smallestPartEaten = 0.1;
+    }
+    getFoodStorage(settlement) {
+        return settlement.resourceStorages.find(({ resource }) => resource === Resources.food);
+    }
+    /** Only if they eat at least one unit: "ate 0 units of food" would stop the clock for nothing */
+    canFire(settlement) {
+        return Math.round(this.getFoodStorage(settlement).amount.baseValue * this.smallestPartEaten) >= 1;
     }
     occur(settlement) {
-        const foodStorage = settlement.resourceStorages.find(({ resource }) => resource === Resources.food);
-        const foodLost = Math.round(foodStorage.amount.baseValue * (0.1 + 0.1*Math.random()));
+        const foodStorage = this.getFoodStorage(settlement);
+        const foodLost = Math.round(foodStorage.amount.baseValue * (this.smallestPartEaten + 0.1*Math.random()));
         foodStorage.oneOffDemand(foodLost, 'rats in storage');
         return {
             text: `Rats got into the food stores and ate ${foodLost} units of food.`,

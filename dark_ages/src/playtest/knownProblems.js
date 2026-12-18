@@ -15,11 +15,6 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, explanation }) => check === 'outdated value' && explanation.includes(NOT_SETTLED),
     },
     {
-        id: 'soldiers disarmed when people leave', where: 'here',
-        description: 'If there are more soldiers than people, e.g. after an event killed some or homes were lost, soldiers are disarmed and their weapons go back to the storage. No text says so.',
-        matches: ({ check, about }) => check === 'promised cost' && /^change of ([\w ]+ weaponry|[\w ]*(bows|spears|swords)) by "(?!arm |disarm |upgrade |downgrade )/.test(about),
-    },
-    {
         id: 'unlocks a building that is not here', where: 'plans/open_questions.md, 5',
         description: 'Research can unlock a building that the terrain of the settlement doesn\'t have, like the coal pit, and then does nothing.',
         matches: ({ check, about }) => check === 'effect' && about.startsWith('"Unlock '),

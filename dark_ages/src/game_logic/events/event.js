@@ -155,8 +155,13 @@ export class Event {
     }
     getText() {
         const { text, effects } = this.occurrence;
-        const header = `Event ${this.name} will last for ${this.eventDuration.currentValue} days and has following effects:`;
-        return [...(text ? [text] : []), header, ...effects.map(effect => effect.getEffectText())];
+        return [...(text ? [text] : []), this.getHeader(effects.length > 0), ...effects.map(effect => effect.getEffectText())];
+    }
+    /** Counts down: the days until it ends, which a shorter duration can make a fraction (it ends on the day after it) */
+    getHeader(hasEffects) {
+        if (!this.isActive()) return `Event ${this.name} is over${hasEffects ? ' and had following effects:' : ''}`;
+        const days = Math.ceil(this.daysLeft());
+        return `Event ${this.name} will last for ${days} ${days === 1 ? 'day' : 'days'}${hasEffects ? ' and has following effects:' : ''}`;
     }
 }
 
@@ -239,22 +244,22 @@ export class ProbabilisticEventChoice extends EventChoice {
     getText() {
         const getTexts = effects => effects.map(effect => effect.getEffectText());
         if (this.lastRoll !== null) {
-            return [this.name, `Rolled ${this.lastRoll}`, ...getTexts(this.effects)];
+            return [this.name, `Rolled ${this.lastRoll}`, ...(this.effects.length > 0 ? getTexts(this.effects) : ['No effect'])];
         }
         const chances = getProbabilities(this.successChance.currentValue);
-        const toText = chance => `${percentagize(1 + chance)}%`;
-        const getMajorTexts = (result, chance, effects) => effects === null ? [] : [
-            '', `There is also a ${toText(chance)} chance of ${result}, which gives the following effects:`,
-            ...(effects.length > 0 ? getTexts(effects) : ['No effect']),
-        ];
-        const successChance = this.majorSuccessEffects ? chances.successText : chances.successText + chances.majorSuccessText;
+        // Every result that the roll can give, as the player is told which one it was. Without effects of its own, a major one does the same as the plain one
+        const describe = (result, chance, effects, sameAs) => {
+            const start = `There is a ${percentagize(1 + chance)}% chance of ${result}`;
+            if (effects === null) return [`${start}, which does the same as a ${sameAs}`];
+            if (effects.length === 0) return [`${start}, which has no effect`];
+            return [`${start}, which gives the following effects:`, ...getTexts(effects)];
+        };
         return [
             this.name,
-            `There is a ${toText(successChance)} of success${this.successEffects.length > 0 ? ' which gives the following effects:' : ''}`,
-            ...getTexts(this.successEffects),
-            ...getMajorTexts(majorSuccessText, chances.majorSuccessText, this.majorSuccessEffects),
-            ...(this.failureEffects.length > 0 ? ['', 'On failure, the following effects will trigger:', ...getTexts(this.failureEffects)] : []),
-            ...getMajorTexts(majorFailureText, chances.majorFailureText, this.majorFailureEffects),
+            ...describe(successText, chances.successText, this.successEffects),
+            '', ...describe(majorSuccessText, chances.majorSuccessText, this.majorSuccessEffects, successText),
+            '', ...describe(failureText, chances.failureText, this.failureEffects),
+            '', ...describe(majorFailureText, chances.majorFailureText, this.majorFailureEffects, failureText),
         ];
     }
 }

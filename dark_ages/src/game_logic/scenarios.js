@@ -256,6 +256,9 @@ export const SCENARIOS = {
             // Tools
             Research.tree.tools[0].name,      // Stone Tools
             Research.tree.tools[1].name,      // Iron Tools — unlocks iron blacksmith upgrade on toolmaker
+            // Quality of life (the brewery and the apothecary are built)
+            Research.tree.brewing[0].name,    // Brewing
+            Research.tree.health[0].name,     // Apothecary
         ],
         skipTraitSelection: true,
         playerTraits: {

@@ -1,6 +1,6 @@
 import React from 'react'
 import { AbstractModifier } from './modifier';
-import { roundNumber, HTMLTooltip, titleCase } from '../utils';
+import { roundNumber, HTMLTooltip, titleCase, possessive } from '../utils';
 import {Logger} from '../logger'
 
 export const unnamedVariableName = 'unnamed variable';
@@ -406,7 +406,7 @@ export class VariableComponent extends React.Component {
     render (extraChildren, extraStyle, miscProps={}) {
         let alerts = this.variable.visualAlerts ? this.variable.visualAlerts(this.variable) : null;
         let extraExtraStyle = alerts ? {color: "red"} : {};
-        let ownerText = (this.variable.owner && this.props.showOwner && this.variable.owner.name !== unnamedVariableName) ? `${this.variable.owner.name}'s ` : '';
+        let ownerText = (this.variable.owner && this.props.showOwner && this.variable.owner.name !== unnamedVariableName) ? `${possessive(this.variable.owner)} ` : '';
         let nameText = (this.props.showName && this.variable.name !== unnamedVariableName) ? <span>{ownerText ? this.variable.name : titleCase(this.variable.name)}: </span> : '';
         let displayValue = roundNumber(this.props.showBase ? this.variable.baseValue : this.variable.currentValue, this.variable.displayRound);
         let maxText = (this.props.showMax && this.variable.max) ? `/${roundNumber(this.variable.max.currentValue, this.variable.displayRound)}` : null;

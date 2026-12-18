@@ -37,6 +37,7 @@ export class Settlement {
         this.handleRebellion = props.handleRebellion;
 
         this.addGameMessage = props.addGameMessage || null; // Optional callback: (message) => void
+        this.logMessage = props.logMessage || (() => {}); // Only in the message log, without a pop-up
         if (!this.handleRebellion || !this.gameClock) {
             throw Error("Settlement needs gameClock and handleRebellion");
         }

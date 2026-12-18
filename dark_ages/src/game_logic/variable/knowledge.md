@@ -176,7 +176,7 @@ Renders:
 1. `HTMLTooltip` wrapping the value display (when not expanded)
 2. Tooltip content: bold variable name header + `abridgedExplanations` mapped to HTML spans
 3. Value display: `ownerText + nameText + preText + displayValue + maxText + children + extraChildren`
-4. Clicking owner text: `Logger.setInspect(variable.owner)`
+4. Clicking owner text: `Logger.setInspect(variable.owner)`. The owner is named with `possessive()` from `utils.js`: its `displayName` if it has one (a building after an upgrade: "Wooden Huts' building size", not "Mud Huts's"), and "Roads'" rather than "Roads's". Modifier texts ("Added Dirt Paths' filled jobs") do the same
 5. Clicking value: `Logger.setInspect(variable)`
 6. Clicking explanation with `variable`: `Logger.setInspect(explanation.variable)`
 
@@ -463,8 +463,11 @@ trendingChange = currentValue - trendingValueAtTurnStart
 if |currentValue - currentlyTrendingTo| < smallestTrend: snap to target
 
 currentValue = round(currentValue, trendingRoundTo)
+explainTrend(speed)
 callSubscribers(indent + 1)
 ```
+
+`explainTrend()`: the lines of the tooltip add up to the target, but the number shown (and the "= ..." at the bottom) is how far it gets today. So while the two differ, two lines are added: "Together these make 0.15, where it is heading" and "Today it goes 20% of the way there, from 0.53 to 0.45". Plain text lines, so the tooltip checks of `src/playtest/` ignore them.
 
 ### `storeCurrentValue()`
 
@@ -480,9 +483,9 @@ Extends `VariableComponent`. Shows an arrow + target suffix and colours the valu
 
 **Display format:** `43 (↑62)` — main value followed by a dimmed `(↑target)` suffix at `0.85em` / `opacity: 0.7`.
 
-**Arrow logic:**
-- `trendingChange < -eps` → red text, `↓` arrow
-- `trendingChange > eps` → green text, `↑` arrow
+**Arrow logic**, from the value shown to the target (not the change of today, which pointed the wrong way once the value had snapped to its target, "0.44 (↑0.437)"):
+- target below the value → red text, `↓` arrow
+- target above the value → green text, `↑` arrow
 - otherwise → default colour, `→` arrow
 
 **Note:** The stats bar (`renderStatsBar` in `settlement.js`) does **not** apply `fontWeight: 'bold'` to these components; font size is `1.05em`.

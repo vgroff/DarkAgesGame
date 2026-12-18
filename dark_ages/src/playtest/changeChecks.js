@@ -2,6 +2,8 @@
  * Checks on what a day or an action changed, compared with a snapshot from just before it.
  */
 import { Cumulator } from '../game_logic/UIUtils';
+import { MilitaryUnits } from '../game_logic/settlement/military';
+import { Resources } from '../game_logic/settlement/resource';
 import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
 
@@ -107,6 +109,7 @@ export function takeSnapshot(game, { variables }) {
         isStopped: game.gameClock.isForceStopped(),
         values: new Map(variables.map(variable => [variable, { base: variable.baseValue, current: variable.currentValue }])),
         other: readOtherState(game),
+        messageCount: game.messageLog.length,
     };
 }
 
@@ -310,8 +313,25 @@ export const describeGrowth = (difference, growth) => (
     growth !== 0 && isClose(difference, growth, 1e-2, 5e-3) ? ` ${GROWTH_TOO}, ${growth.toFixed(2)}.` : ''
 );
 
-function checkPromisedChanges(game, before, { name: actionName, changes }, report) {
+/** Soldiers that had to hand in their weapons say so in the message log (Army.disarmSurplus), not in the text of what caused it */
+export function addDisarmed(changes, messages) {
+    const told = { ...changes };
+    const add = (name, change) => { if (told[name] !== null) told[name] = (told[name] || 0) + change; };
+    for (const { text } of messages) {
+        const units = text.match(/handed in their weapons \(([^)]+)\)/);
+        if (!units) continue;
+        for (const [, count, unitName] of units[1].matchAll(/(\d+) ([^,]+)/g)) {
+            const { resourceName, amount } = MilitaryUnits.weaponCosts[unitName];
+            add(unitName, -Number(count));
+            add(Resources[resourceName].name, Number(count) * amount);
+        }
+    }
+    return told;
+}
+
+function checkPromisedChanges(game, before, { name: actionName, changes: textChanges }, report) {
     const [settlement] = game.settlements;
+    const changes = addDisarmed(textChanges, game.messageLog.slice(before.messageCount));
     const stocks = new Map([
         ...settlement.resourceStorages.filter(({ cumulates }) => cumulates).map(({ resource, amount }) => [resource.name, amount]),
         ['gold', game.treasury],

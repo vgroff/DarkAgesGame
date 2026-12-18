@@ -420,12 +420,13 @@ describe('character and faction', () => {
     test('traits', () => {
         const { abilityTrait } = character.traitGroups;
         const [A, B] = abilityTrait.choices;
-        expectAllowed('chooseTrait', { character, trait: new A() });
+        expect(abilityTrait.trait).toBeInstanceOf(A); // The first one, as the scenario skips choosing
         expectAllowed('chooseTrait', { character, trait: new B() });
         expect(abilityTrait.trait).toBeInstanceOf(B);
         expect(character.traits.filter(trait => trait instanceof A)).toHaveLength(0);
         expectRefused('chooseTrait', { character, trait: faction.privileges[0].traits[0] }, /not a trait that you can choose/, () => character.traits.length);
         expectRefused('chooseTrait', { character: npc.leader, trait: new A() }, /not your character/);
+        expectRefused('chooseTrait', { character, trait: new B() }, /already have/, () => character.traits);
     });
 
     test('every preset has one trait for each group', () => {
@@ -435,6 +436,9 @@ describe('character and faction', () => {
             expect(traits.map(trait => trait.constructor.name)).toEqual(preset.traits.map(({ name }) => name));
         }
         expectRefused('choosePreset', { character: npc.leader, preset: LEADER_PRESETS[0] }, /not your character/);
+        // Found by the automatic checks: in a scenario that already gives these traits, the preset did nothing
+        const last = LEADER_PRESETS[LEADER_PRESETS.length - 1];
+        expectRefused('choosePreset', { character, preset: last }, new RegExp(`already have all traits of ${last.name}`), () => character.traits);
     });
 
     test('choosing all traits starts the clock', () => {

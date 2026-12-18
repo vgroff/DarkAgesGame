@@ -166,7 +166,7 @@ export class NewOutputResource extends BuildingUpgradeChange {
         building.changeOutputResource(this.oldResource, true); // Destroy the old resource in case the effect conflict (e.g. tools)
     }
     getText(building, resourceStorages) {
-        return `${building.name} will now produce ${this.newResource.name} instead of ${building.outputResource.name}`;
+        return `${building.displayName} will now produce ${this.newResource.name} instead of ${building.outputResource.name}`;
     }
 }
 
@@ -183,7 +183,7 @@ export class NewInputResources extends BuildingUpgradeChange {
         building.changeInputResources(this.oldResources);
     }
     getText(building, resourceStorages) {
-        return `${building.name} will now need ${this.newResources.map(resource => resource.resource.name).join(", ")} instead of ${building.inputResources.map(resource => resource.resource.name).join(", ")}`;
+        return `${building.displayName} will now need ${this.newResources.map(resource => resource.resource.name).join(", ")} instead of ${building.inputResources.map(resource => resource.resource.name).join(", ")}`;
     }
 }
 
@@ -218,10 +218,10 @@ export class BuildingUpgrade {
         for (const buildCost of this.newBuildCost) {
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
-            let resourceText = `Need ${amountNeeded} ${buildCost[0].name}`
+            let resourceText = `Need ${roundNumber(amountNeeded)} ${buildCost[0].name}`
             if (amountNeeded > resourceStorage.amount.baseValue) {
                 let missing = amountNeeded - resourceStorage.amount.baseValue;
-                resourceText += `, need ${missing} more`
+                resourceText += `, need ${roundNumber(missing)} more`
             }
             upgradeText.push(resourceText);
         }

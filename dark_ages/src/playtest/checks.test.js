@@ -3,7 +3,7 @@ import { Logger } from '../game_logic/logger';
 import { HappinessBonus, GeneralProductivityBonus, TemporaryHappinessBonus, UnlockBuildingBonus } from '../game_logic/settlement/bonus';
 import { EventChoice, TemporaryEventDisabled } from '../game_logic/events/event';
 import { Variable, VariableModifier, addition, min, max } from '../game_logic/UIUtils';
-import { readPromisedChanges } from './changeChecks';
+import { addDisarmed, readPromisedChanges } from './changeChecks';
 import { GameChecker } from './gameChecker';
 import { createGame } from './randomPlayer';
 import { withSeededRandom } from './seededRandom';
@@ -95,6 +95,14 @@ describe('the state of the game', () => {
         settlement.generalProductivity.addModifier(new VariableModifier({ variable: limit, type: max, customPriority: 500 }));
         expect(settlement.generalProductivity.currentValue).toBe(100);
         expect(getFound(checker.checkNow())).not.toContain('outdated tooltip: general productivity');
+    });
+    test('the tooltip of a Variable that has not settled is not reported, like its value', () => {
+        const { checker, getBuilding } = start();
+        const { productivity } = getBuilding('farm');
+        checker.isSettled = false;
+        productivity.currentValue *= 1.05;
+        productivity.abridgedExplanations = [];
+        expect(getFound(checker.checkNow())).not.toContain('outdated tooltip: buildings/farm/productivity');
     });
     test('production that is too small for Variable to notice is not reported', () => {
         // E.g. 5e-15 left over before the last worker left: Variable ignores changes below 1e-8, so it doesn't go to 0
@@ -256,6 +264,11 @@ describe('an action', () => {
         expect(readPromisedChanges(['Rob them (gain ~10 gold, reduces future nomad visits)'])).toEqual({ gold: 10 });
         expect(readPromisedChanges(['Take them in', 'Increase population of the settlement by 3'])).toEqual({ population: 3 });
         expect(readPromisedChanges(['Decrease population of the settlement by 2'])).toEqual({ population: -2 });
+    });
+    test('reads soldiers that hand in their weapons from the message log', () => {
+        const message = { text: '4 soldiers of Village 1 handed in their weapons (3 stone spears, 1 iron swords), as there were more soldiers than people.' };
+        expect(addDisarmed({ wood: -5 }, [{ text: 'Harvest' }, message])).toEqual(
+            { wood: -5, 'stone spears': -3, 'stone weaponry': 3, 'iron swords': -1, 'iron weaponry': 2 });
     });
 });
 

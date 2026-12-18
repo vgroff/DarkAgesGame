@@ -84,6 +84,7 @@ Arguments are the game's own objects, not their names. All actions:
 
 - After the game is over, and during a battle until its report is closed, only reading messages and the battle actions are allowed
 - Unread messages don't block anything here, though in the UI they cover the screen
+- A trait that you already have, or a preset of which you have all traits (a scenario can give them), is refused with "You already have ...", instead of doing nothing
 - Traits, presets, culture and religion can only be chosen before the first day has passed (`afterDayOne`). On the character screen they are then locked, and the tooltip says why (`lockedReason` of `ChoiceComponent`)
 - `buy` is refused while bankrupt, unless it only lowers what is sold. `sell` is always allowed. Both look at the base values that the player chose, not at the 0 of being bankrupt (`Market.getTradeVariable()`)
 - `proposeTrade` asks the NPC through `judgeTrade()` in `diplomacy.js` (plans/npc_trade_acceptance.md). Per good, the NPC has Variables made once (in a `WeakMap`, so they aren't subscribed to twice): the daily change of its stock, its value (market buy price if the stock shrinks, sell price if not; research has no market, so its prices are made the same way from the library's ideal price), and what it can give in a year (stock + 12 × the daily change). `worth` and `cost` are amount × value. The trade window shows them, and judges the offer when it changes, not while rendering. A good can't be traded for itself. Neither can labour time: `Resource.canBeTransported` is false for it, and `getTradeGoods()` leaves it out
@@ -192,7 +193,7 @@ Imports building, resource, terrain, trait, event, and research classes so all s
 - `DIFFICULTY_SLIDER_LIMITS` — min/max/step/default for each difficulty slider
 
 ### `testScenario`
-Mid-game playtest scenario used as the **base** for Custom Scenario mode. Provides buildings, research, army, and traits. `ScenarioSelectUI` spreads this into the final config when Custom Scenario is selected, then overwrites the fields the player has customised. `banditRaid` is defined as `{ ...testScenario, forceEventsOnDayOne: [BanditRaid.name], banditRaidBanDays: 0 }`.
+Mid-game playtest scenario used as the **base** for Custom Scenario mode. Provides buildings, research, army, and traits. Everything it builds or upgrades is researched, also what that needs first (checked in `game.test.js`). `ScenarioSelectUI` spreads this into the final config when Custom Scenario is selected, then overwrites the fields the player has customised. `banditRaid` is defined as `{ ...testScenario, forceEventsOnDayOne: [BanditRaid.name], banditRaidBanDays: 0 }`.
 
 ### Scenario Shape
 See the top-level `knowledge.md` Scenario System section for the full field reference.
@@ -552,7 +553,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 - **Deaths**: use `ChangePopulationBonus.countDeaths(settlement, number)` for how many die, so that the text never says more than there are. A part of a person is always left: the population is never 0, as homelessness is divided by it. (Soldiers killed in battle leave at least 1, see `Army.kill()`.)
 - **Something that isn't a bonus**: for a choice use `onChosen`. For the event itself just do it in `occur()` (see `RatsInStorage`), but prefer a bonus, as that also gives the text for the player.
 - **Only sometimes possible**: override `canFire(settlement)` (see `Blizzard`).
-- **A choice with a chance of success**: `ProbabilisticEventChoice` with `getSkillChance(baseChance, skill)` (see `WolfAttack`).
+- **A choice with a chance of success**: `ProbabilisticEventChoice` with `getSkillChance(baseChance, skill)` (see `WolfAttack`). Its text names all four results with their chances, as the player is told which one was rolled: without effects of its own a major one "does the same as" the plain one, and a result without effects "has no effect".
 - **A choice that depends on what the player does while deciding**: use a function that returns the choice, or nothing if it isn't possible (see "Rob them" in `NomadsArrive`). It is called on every render, so don't create Variables in it that depend on other ones. The other choices are made once.
 - **A different duration each time**: `this.eventDuration.setNewBaseValue()` in `occur()` (see `Pestilence`).
 - **Remembering something about this time**: return it from `occur()`, and it is on `this.occurrence` (see `harvestSuccess`). Don't make it a field of the event.
@@ -565,6 +566,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 - `fire()`: undoes what is left of the last time, calls `occur()`, applies the effects, and stops the clock for `forcePause` or `pause` (the player can start the clock again after `pause`)
 - `applyChoice(choice)`: calls `onChosen()`, applies the effects, and lets the clock run again, unless the choice has `keepsPaused`
 - `end()`: undoes the effects. The occurrence can still be read
+- `getText()`: the text of the occurrence, a header and the effects. The header counts down ("will last for 3 days", rounded up, as a shorter duration can be a fraction), says "is over" once it has ended, and only mentions effects if there are any
 - `applyEffect(effect)`: every effect that should end with the event goes through this, which remembers how to undo it
 - `setEventBan(days)`: the event can't happen for a while. The harvest isn't affected by the bans in scenarios, as those are only for `settlement.settlementEvents`
 
@@ -590,7 +592,7 @@ Only settlements of the player have events, so that a `forcePause` of an NPC set
 | `HuntingGameSurplus` | 2 years | 40% | 30% | 6 days | no | |
 | `DryHuntingLands` | 2.5 years | 40% | 25% | 8 days | no | |
 | `Blizzard` | 1 year | 30% | 20% | 3 days | no | Only in winter. More coal demand |
-| `RatsInStorage` | 2 years | 50% | 20% | 1 day | forced | |
+| `RatsInStorage` | 2 years | 50% | 20% | 1 day | forced | Eats 10-20% of the food. Only if that is at least 1 (5 food or more) |
 | `NomadsArrive` | 3 years | 40% | 25% | 1 day | forced | At most 10% of the population (but at least 3). Can only be robbed with enough army strength |
 | `BanditRaid` | 4 years | 40% | 30% | 1 day | forced | Not in the first 2 years. See below |
 | `HarvestEvent` | 1 year | 0 | 100% | 1 year | no | Belongs to the game, see below |

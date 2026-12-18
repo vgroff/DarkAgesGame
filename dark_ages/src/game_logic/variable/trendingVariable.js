@@ -60,10 +60,20 @@ export class TrendingVariable extends Variable {
         if (Math.abs(this.currentValue - this.currentlyTrendingTo) < this.smallestTrend) {
             this.currentValue = this.currentlyTrendingTo;
         }
+        this.explainTrend(speed);
         // Respect the depth guard: don't call subscribers if we're already deep in a recalculation chain
         if (this.currentDepth < 2) {
             this.callSubscribers(indent+1);
         }
+    }
+    /** The lines of the tooltip add up to the target, while the number shown is how far it gets today. So say that. */
+    explainTrend(speed) {
+        if (this.currentValue === this.currentlyTrendingTo) return;
+        const round = value => roundNumber(value, this.displayRound);
+        this.abridgedExplanations.push(
+            { text: `Together these make ${round(this.currentlyTrendingTo)}, where it is heading` },
+            { text: `Today it goes ${roundNumber(speed*100, 1)}% of the way there, from ${round(this.trendingValueAtTurnStart)} to ${round(this.currentValue)}` },
+        );
     }
     storeCurrentValue() {
         this.trendingValueAtTurnStart = this.currentValue;
@@ -83,15 +93,15 @@ export class TrendingVariableComponent extends VariableComponent {
         let arrowChar = '→';
         if (this.variable) {
             trendingValue = parseFloat(this.variable.currentlyTrendingTo.toFixed(3));
-            if (this.variable.trendingChange) {
-                let eps = Math.abs(this.variable.currentValue) * 0.0001;
-                if (this.variable.trendingChange < -eps) {
-                    extraStyle.color = 'red';
-                    arrowChar = '↓';
-                } else if (this.variable.trendingChange > eps) {
-                    extraStyle.color = 'green';
-                    arrowChar = '↑';
-                }
+            // From the value shown to the target, not the way it went today: once there it stays
+            const toGo = this.variable.currentlyTrendingTo - this.variable.currentValue;
+            const eps = Math.abs(this.variable.currentValue) * 0.0001;
+            if (toGo < -eps) {
+                extraStyle.color = 'red';
+                arrowChar = '↓';
+            } else if (toGo > eps) {
+                extraStyle.color = 'green';
+                arrowChar = '↑';
             }
         }
         return super.render([

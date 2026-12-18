@@ -88,8 +88,9 @@ function isSameText(a, b) {
 }
 
 /** The tooltip has a line for every modifier that does something, with up-to-date numbers. */
-export function checkTooltips(game, { variables }, report) {
+export function checkTooltips(game, { variables }, report, { unsettled }) {
     for (const variable of variables) {
+        if (unsettled.has(variable)) continue; // Its tooltip belongs to its old value, see checkVariables()
         let value = variable.baseValue;
         const expectedLines = [];
         try {

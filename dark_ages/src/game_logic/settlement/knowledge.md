@@ -160,7 +160,7 @@ That is two processes; don't start many more, as the machine has run out of memo
 ### Building Management
 
 - `addBuilding(building)`: if `ResourceBuilding`, adds to `resourceBuildings` and adds `generalProductivityModifier`; otherwise adds to `otherBuildings`. Refuses a second building with the same `id`
-- `name` is the kind of building, which effects of research, terrain, traits and events are for (all buildings of that kind). `id` is one building: the same as the name, unless a settlement has two of a kind. Only the Mountains do: their extra coal mine is `Mountains.coalMineId` ("mountain coal mine"). Vincent decided both coal mines stay (2026-12-17)
+- `name` is the kind of building, which effects of research, terrain, traits and events are for (all buildings of that kind). `displayName` is what the player sees, and follows upgrades (Mud Huts → Wooden Huts): use it in every text. `SpecificBuildingChangeSizeBonus` takes it as `displayName` for its text. `id` is one building: the same as the name, unless a settlement has two of a kind. Only the Mountains do: their extra coal mine is `Mountains.coalMineId` ("mountain coal mine"). Vincent decided both coal mines stay (2026-12-17)
 - `getBuildingById(id)`: one building. Use it for anything about one building: moves, scenarios, a change of size. `getBuildingByName(name)`: the first of a kind
 - These don't check whether the player is allowed to do it; `playerActions.js` does
 - `addToBuildingSize(building, direction)`: calls `build()` or `demolish()`
@@ -179,7 +179,7 @@ All of this is in the `Army` class in `army.js` (`settlement.army`). `Settlement
 
 - `this.armyStrength` — `Variable` summing unit count × attack value over the storages of all unit types (so it always matches the units), modified by leader strategy via invLogit (bias=0.8, scale=0.45, speed=3, priority exponentiation+1)
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
-- `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `Army.disarmSurplus()` disarms the weakest
+- `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `Army.disarmSurplus()` disarms the weakest, and says so in the message log (`settlement.logMessage`, only given to the player's settlement): what made the people fewer (an event, lost homes, rations) doesn't say it. `src/playtest/` reads that message as part of the cost of an action
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
 - `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
 - `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population. Returns the unit name of each of them
@@ -820,7 +820,7 @@ It deliberately has no undo function: most events last a day, but their effects 
 
 ### `setOrigin(origin, rename=true)`
 
-Called on all bonuses when they are added to a `Trait` or `Event`. Appends `" from {origin}"` to the bonus name.
+Called on all bonuses when they are added to a `Trait`, `Event`, `Terrain` or `Research` ("research Basic Administration"). Appends `" from {origin}"` to the bonus name, so that two lines in a tooltip can be told apart. Without a name, a `SimpleSettlementModifier` or `SimpleCharacterModifier` is called after what the player sees ("productivity bonus", not "generalProductivity bonus").
 
 ---
 

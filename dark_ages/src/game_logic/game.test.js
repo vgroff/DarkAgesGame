@@ -11,6 +11,7 @@ import Game from './game';
 import { DIFFICULTY_PRESETS, DIFFICULTY_SLIDER_LIMITS, SCENARIO_LIST, SCENARIOS, TERRAIN_OPTIONS } from './scenarios';
 import { Farm, Housing, Library, Quarry } from './settlement/building';
 import { Resources } from './settlement/resource';
+import { UnlockBuildingBonus, UnlockBuildingUpgradeBonus } from './settlement/bonus';
 import * as terrains from './settlement/terrain';
 import { setUpEnvironment, setValue, withSeededRandom } from './settlement/resourceTestHelpers';
 
@@ -328,6 +329,24 @@ describe('The scenarios and difficulties that the player can choose', () => {
         Object.entries(scenario.playerTraits).forEach(([group, name]) => expect(playerCharacter.traitGroups[group].trait.name).toBe(name));
         const eventNames = settlement.settlementEvents.map(event => event.constructor.name);
         scenario.forceEventsOnDayOne.forEach(name => expect(eventNames).toContain(name));
+    });
+
+    test.each(SCENARIO_LIST.map(scenario => [scenario.name, scenario]))('%s: what it builds and upgrades is researched', (_, scenario) => {
+        // Seen in a play test: the test scenario had a brewery and an apothecary, but Brewing and Apothecary were not researched
+        const game = withSeededRandom(1, () => new Game(scenario));
+        const [settlement] = game.settlements;
+        const isUsed = bonus => {
+            if (bonus instanceof UnlockBuildingBonus) return (scenario.startingBuildingSizes?.[bonus.buildingName] ?? 0) > 0;
+            if (!(bonus instanceof UnlockBuildingUpgradeBonus)) return false;
+            const building = settlement.getBuildingByName(bonus.buildingName);
+            return building.currentUpgradeIndex > building.upgrades.findIndex(upgrade => upgrade.name === bonus.upgradeName);
+        };
+        const categories = Object.values(game.playerCharacter.faction.researchTree);
+        const missing = categories.flat().filter(item => !item.researched && item.researchBonuses.some(isUsed));
+        expect(missing.map(({ name }) => name)).toEqual([]);
+        // Nor is anything researched before what comes before it
+        const skipped = categories.flatMap(items => items.filter((item, i) => i > 0 && item.researched && !items[i - 1].researched));
+        expect(skipped.map(({ name }) => name)).toEqual([]);
     });
 
     test('every terrain of the list is what the settlement gets', () => {

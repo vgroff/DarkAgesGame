@@ -35,6 +35,16 @@ describe('The number', () => {
         expect(farmers.subscriptions).toEqual([]);
     });
 
+    test('names its owner as the player sees it, with a possessive that fits', () => {
+        // Seen in a play test: "Mud Huts's building size" for Wooden Huts, and "Roads's filled jobs"
+        const roads = { name: 'Roads', displayName: 'Dirt Paths' };
+        const workers = make('filled jobs', 3, { owner: roads });
+        expect(getText(render(<VariableComponent variable={workers} />).container)).toBe("Dirt Paths' filled jobs: 3");
+        expect(getText(render(<VariableComponent variable={make('size', 2, { owner: { name: 'Farm' } })} />).container)).toBe("Farm's size: 2");
+        const total = make('total', 1, { modifiers: [modifier(workers, addition)] });
+        expect(getTooltip(total)).toContain("Added Dirt Paths' filled jobs: 3");
+    });
+
     test('can leave out the name and the owner', () => {
         const farmers = make('farmers', 3, { owner: { name: 'Farm' } });
         expect(getText(render(<VariableComponent variable={farmers} showOwner={false} />).container)).toBe('Farmers: 3');
@@ -65,6 +75,36 @@ describe('The number', () => {
         act(() => { clock.forceTick(); });
         change(target, 0.7);
         expect(getText(container)).toContain('0.4 (↑0.7)');
+    });
+
+    test('the arrow of a TrendingVariable points from the value to where it is going, not the way it went today', () => {
+        // Seen in a play test: "0.44 (↑0.437)". It had risen today, and was so close to the target that it got there at once
+        const clock = makeClock();
+        const target = make('target', 0.5);
+        const mood = new TrendingVariable({ name: 'mood', startingValue: 0, modifiers: [modifier(target, addition)], timer: clock, trendingRoundTo: 3, trendingUpSpeed: 0.5, trendingDownSpeed: 0.5, smallestTrend: 0.01 });
+        act(() => { clock.forceTick(); });
+        const { container } = render(<TrendingVariableComponent variable={mood} />);
+        change(target, 0.505);
+        expect(mood.trendingChange).toBeGreaterThan(0);
+        expect(mood.currentValue).toBe(0.505);
+        expect(getText(container)).toContain('(→0.505)');
+        change(target, 0.6); // From 0.5 halfway to 0.6
+        expect(getText(container)).toContain('0.55 (↑0.6)');
+        change(target, 0.3);
+        expect(getText(container)).toContain('0.4 (↓0.3)');
+    });
+
+    test('the tooltip of a TrendingVariable says that its lines add up to the target, and how far it gets today', () => {
+        const clock = makeClock();
+        const target = make('target', 0.5);
+        const mood = new TrendingVariable({ name: 'mood', startingValue: 0, modifiers: [modifier(target, addition)], timer: clock, trendingRoundTo: 3, trendingUpSpeed: 0.25, trendingDownSpeed: 0.5, smallestTrend: 0.001 });
+        act(() => { clock.forceTick(); });
+        change(target, 0.1);
+        const lines = mood.abridgedExplanations.map(explanation => explanation.text || explanation);
+        expect(lines).toContain('Together these make 0.1, where it is heading');
+        expect(lines).toContain('Today it goes 50% of the way there, from 0.5 to 0.3');
+        change(target, 0.5);
+        expect(mood.abridgedExplanations.map(explanation => explanation.text || explanation).join('\n')).not.toMatch(/heading/);
     });
 
     test('is that of the new Variable when it gets another one, and no longer follows the old one', () => {

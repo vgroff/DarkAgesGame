@@ -11,12 +11,13 @@ import Game from '../game';
 import { EventComponent } from './EventComponent';
 import { MilitaryUnits } from '../settlement/military';
 import { VariableModifier, multiplication } from '../UIUtils';
-import { Farm, HuntingCabin, IronMine } from '../settlement/building';
+import { Farm, Housing, HuntingCabin, IronMine } from '../settlement/building';
 import { Resources } from '../settlement/resource';
 import { roundNumber, titleCase } from '../utils';
 import { ChangePopulationBonus } from '../settlement/bonus';
 import { getProbabilities, successToQualityText } from '../rolling';
 import { HarvestEvent } from './settlementEvents';
+import { ProbabilisticEventChoice, TemporaryEventDisabled } from './event';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -478,7 +479,7 @@ function play(game, name, choiceName = null, choiceRoll = 0.5) {
     return result;
 }
 
-const header = (name, days) => `Event ${name} will last for ${days} days and has following effects:`;
+const header = (name, days, hasEffects) => `Event ${name} will last for ${days} ${days === 1 ? 'day' : 'days'}${hasEffects ? ' and has following effects:' : ''}`;
 
 describe('nobody dies who is not there', () => {
     test('a fire in a village of one kills one person at most, and says so', () => {
@@ -549,7 +550,7 @@ describe('what an event does', () => {
     ])('%s, rolling %d', (name, roll, days, text, effects, left) => {
         const game = makeFixedGame(roll);
         const result = play(game, name);
-        expect(result.text).toEqual([header(name, days), ...text]);
+        expect(result.text).toEqual([header(name, days, effects.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         if (name !== 'nomads arrive') expect(result.left).toEqual(left);
         expect(result.days).toBe(days);
@@ -578,9 +579,58 @@ describe('what an event does', () => {
     ])('%s, rolling %d', (name, roll, days, [flavour, ...text], effects) => {
         const game = makeFixedGame(roll);
         const result = play(game, name);
-        expect(result.text).toEqual([flavour, header(name, days), ...text]);
+        expect(result.text).toEqual([flavour, header(name, days, text.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         expect(result.days).toBe(days);
+    });
+
+    test('a fire names the building as the player sees it', () => {
+        // Seen in a play test: "Decrease size of Mud Huts by 2", when they were Wooden Huts
+        const game = makeFixedGame(0.2); // Burns the homes, see above
+        const [settlement] = game.settlements;
+        const housing = settlement.getBuildingByName(Housing.name);
+        housing.upgrade(settlement.resourceStorages, true);
+        expect(fireEvent(game, 'fire!').getText()).toContain('Decrease size of Wooden Huts by 3');
+    });
+
+    test('the text counts down the days that are left', () => {
+        // Seen in a play test: "lasts 6 days", three days later
+        const game = makeFixedGame(0.5);
+        const event = fireEvent(game, 'warm spell');
+        expect(event.getText()[0]).toBe(header('warm spell', 6, true));
+        tick(game, 3);
+        expect(event.getText()[0]).toBe(header('warm spell', 3, true));
+        tick(game, 2);
+        expect(event.getText()[0]).toBe(header('warm spell', 1, true));
+        tick(game, 1);
+        expect(event.isActive()).toBe(false);
+        expect(event.getText()[0]).toBe('Event warm spell is over and had following effects:');
+    });
+
+    test('a shorter duration that is not a whole number of days counts the days until it ends', () => {
+        const game = makeFixedGame(0.5);
+        const event = fireEvent(game, 'pestilence');
+        choose(event, 'Quarantine the sick'); // 6 days × 0.85 = 5.1, so it ends after 6 days
+        expect(event.getText()[1]).toBe(header('pestilence', 6, true));
+        tick(game, 5);
+        expect(event.getText()[1]).toBe(header('pestilence', 1, true));
+        tick(game, 1);
+        expect(event.isActive()).toBe(false);
+    });
+
+    test('rats only come when there is enough food that they eat some of it', () => {
+        // Seen in a play test: "ate 0 units of food", which stopped the clock for nothing
+        const game = makeFixedGame(0.5);
+        const [settlement] = game.settlements;
+        const rats = getEvent(game, 'rats in storage');
+        const food = getStorage(settlement, Resources.food).amount;
+        food.setNewBaseValue(4.9, 'test');
+        expect(rats.canFire(settlement)).toBe(false);
+        food.setNewBaseValue(5, 'test');
+        expect(rats.canFire(settlement)).toBe(true);
+        Math.random.mockReturnValue(0);
+        fireEvent(game, 'rats in storage');
+        expect(rats.getText()[0]).toBe('Rats got into the food stores and ate 1 units of food.');
     });
 });
 
@@ -605,16 +655,17 @@ describe('what a choice does', () => {
             ['happiness: did nothing about wolf attack = -0.05'], 1],
         ['wolf attack', 'Hunt the wolves down', 0.1, ['Rolled major success', WOLVES_BANNED], [], 1],
         ['wolf attack', 'Hunt the wolves down', 0.5, ['Rolled success', WOLVES_BANNED], [], 1],
-        ['wolf attack', 'Hunt the wolves down', 0.99, ['Rolled failure'], [], 1],
+        ['wolf attack', 'Hunt the wolves down', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['wolf attack', 'Hunt the wolves down', 0.65, ['Rolled major failure', 'Decrease population of the settlement by 1'], ['population -1'], 1],
         ['court intrigue', 'Do nothing', NO_ROLL, ['Decrease productivity by 2% for up to 240 days'],
             ['productivity: nobles acquired more power during court intrigue = 0.98'], 1],
-        ['court intrigue', 'Negotiate with them', 0.05, ['Rolled major success', 'Increase local legitimacy by 0.1 (before multipliers) for up to 180 days'],
+        ['court intrigue', 'Negotiate with them', 0.05,
+            ['Rolled major success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.1 (before multipliers) for up to 180 days'],
             ['legitimacy: consolidated power during court intrigue = 0.1'], 1],
         ['court intrigue', 'Negotiate with them', 0.25,
             ['Rolled success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.05 (before multipliers) for up to 180 days'],
             ['legitimacy: negotiated with nobles during court intrigue = 0.05'], 1],
-        ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure'], [], 1],
+        ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['court intrigue', 'Negotiate with them', 0.56,
             ['Rolled major failure', 'Decrease local legitimacy by 0.05 (before multipliers) for up to 180 days', 'Decrease productivity by 4% for up to 120 days'],
             ['legitimacy: nobles acquire a lot more power during court intrigue = -0.05',
@@ -625,7 +676,7 @@ describe('what a choice does', () => {
         ['court intrigue', 'Use the law to outmaneouver them', 0.25,
             ['Rolled success', 'This event cannot fire for another 126 days', 'Increase local legitimacy by 0.05 (before multipliers) for up to 180 days'],
             ['legitimacy: outmaneouvered the nobles during court intrigue = 0.05'], 1],
-        ['court intrigue', 'Use the law to outmaneouver them', 0.99, ['Rolled failure'], [], 1],
+        ['court intrigue', 'Use the law to outmaneouver them', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.4,
             ['Rolled major failure', 'Decrease local legitimacy by 0.02 (before multipliers) for up to 180 days'],
             ['legitimacy: outmaneouvered by the nobles during court intrigue = -0.02'], 1],
@@ -666,6 +717,22 @@ describe('what a choice does', () => {
         // ...but not if it was already banned for longer
         event.setEventBan(1);
         expect(event.bannedUntil).toBe(days);
+    });
+
+    test('a major success keeps an event away at least as long as a success', () => {
+        // Seen in a play test: a major success of "Negotiate" in the court intrigue had no ban, a success one of 84 days
+        const game = makeFixedGame(0.1);
+        game.settlements[0].armyStrength.setNewBaseValue(100, 'test');
+        const getBan = effects => Math.max(0, ...effects.filter(effect => effect instanceof TemporaryEventDisabled).map(effect => effect.amount));
+        const choices = game.settlements[0].settlementEvents.flatMap(event => {
+            fireEvent(game, event.name);
+            return event.getEventChoices().filter(choice => choice instanceof ProbabilisticEventChoice).map(choice => [event.name, choice]);
+        });
+        expect(choices.length).toBeGreaterThanOrEqual(3); // The wolves, and two in the court intrigue
+        choices.forEach(([name, choice]) => {
+            const majorSuccessBan = getBan(choice.majorSuccessEffects || choice.successEffects);
+            expect([name, choice.name, majorSuccessBan]).toEqual([name, choice.name, Math.max(majorSuccessBan, getBan(choice.successEffects))]);
+        });
     });
 });
 
@@ -787,14 +854,30 @@ describe('what the player does before choosing counts', () => {
         const { strategy } = game.settlements[0].leader;
         const event = fireEvent(game, 'wolf attack');
         const hunt = event.getEventChoices()[1];
-        expect(hunt.getText()).toEqual(['Hunt the wolves down', 'There is a 60% of success which gives the following effects:',
-            'This event cannot fire for another 144 days', '', 'There is also a 13.2% chance of major failure, which gives the following effects:',
-            'Decrease population of the settlement by 1']);
+        expect(hunt.getText()).toEqual(['Hunt the wolves down',
+            'There is a 40.2% chance of success, which gives the following effects:', 'This event cannot fire for another 144 days', '',
+            'There is a 19.8% chance of major success, which does the same as a success', '',
+            'There is a 26.8% chance of failure, which has no effect', '',
+            'There is a 13.2% chance of major failure, which gives the following effects:', 'Decrease population of the settlement by 1']);
         strategy.setNewBaseValue(0.6, 'test');
-        expect(hunt.getText()[1]).toContain('80%');
+        expect(hunt.getText()[1]).toContain('53.6%');
         Math.random.mockReturnValue(0.79);
         event.applyChoice(hunt);
         expect(event.appliedChoice.getText()).toContain('Rolled success');
+    });
+
+    test('a choice with a chance names every result it can have, and their chances add up to 100%', () => {
+        // Seen in a play test: the wolves said nothing about a failure, and "Rolled major success" was not one of the results listed
+        const game = makeFixedGame(0.5);
+        game.settlements[0].settlementEvents.forEach(event => {
+            fireEvent(game, event.name);
+            event.getEventChoices().filter(choice => choice instanceof ProbabilisticEventChoice).forEach(choice => {
+                const lines = choice.getText().filter(line => /chance of/.test(line));
+                expect(lines.map(line => line.match(/chance of ([a-z ]+)/)[1])).toEqual(['success', 'major success', 'failure', 'major failure']);
+                const total = lines.reduce((sum, line) => sum + Number(line.match(/([\d.]+)% chance/)[1]), 0);
+                expect(total).toBeCloseTo(100, 0);
+            });
+        });
     });
 
     test('the tribute follows the population', () => {

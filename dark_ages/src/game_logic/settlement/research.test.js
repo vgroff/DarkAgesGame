@@ -188,6 +188,17 @@ describe('The research tree', () => {
     });
 });
 
+test('the effects of research are named after the research, so that the tooltip tells them apart', () => {
+    // Seen in a play test: two lines "GeneralProductivity bonus" in the tooltip of productivity
+    const { game, settlement } = makeVillage();
+    const faction = getFaction(game);
+    setResearch(settlement, 1e4);
+    faction.researchTree.productivity.forEach(item => faction.activateResearch(item));
+    const names = settlement.generalProductivity.modifiers.map(modifier => modifier.name).filter(name => /research/.test(name));
+    expect(names).toEqual(['productivity bonus from research Basic Administration', 'productivity bonus from research Productivity Incentives',
+        'productivity bonus from research Record Keeping']);
+});
+
 describe('A faction with two settlements', () => {
     test('shares the costs in proportion to what each has, and both benefit', () => {
         const { game } = makeLargeFaction();
