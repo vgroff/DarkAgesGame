@@ -347,6 +347,16 @@ describe('trade agreements', () => {
         expectRefused('cancelTrade', { agreement }, /already ended/);
     });
 
+    test('a delivery is told with the day of the next one', () => {
+        expectAllowed('proposeTrade', offer);
+        const [agreement] = game.tradeAgreements;
+        expect(agreement.getNextExchangeDay()).toBe(12);
+        game.gameMessages = [];
+        for (let day = 0; day < 12; day++) game.gameClock.forceTick();
+        expect(agreement.getNextExchangeDay()).toBe(24);
+        expect(game.gameMessages).toContain(`Trade agreement: ${player.name} delivered 5 food to ${npc.name}, and got 3 research. Next delivery: Day 1, Spring, Year 3.`);
+    });
+
     test('no more than two at a time', () => {
         expectAllowed('proposeTrade', offer);
         expectAllowed('proposeTrade', offer);

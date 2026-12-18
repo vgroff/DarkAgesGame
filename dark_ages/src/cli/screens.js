@@ -168,7 +168,7 @@ export function showTradeAgreements(game) {
     if (game.tradeAgreements.length === 0) return 'No trade agreements.';
     return game.tradeAgreements.map((agreement, i) => (
         `${i + 1}. You give ${agreement.fromAmount} ${agreement.fromResource.name} for ${agreement.toAmount} ${agreement.toResource.name} each year`
-        + `${agreement.active ? '' : ' (ended)'}`
+        + `${agreement.active ? `, next delivery: ${game.gameClock.timeTranslator(agreement.getNextExchangeDay()).text}` : ' (ended)'}`
     )).join('\n');
 }
 

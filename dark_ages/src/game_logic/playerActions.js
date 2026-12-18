@@ -255,7 +255,14 @@ const proposeTrade = action({
             onCancel: (agreement, reason) => {
                 game.addGameMessage(`Trade agreement cancelled: ${reason}.`);
                 game.tradeAgreements = game.tradeAgreements.filter(other => other !== agreement);
-            }
+            },
+            // On the first day of the year, like the harvest's message, so it doesn't stop the clock on another day
+            onExchange: (agreement, { fromDidNotFit }) => {
+                const { fromSettlement, toSettlement, fromAmount, fromResource, toAmount, toResource } = agreement;
+                const overflow = fromDidNotFit > 0 ? ` ${roundNumber(fromDidNotFit, 2)} ${toResource.name} did not fit in the storage, and is sold as overflow as far as the trade limit allows.` : '';
+                game.addGameMessage(`Trade agreement: ${fromSettlement.name} delivered ${fromAmount} ${fromResource.name} to ${toSettlement.name}, and got ${toAmount} ${toResource.name}.${overflow}`
+                    + ` Next delivery: ${game.gameClock.timeTranslator(agreement.getNextExchangeDay()).text}.`);
+            },
         }));
     },
 });

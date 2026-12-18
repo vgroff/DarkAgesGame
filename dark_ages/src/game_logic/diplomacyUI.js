@@ -46,7 +46,7 @@ export class DiplomacyComponent extends React.Component {
                 ? <span style={{ color: '#888', fontSize: '0.8rem' }}>No active trade agreements.</span>
                 : activeAgreements.map((a, i) => (
                     <div key={i} style={{ fontSize: '0.8rem', marginBottom: '2px' }}>
-                        📦 {a.fromAmount} {a.fromResource.name}/yr → {a.toAmount} {a.toResource.name}/yr
+                        📦 {a.fromAmount} {a.fromResource.name}/yr → {a.toAmount} {a.toResource.name}/yr · next delivery: {game.gameClock.timeTranslator(a.getNextExchangeDay()).text}
                         <button style={{ marginLeft: '6px', fontSize: '0.7rem' }} onClick={() => { playerActions.cancelTrade.do(game, { agreement: a }); this.forceUpdate(); }}>Cancel</button>
                     </div>
                 ))
