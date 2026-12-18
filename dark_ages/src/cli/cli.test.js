@@ -116,9 +116,10 @@ test('actions say what really happened, and the market can be stopped', () => {
     expect(play('buy coal 0').output).toBe("You aren't buying coal");
     expect(play('sell coal -0.1').output).toMatch(/To stop selling, type: sell coal 0/);
     expectOk('buy coal 0.05', /^Done/);
-    expectOk('market', /Buying % of coal: 0\.05/);
+    const coalLine = () => play('market').output.split('\n').find(line => line.startsWith('Coal:'));
+    expect(coalLine()).toMatch(/coal[^:]*: 0\.05\/0\.62 · /); // What you buy, of at most 0.62
     expectOk('buy coal 0', /^Done/);
-    expect(play('market').output).not.toMatch(/Buying % of coal/);
+    expect(coalLine()).not.toMatch(/0\.05\//);
     expect(play('cancel-trade 1').output).toBe('You have no trade agreements');
 }, 60000);
 
