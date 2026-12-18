@@ -145,7 +145,7 @@ export const BANDITS = {
     swordsmen: { name: "bandit swordsmen", proportion: 0.1, attack: 2 },
 };
 
-/** See BanditRaid.getBandits() for how many there are */
+/** See BanditRaid.getStakes() for how many there are */
 export function buildBanditArmy(numBandits) {
     const { spearmen, archers, swordsmen } = BANDITS;
     const numSpearmen = Math.floor(numBandits * spearmen.proportion);
