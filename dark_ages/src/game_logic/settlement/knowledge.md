@@ -140,11 +140,13 @@ Priority calculation per building:
 - `×1.5` or `×0.66` if pop demand resource (amplifies priority)
 - `×0.1` unless `minPropDemandSatisfied` is exactly 0. Buildings without inputs always get it; an unstaffed building with inputs never does, as no demand counts as 0% satisfied. Most priorities are negative, so in practice this stops processing buildings from getting their first worker (quirk 4.11)
 
-Loop: repeatedly assigns/removes 1 worker to highest-priority building until unemployed=0 or no valid moves. Checks `alerts` before/after to avoid assigning workers to buildings that would trigger an alert.
+Loop: hires 1 worker at a time at the highest-priority building until unemployed=0 or no valid moves. Checks `alerts` before/after to avoid assigning workers to buildings that would trigger an alert.
 
-Near starvation, hiring someone can cost a life and firing them can save one. So the number of hires per call is limited (`hiresLeft`, 100 + twice the unemployed), or it would go on forever. Firing isn't limited, so there are never more workers than people, but a few people can be left without a job.
+**Deaths and jobs (question 62, decided 2026-12-18)**: when people die (battles, wolves, fires, pestilence, raids, bad health, any drop of the population), the unemployed go first: only once they are gone are there more workers than people. Then `removeWorkersInProportion()` takes the jobs from every building in proportion to its workers: each loses the whole part of its share, and the largest remainders one more (on equal remainders, the first in `resourceBuildings`). Before, it fired one at a time from the lowest priority, which was always the library first, then the lumberjack. At the end of the outermost `adjustJobs()`, `reportJobsLost()` writes one line in the message log (`logMessage`, no pop-up): "Village 1 has fewer people than workers, so 3 workers lost their jobs: 2 at the farm, 1 at the library." Only player settlements have a message log. It is the generic path, so it also writes that line for a death from bad health, and the battle or event that killed people still has its own message.
 
-This looks backwards, but **don't simply swap it: tested, and it plays worse**. See `plans/playtesting/job_priority_experiment.md`.
+Near starvation, hiring someone can cost a life and firing them can save one. So the number of hires per call is limited (`hiresLeft`, 100 + twice the unemployed), or it would go on forever. Firing isn't limited, so there are never more workers than people, but a few people can be left without a job. Going on like that, the Variables stop updating at some depth, and `unemployed` lags behind: so `adjustJobs()` and `adjustOneJob()` count the unemployed themselves (`countUnemployed()`: population minus the filled jobs). With the lagging Variable, `adjustOneJob()` used to hire someone in every building.
+
+The hiring order looks backwards, but **don't simply swap it: tested, and it plays worse**. See `plans/playtesting/job_priority_experiment.md`. (That experiment also swapped the firing order, which is now in proportion instead.)
 
 #### Job priority experiment
 
@@ -735,6 +737,7 @@ All tests use `new Game(scenario)` as the entry point to get a fully-wired `Sett
 | `Building — canBuild / build / demolish` | `canBuild` false at max size, false when resources insufficient, `build` increments size and deducts resources, `demolish` decrements size, `forceNewSize` |
 | `ResourceBuilding — production` | `workerProduction` increases with jobs, 0 when no workers, `filledJobs` clamped by `totalJobs`, `productivity > 0` |
 | `Settlement — adjustJobs` | `unemployed=0` after `SETTLEMENT_TEST_SCENARIO`, total assigned ≤ population |
+| `Settlement — deaths and jobs` | the unemployed die first, then every building loses workers in proportion, and the message log says which (question 62) |
 | `Settlement — generalProductivity` | between 0 and 2, has modifiers |
 | `Settlement — happiness and health` | between 0 and 1, `trendingChange` defined |
 | `Settlement — rebellion system` | `rebellionSupport` = -support, positive support brings the total down at the same rate, the total never goes below 0, `rebel()` replaces leader, new leader has culture/religion/name, `rebellionOngoing=false` |

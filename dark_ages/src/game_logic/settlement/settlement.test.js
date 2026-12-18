@@ -23,6 +23,7 @@ import { VariableModifier, addition, subtraction } from '../variable/modifier';
 import { ResourceStorage, Resources } from './resource';
 import { Farm, LumberjacksHut, Storage, ConstructionSite, Housing, CharcoalKiln, WeaponMaker } from './building';
 import { NoTerrain } from './terrain';
+import { ChangePopulationBonus } from './bonus';
 
 // ─── Test-only scenarios ──────────────────────────────────────────────────────
 // These are minimal configs defined purely for unit tests.
@@ -408,6 +409,63 @@ describe('Settlement — adjustJobs', () => {
     });
 });
 
+// ─── Settlement — who loses their job when people die (question 62) ──────────
+
+describe('Settlement — deaths and jobs', () => {
+    const filled = s => new Map(s.resourceBuildings.map(building => [building, building.filledJobs.currentValue]));
+    const kill = (s, amount) => s.activateBonus(new ChangePopulationBonus({ name: 'test deaths', amount: -amount }));
+
+    test('the unemployed die first', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const farm = s.getBuildingByName(Farm.name);
+        farm.setNewFilledJobs(farm.filledJobs.currentValue - 5);
+        expect(s.unemployed.currentValue).toBe(5);
+        const before = filled(s);
+        const people = s.populationSizeExternal.currentValue;
+        kill(s, 3);
+        expect(s.populationSizeExternal.currentValue).toBeLessThan(people);
+        expect(s.populationSizeExternal.currentValue).toBeGreaterThan(people - 5);
+        expect(filled(s)).toEqual(before);
+        expect(game.messageLog.filter(({ text }) => text.includes('lost their jobs'))).toEqual([]);
+    });
+
+    test('then every job loses workers in proportion, and the message says which', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        expect(s.unemployed.currentValue).toBe(0);
+        const before = filled(s);
+        const workers = [...before.values()].reduce((sum, count) => sum + count, 0);
+        kill(s, 12);
+        const after = filled(s);
+        const lost = workers - [...after.values()].reduce((sum, count) => sum + count, 0);
+        expect(lost).toBeGreaterThanOrEqual(10);
+        expect(s.unemployed.currentValue).toBe(0);
+        const losers = [];
+        for (const [building, count] of before) {
+            const share = lost * count / workers;
+            const lostHere = count - after.get(building);
+            expect(lostHere).toBeGreaterThanOrEqual(Math.floor(share));
+            expect(lostHere).toBeLessThanOrEqual(Math.ceil(share));
+            if (lostHere > 0) losers.push(`${lostHere} at the ${building.displayName}`);
+        }
+        expect(losers.length).toBeGreaterThan(2);
+        expect(game.messageLog.map(({ text }) => text)).toContain(`${s.name} has fewer people than workers, so ${lost} workers lost their jobs: ${losers.join(', ')}.`);
+    });
+
+    test('no building that has nobody loses anyone, and nobody is fired twice', () => {
+        const game = freshGame(SETTLEMENT_TEST_SCENARIO);
+        const s = playerSettlement(game);
+        const [first, ...others] = s.resourceBuildings.filter(building => building.filledJobs.currentValue > 0);
+        others.forEach(building => building.setNewFilledJobs(0));
+        const workers = first.filledJobs.currentValue;
+        kill(s, s.populationSizeExternal.currentValue - workers + 2); // 2 more than the unemployed
+        expect(others.map(building => building.filledJobs.currentValue)).toEqual(others.map(() => 0));
+        expect(first.filledJobs.currentValue).toBe(s.populationSizeExternal.currentValue);
+        expect(s.unemployed.currentValue).toBe(0);
+    });
+});
+
 // ─── Settlement — generalProductivity ────────────────────────────────────────
 
 describe('Settlement — generalProductivity', () => {
@@ -661,8 +719,10 @@ describe('Settlement — army system', () => {
         s.armSoldiers(Resources.ironSpears, 10);
         const messages = game.messageLog.length;
         s.populationSizeInternal.setNewBaseValue(7, 'test');
-        expect(game.messageLog.slice(messages).map(({ text }) => text)).toEqual(
-            [`18 soldiers of ${s.name} handed in their weapons (15 stone spears, 3 iron spears), as there were more soldiers than people.`]);
+        expect(game.messageLog.slice(messages).map(({ text }) => text)).toEqual([
+            expect.stringMatching(new RegExp(`^${s.name} has fewer people than workers, so \\d+ workers lost their jobs: `)), // Question 62
+            `18 soldiers of ${s.name} handed in their weapons (15 stone spears, 3 iron spears), as there were more soldiers than people.`,
+        ]);
     });
 
     test('armSoldiers and disarmSoldiers are inverse operations', () => {
