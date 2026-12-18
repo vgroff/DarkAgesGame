@@ -40,7 +40,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `config.js` | Global UI config (`buttonVariant: "outlined"`) |
 | `theme.js` | Theme system: `ThemeContext`, four themes, colour tokens |
 | `gameUI.js` | Top-level 3-column layout component |
-| `hud.js` | HUD: timer, harvest quality, play/pause/next-day, treasury |
+| `hud.js` | HUD: timer, harvest quality, play/pause/next-day, treasury. The countdown under the treasury (`daysUntilBankrupt()`) counts the day on which it goes below 0 (1 is "Bankrupt tomorrow"), and is hidden beyond `BANKRUPTCY_COUNTDOWN_LIMIT` (3 years) |
 | `mainUI.js` | Main panel: renders Settlement or Character view |
 | `sidePanelUI.js` | Side panel: navigation list |
 | `TutorialUI.js` | In-game tutorial / how-to-play page (📖 How to Play in side panel) |

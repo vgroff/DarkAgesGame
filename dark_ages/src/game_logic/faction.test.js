@@ -9,6 +9,7 @@ import { FactionComponent } from './characterUI';
 import { Resources } from './settlement/resource';
 import { MarketResourceComponent } from './settlement/market';
 import { updateWarnings } from './warnings';
+import { daysUntilBankrupt } from './hud';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -89,6 +90,12 @@ describe('Faction treasury', () => {
         updateWarnings(game);
         expect(showLine()).not.toMatch(/paused/);
         expect(game.gameMessages).toEqual(['You are no longer bankrupt, so the market buys again what you chose: iron (0.1 per inhabitant per day in Village 1).']);
+    });
+
+    test.each([
+        [0.5, -1, 1], [1.5, -1, 2], [10, -1, 11], [35, -1, 36], [36, -1, null], [35, -0.002, null], [10, 0, null], [10, 1, null], [-5, -1, null],
+    ])('the countdown to bankruptcy with %d gold and %d a day is %p days', (gold, change, days) => {
+        expect(daysUntilBankrupt({ baseValue: gold, expectedChange: change })).toBe(days);
     });
 
     test('after a rebellion the settlement trades for its new faction, which takes half of the gold', () => {

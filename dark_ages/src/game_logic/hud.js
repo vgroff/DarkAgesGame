@@ -9,6 +9,19 @@ import { CustomTooltip, titleCase } from './utils';
 import { successToQualityText } from './rolling';
 import { Logger } from './logger';
 import { ThemeContext } from './theme';
+import { daysInYear } from './seasons';
+
+/** Longer than this, a countdown means nothing: the treasury's daily change will be different long before */
+export const BANKRUPTCY_COUNTDOWN_LIMIT = 3 * daysInYear;
+/**
+ * The day on which the treasury goes below 0 at today's rate, counted from today (1 is tomorrow), or null if it doesn't, or
+ * only after BANKRUPTCY_COUNTDOWN_LIMIT days. The treasury changes at the end of each day.
+ */
+export function daysUntilBankrupt(treasury) {
+    if (!(treasury.expectedChange < 0 && treasury.baseValue > 0)) return null;
+    const days = Math.floor(treasury.baseValue / Math.abs(treasury.expectedChange)) + 1;
+    return days > BANKRUPTCY_COUNTDOWN_LIMIT ? null : days;
+}
 
 
 class HUD extends UIBase {
@@ -158,13 +171,12 @@ class HUD extends UIBase {
                     </span>
                     {/* §7.4 Treasury countdown: show days until bankruptcy when declining */}
                     {(() => {
-                        const treasury = this.props.treasury;
-                        if (treasury.expectedChange < 0 && treasury.baseValue > 0) {
-                            const daysLeft = Math.floor(treasury.baseValue / Math.abs(treasury.expectedChange));
+                        const daysLeft = daysUntilBankrupt(this.props.treasury);
+                        if (daysLeft !== null) {
                             const color = daysLeft < 10 ? '#ff4444' : daysLeft < 30 ? 'orange' : '#b8a000';
                             return (
                                 <span style={{ fontSize: '13px', color, fontWeight: 'bold', display: 'block' }}>
-                                    Bankrupt in ~{daysLeft} day{daysLeft !== 1 ? 's' : ''}
+                                    {daysLeft === 1 ? 'Bankrupt tomorrow' : `Bankrupt in ~${daysLeft} days`}
                                 </span>
                             );
                         }
