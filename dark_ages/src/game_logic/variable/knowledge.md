@@ -176,7 +176,7 @@ Renders:
 1. `HTMLTooltip` wrapping the value display (when not expanded)
 2. Tooltip content: bold variable name header + `abridgedExplanations` mapped to HTML spans
 3. Value display: `ownerText + nameText + preText + displayValue + maxText + children + extraChildren`
-4. Clicking owner text: `Logger.setInspect(variable.owner)`
+4. Clicking owner text: `Logger.setInspect(variable.owner)`. The owner is named with `possessive()` from `utils.js`: its `displayName` if it has one (a building after an upgrade: "Wooden Huts' building size", not "Mud Huts's"), and "Roads'" rather than "Roads's". Modifier texts ("Added Dirt Paths' filled jobs") do the same
 5. Clicking value: `Logger.setInspect(variable)`
 6. Clicking explanation with `variable`: `Logger.setInspect(explanation.variable)`
 

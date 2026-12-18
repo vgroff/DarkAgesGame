@@ -166,7 +166,7 @@ export class NewOutputResource extends BuildingUpgradeChange {
         building.changeOutputResource(this.oldResource, true); // Destroy the old resource in case the effect conflict (e.g. tools)
     }
     getText(building, resourceStorages) {
-        return `${building.name} will now produce ${this.newResource.name} instead of ${building.outputResource.name}`;
+        return `${building.displayName} will now produce ${this.newResource.name} instead of ${building.outputResource.name}`;
     }
 }
 
@@ -183,7 +183,7 @@ export class NewInputResources extends BuildingUpgradeChange {
         building.changeInputResources(this.oldResources);
     }
     getText(building, resourceStorages) {
-        return `${building.name} will now need ${this.newResources.map(resource => resource.resource.name).join(", ")} instead of ${building.inputResources.map(resource => resource.resource.name).join(", ")}`;
+        return `${building.displayName} will now need ${this.newResources.map(resource => resource.resource.name).join(", ")} instead of ${building.inputResources.map(resource => resource.resource.name).join(", ")}`;
     }
 }
 

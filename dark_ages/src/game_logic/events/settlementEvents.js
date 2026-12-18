@@ -11,7 +11,7 @@ import { ChangeEventDuration, Event, EventChoice, ProbabilisticEventChoice, Temp
 /** Destroys a part of the building, rounded up: at least 1, but never more than there is. */
 function destroyPartOfBuilding(building, proportion) {
     const size = building.size.currentValue;
-    return new SpecificBuildingChangeSizeBonus({ building: building.id, amount: -Math.min(size, Math.max(1, Math.round(0.5 + size * proportion))) });
+    return new SpecificBuildingChangeSizeBonus({ building: building.id, displayName: building.displayName, amount: -Math.min(size, Math.max(1, Math.round(0.5 + size * proportion))) });
 }
 
 /** Never more than there are, so that the text says how many really die */
@@ -89,7 +89,7 @@ export class Fire extends Event {
         const building = chooseRandomly(buildings);
         const size = building.size.currentValue;
         const numDestroyed = Math.round(Math.max(1, Math.min(size, (0.3 - 0.2*successNumber)*size)));
-        const effects = [new SpecificBuildingChangeSizeBonus({ building: building.id, amount: -numDestroyed })];
+        const effects = [new SpecificBuildingChangeSizeBonus({ building: building.id, displayName: building.displayName, amount: -numDestroyed })];
         const numDead = countDeaths(settlement, Math.round(Math.max(1, Math.min(10, size*(0.5 - successNumber)))));
         if (!successToTruthy(success) && numDead > 0) {
             effects.push(

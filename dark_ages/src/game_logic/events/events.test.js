@@ -11,7 +11,7 @@ import Game from '../game';
 import { EventComponent } from './EventComponent';
 import { MilitaryUnits } from '../settlement/military';
 import { VariableModifier, multiplication } from '../UIUtils';
-import { Farm, HuntingCabin, IronMine } from '../settlement/building';
+import { Farm, Housing, HuntingCabin, IronMine } from '../settlement/building';
 import { Resources } from '../settlement/resource';
 import { roundNumber, titleCase } from '../utils';
 import { ChangePopulationBonus } from '../settlement/bonus';
@@ -582,6 +582,15 @@ describe('what an event does', () => {
         expect(result.text).toEqual([flavour, header(name, days, text.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         expect(result.days).toBe(days);
+    });
+
+    test('a fire names the building as the player sees it', () => {
+        // Seen in a play test: "Decrease size of Mud Huts by 2", when they were Wooden Huts
+        const game = makeFixedGame(0.2); // Burns the homes, see above
+        const [settlement] = game.settlements;
+        const housing = settlement.getBuildingByName(Housing.name);
+        housing.upgrade(settlement.resourceStorages, true);
+        expect(fireEvent(game, 'fire!').getText()).toContain('Decrease size of Wooden Huts by 3');
     });
 
     test('the text counts down the days that are left', () => {

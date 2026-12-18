@@ -1,6 +1,6 @@
 import React from 'react';
 import { Variable } from './variable';
-import { roundNumber } from '../utils'
+import { possessive, roundNumber } from '../utils'
 
 export const multiplication = 'multiplication';
 export const addition = 'addition';
@@ -172,7 +172,7 @@ export class VariableModifier extends AbstractModifier {
         return this.scale < 0 ? `-${text}` : text;
     }
     modify(value, indent=0, displayRound = 3) {
-        let ownerText = this.variable.owner ? `${this.variable.owner.name}'s ` : '';
+        let ownerText = this.variable.owner ? `${possessive(this.variable.owner)} ` : '';
         if (this.type === addition) {
             return {
                 result: value + this.variable.currentValue, 

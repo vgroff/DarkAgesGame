@@ -7,6 +7,12 @@ export function titleCase(str) {
     return str[0].toUpperCase() + str.substring(1);
 }
 
+/** "Farm's", "Dirt Paths'": of the name that the player sees (a building's displayName follows its upgrades) */
+export function possessive(owner) {
+    const name = owner.displayName || owner.name;
+    return name.endsWith('s') ? `${name}'` : `${name}'s`;
+}
+
 export function roundNumber(number, dp = 3) {
     if (number === undefined || number === null || isNaN(number)) {
         console.warn('roundNumber called with invalid value:', number);

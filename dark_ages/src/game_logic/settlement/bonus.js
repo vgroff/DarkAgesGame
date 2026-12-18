@@ -248,6 +248,7 @@ export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
         super(props);
         this.buildingName = props.building;
         this.name = props.name || `${this.buildingName} change size bonus`;
+        this.displayName = props.displayName || this.buildingName; // What the player sees, e.g. Wooden Huts for the Mud Huts
         this.amount = props.amount;
     }
     apply(settlement) {
@@ -255,7 +256,7 @@ export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
         building.forceNewSize(Math.max(0, building.size.currentValue + this.amount));
     }
     getEffectText() {
-        return describeChange(`size of ${this.buildingName}`, this.amount, false);
+        return describeChange(`size of ${this.displayName}`, this.amount, false);
     }
 };
 

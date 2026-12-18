@@ -48,6 +48,14 @@ function setUp() {
 }
 
 describe('upgrading a building', () => {
+    test('its text names the building as the player sees it', () => {
+        // Seen in a play test: "Mud Huts will now produce brick houses", for Wooden Huts
+        const { settlement } = setUp();
+        const housing = settlement.getBuildingByName(Housing.name);
+        housing.upgrade(settlement.resourceStorages, true);
+        expect(housing.getUpgradeText(settlement.resourceStorages)[0]).toBe('Wooden Huts will now produce brick houses instead of wooden huts');
+    });
+
     test('says how much is missing without the noise of floating point numbers', () => {
         // Seen in a play test: "need 234.2660000000001 more"
         const { settlement, building } = setUp();
