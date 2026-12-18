@@ -112,125 +112,127 @@ The AI is now about twice as good as before, and loses no settlement in the trai
     *Suggestion: yes, once it is used in the game.* - probe this at least, I'm a bit concerned about the discontinuity there
     **→ Will do: I'll have it measured how often a settlement sits near the threshold and flips, and compare a smooth version (moving only some of the workers, in proportion to the gain).**
 
+## Answered on the phone, 18 December morning: 29-75 (answers after the dash)
+
 ## New, from the command line and the bug fixes (18 December, night)
 
 29. **Total rebellion support never goes down.** In one game it reached 0.7 by day 9, while support was negative, and then stayed there for 90 days with the "rebellion risk 70%" warning, although support was positive the whole time.
-    *Suggestion: let it go down slowly while support is positive, e.g. by the same rule that makes it go up.*
+    *Suggestion: let it go down slowly while support is positive, e.g. by the same rule that makes it go up.* - (asked on the phone) it should decay over time; why does it only go up? → Because rebellion support is max(0, -support): the floor at 0 comes before the sum, so every day adds 0 or more. Decision: remove that floor, so positive support takes away at the same rate as negative support adds (the total stays floored at 0).
 30. **Health can go above 1** (1.06-1.26 by day 100 in one game).
-    *Suggestion: fine, if good food and an apothecary are meant to make people healthier than "normal". Otherwise cap it at 1.*
+    *Suggestion: fine, if good food and an apothecary are meant to make people healthier than "normal". Otherwise cap it at 1.* - yes, fine; many numbers can go above 1, and 1 doesn't necessarily mean full or 100%, it's just a number
 31. **The population barely grows**: 40-41 people for 100 days, with 9-10 free homes, at 1.0006 per day.
-    *Suggestion: look at it with the LLM playtests first, as balance.*
+    *Suggestion: look at it with the LLM playtests first, as balance.* - let's talk more about this later, with 39
 32. **Immigration in the population change.** The comment says immigration × (1 + growth) − decline, but the code does (1 + growth − decline) × immigration. The same while immigration is 1, which it always is now.
     *Suggestion: decide when immigration is used; until then, make the comment say what the code does.*
 33. **The two coal mines in the Mountains look the same on screen.**
-    *Suggestion: call the terrain's one "Mountain coal mine".*
+    *Suggestion: call the terrain's one "Mountain coal mine".* - yes, Mountain coal mine
 34. **If your own village rebels**, its new NPC leader doesn't research; only Village 2 does.
-    *Suggestion: every NPC-led settlement researches.*
+    *Suggestion: every NPC-led settlement researches.* - yes, every NPC-led settlement researches
 
 ## New, from the first LLM play test (18 December, night)
 
 Summary of the play test: `plans/playtesting/round1/results.md`.
 
 35. **Buying with no money.** With 10 gold, buying several goods at once took the treasury to -124 in one day, and everything arrived. You said overspending for a day is fine.
-    *Suggestion: allow it, but only buy as much as the treasury plus today's income can pay; the rest waits.*
+    *Suggestion: allow it, but only buy as much as the treasury plus today's income can pay; the rest waits.* - can't spend past 0: buying stops at the treasury plus today's income (with 58)
 36. **Soldiers are free**: they keep their jobs, cost nothing per day and don't come out of the population. 62 soldiers in a village of 80, all still working.
-    *Suggestion: an armed soldier doesn't work (he leaves his job), so an army costs production.*
+    *Suggestion: an armed soldier doesn't work (he leaves his job), so an army costs production.* - keep it for now (it is on the list for later)
 37. **The stock on screen is the end of today, but building checks the start of today.** All four testers tripped over it.
-    *Suggestion: building and upgrading may use what the screen shows, as long as the stock doesn't go below 0 at the end of the day. Or: show "available now" next to the stock.*
+    *Suggestion: building and upgrading may use what the screen shows, as long as the stock doesn't go below 0 at the end of the day. Or: show "available now" next to the stock.* - yes, building and upgrading may use the stock shown, as long as it doesn't go below 0 at the end of the day
 38. **Seasons and winter are never explained.**
-    *Suggestion: the top bar says "Winter in 3 days (coal ×1.5)", `advance` stops at a new season, and the tutorial says that a year is 12 days.*
+    *Suggestion: the top bar says "Winter in 3 days (coal ×1.5)", `advance` stops at a new season, and the tutorial says that a year is 12 days.* - yes, all three: the top bar countdown, advance stops at a new season, and the tutorial line
 39. **The game stalls after about 60 days**: little growth, research runs out after the first 1000, gold has no use.
-    *Suggestion: a separate design document from me with options, for you to choose from (e.g. growth from free housing and food, a research source, things to spend gold on).*
+    *Suggestion: a separate design document from me with options, for you to choose from (e.g. growth from free housing and food, a research source, things to spend gold on).* - let's talk more about this later. (Vincent: research comes from the library, no? → Yes; the testers meant it is slow: about 1.3 a day per library worker, so a 400 research takes ~300 worker-days once the 1000 starting research is spent.)
 40. **Hunting beats farming**, 1.5 against 1.0 food per worker, in every terrain.
-    *Suggestion: hunting cabins get diminishing returns per worker, or a smaller maximum size, or game runs out when hunted hard.*
+    *Suggestion: hunting cabins get diminishing returns per worker, or a smaller maximum size, or game runs out when hunted hard.* - keep it (or rebalance the numbers later)
 41. **Crop blight's "destroy fields" is free**, as you can rebuild at once.
-    *Suggestion: the destroyed fields can't be rebuilt until the blight is over.*
+    *Suggestion: the destroyed fields can't be rebuilt until the blight is over.* - keep it
 42. **A trade agreement keeps the rate at which it was accepted.** The neighbour accepted 100 coal for 100 research on a day coal was dear, and kept delivering when it was cheap. Also, it is cancelled without warning if you are a little short.
-    *Suggestion: the NPC judges it again each year before delivering and cancels it, with a message, if it no longer wants it; a warning a few days before delivery if you can't deliver.*
+    *Suggestion: the NPC judges it again each year before delivering and cancels it, with a message, if it no longer wants it; a warning a few days before delivery if you can't deliver.* - yes: the neighbour judges it again each year before delivering and cancels with a message if it no longer wants it; a warning a few days before a delivery you can't make
 43. **Low food rations cost little**: at 0.4, happiness falls from 0.60 to 0.54, and productivity stays the same, as health only hurts below about 0.5.
-    *Suggestion: look at it again after 39, with the AI and testers.*
+    *Suggestion: look at it again after 39, with the AI and testers.* - keep it
 44. **Hidden inputs**: the tavern needs beer and food, the brewery food, and nothing says so before you build.
-    *Suggestion: the build and research texts list the inputs per worker. (A text change: I'll do it unless you say no.)*
+    *Suggestion: the build and research texts list the inputs per worker. (A text change: I'll do it unless you say no.)* - yes, do it
 
 ## New, from building answers 18, 19 and 21 (18 December, night)
 
 45. **The -8% legitimacy trait gave -2%** because of the difficulty bonus: legitimacy = (0.1 + 0.6 privileges) × 0.95 elected kings + 2 difficulty. The +2 comes after all multiplications, like the other difficulty bonuses, so -8% only shrinks the 0.665 below it. Texts of added effects now say "(before multipliers)", and the bonus is called "difficulty bonus (after all other effects)".
-    *Suggestion: keep the difficulty bonus after the multipliers, as now.*
+    *Suggestion: keep the difficulty bonus after the multipliers, as now.* - yes, keep the bonus after the multipliers
 46. **Demolishing a storage**: goods that no longer fit are sold up to the trade limit, and the rest is lost. The button now says how much.
-    *Suggestion: keep it, now that it is said.*
+    *Suggestion: keep it, now that it is said.* - yes, keep it
 47. **Typos in trait names**: "Succesful merchant", "Pesant upbringing" (also "instantanousely" and others in the tutorial). The names are also used to find traits, e.g. in scenarios.
-    *Suggestion: fix the spelling everywhere. (A fix: I'll do it unless you say no.)*
+    *Suggestion: fix the spelling everywhere. (A fix: I'll do it unless you say no.)* - yes, do it
 
 ## New, from the AI work on 24-28 (18 December, night)
 
 The retraining works on scenarios it never saw: `balanced` went from 0.03 to 0.20 on day 0 there, and lost games from 6 of 36 to 3. Details in `plans/AI_planning/ceiling_results.md`.
 
 48. **The trained AI puts nobody on the construction site**, as no reward values labour time, so in a real game nothing would get built.
-    *Suggestion: give labour time a small value in the rewards, so the AI learns how much to keep.*
+    *Suggestion: give labour time a small value in the rewards, so the AI learns how much to keep.* - yes, give labour time a small value in the rewards
 49. **The "advanced" training preset has iron tools and weapons but no mining research**, so there is no iron.
-    *Suggestion: add Surface Mining and Deep Mining to it.*
+    *Suggestion: add Surface Mining and Deep Mining to it.* - yes, add Surface Mining and Deep Mining
 50. **The dead zone (question 28).** Gating on the gain doesn't work: the AI's own rating of a plan disagrees with its plans on 28% of days, and every such gate lost 8 more villages of 72. Most moves (88%) happen on the first day of a season, which a dead zone shouldn't block. A smooth rule works: make all planned moves but 1% of the people (in villages under 50, that leaves nothing out). It cuts back-and-forth moves from 12.6% to 2.1% of all changes, for a loss of 0.001 in score.
-    *Suggestion: use that rule when the AI is hooked into the game.*
+    *Suggestion: use that rule when the AI is hooked into the game.* - yes, use the smooth rule when the AI is hooked into the game
 51. **Separate parameters per reward barely differ yet** (at most 0.04 apart): all rewards want the same healthy village for now.
-    *Suggestion: keep them, as decided; styles will show once the AI can arm soldiers and the rewards differ more.*
+    *Suggestion: keep them, as decided; styles will show once the AI can arm soldiers and the rewards differ more.* - yes, keep them
 52. **The building rows of the web game show the daily change of the whole stock of their good**, so the farm and the hunting cabin both show "-17.1". Three testers read it as the building's own output. The command line now shows both.
-    *Suggestion: the web game shows the building's own production on its row, and the stock's change only with the stock.*
+    *Suggestion: the web game shows the building's own production on its row, and the stock's change only with the stock.* - show both on the building's row: its own production and the stock's change
 
 ## New, from fixing the bugs of play test round 1 (18 December, night)
 
 53. **Strategy in battle.** Army strength shows (soldiers × 1.2) × strategy, e.g. 27, but the battle uses only soldiers × 1.2, e.g. 21.6. The design document says strategy should count in battle too.
-    *Suggestion: the battle uses it, as the design document says.*
+    *Suggestion: the battle uses it, as the design document says.* - yes, the battle uses strategy, as the design document says
 54. **Goods that the market doesn't list are still sold when they overflow**, e.g. stone bricks after demolishing a storage: 10 gold became 144 in one go. The Trading tab doesn't show those sales; only the treasury tooltip does.
-    *Suggestion: show them in the Trading tab.*
+    *Suggestion: show them in the Trading tab.* - yes, show them in the Trading tab
 55. **Court intrigue**: a major success had no cooldown at all; it now has the 84 days of a plain success.
-    *Suggestion: fine.*
+    *Suggestion: fine.* - fine
 56. **Rats** said they ate "0 units of food" when the stock was empty. They now only come when there are at least 5 food in store.
-    *Suggestion: fine.*
+    *Suggestion: fine.* - fine
 
 ## New, from the second LLM play test (18 December, night)
 
 Summary: `plans/playtesting/round2/results.md`. Three testers (war and raids, market and trade, Woodlands to win); the clear bugs they found are being fixed.
 
 57. **Bandits copy the size of your army.** Above a minimum of about 10-15, the enemy is as strong as you: 23 soldiers (24.6) met 22, 70 soldiers (66) met 66.2 and lost 12 people instead of 3. So the best army is just above the minimum, and a bigger one only loses more people.
-    *Suggestion: bandits scale with your population or wealth (and maybe time), not your army, so an army pays off.*
+    *Suggestion: bandits scale with your population or wealth (and maybe time), not your army, so an army pays off.* - keep scaling on your strength, but non-linearly, so that a larger army does pay off somehow (e.g. enemy = minimum + your strength to a power below 1)
 58. **Debt costs nothing.** Buying beyond the treasury (10 gold bought 117), paying a tribute you can't afford (30 with 27), and the rebels' "half your gold" (takes 0 and leaves the debt). Bankruptcy only stops market purchases, so a raid's tribute is free once you are broke. This goes with question 35.
-    *Suggestion: you can't pay what you don't have: tribute is refused without the gold (as `options` refuses other things), and buying stops at the treasury plus today's income (35).*
+    *Suggestion: you can't pay what you don't have: tribute is refused without the gold (as `options` refuses other things), and buying stops at the treasury plus today's income (35).* - yes: you can't spend past 0; buying stops at the treasury plus today's income, and tribute is refused without the gold
 59. **"Fight them off" with 0 soldiers** is allowed and lost at once.
-    *Suggestion: refuse it, with the reason "you have no soldiers".*
+    *Suggestion: refuse it, with the reason "you have no soldiers".* - yes, refuse it with that reason
 60. **Weapons after a raid is announced.** While the raid waits for an answer, you can arm people and then fight. With "soldiers are free" (36), you never need an army until a raid comes.
-    *Suggestion: fine once soldiers cost something (36); otherwise, lock arming while a raid is waiting.*
+    *Suggestion: fine once soldiers cost something (36); otherwise, lock arming while a raid is waiting.* - leave it
 61. **Weapons survive the blacksmith upgrade.** The upgrade (and downgrade) destroys the stock of iron weaponry, but weapons in soldiers' hands come back when they disarm.
-    *Suggestion: the upgrade doesn't destroy the weapons stock at all (the building changes, not the store); or it takes them from soldiers too. I'd take the first, it's simpler.*
+    *Suggestion: the upgrade doesn't destroy the weapons stock at all (the building changes, not the store); or it takes them from soldiers too. I'd take the first, it's simpler.* - not an exploit: the upgrade text warns that the stock will be destroyed, and that it can be kept by arming citizens first
 62. **Deaths always come off the same jobs first** (library, then lumberjack): research quietly drops to 0 after a battle, with no message.
-    *Suggestion: deaths come from the unemployed first, then from every job in proportion, and the message says which buildings lost workers.*
+    *Suggestion: deaths come from the unemployed first, then from every job in proportion, and the message says which buildings lost workers.* - yes: the unemployed die first, then every job in proportion, and the message says which buildings lost workers
 63. **Raids and battles hide their numbers.** The raid doesn't say how strong the bandits are or that "Do nothing" loses all stock (but no gold). The battle screen has no tooltips ("Attack: yours 20 vs enemy 16"), and "injured" soldiers have no effect at all.
-    *Suggestion: the raid text gives the enemy's size and what each choice costs; the battle's numbers become Variables with tooltips, like everything else; "injured" soldiers are out for some days, or the word goes.*
+    *Suggestion: the raid text gives the enemy's size and what each choice costs; the battle's numbers become Variables with tooltips, like everything else; "injured" soldiers are out for some days, or the word goes.* - yes, the raid shows the stakes (enemy size, what each choice costs), and the battle's numbers become Variables with tooltips. 'Injured' just tells soldiers that went down but survived from those that died: no need to take them out of work or drop the word, not an issue
 64. **Diplomacy does nothing for trade.** The Merchant Prince "excels at market income and trade deals", but with Diplomacy 0.7 or 0 every price and the neighbour's valuations were the same. Diplomacy shows up only in popular support.
-    *Suggestion: diplomacy narrows the neighbour's spread (a Variable on `judgeTrade`'s buy and sell prices), and maybe the market's.*
+    *Suggestion: diplomacy narrows the neighbour's spread (a Variable on `judgeTrade`'s buy and sell prices), and maybe the market's.* - yes, diplomacy narrows the neighbour's spread (a Variable in judgeTrade)
 65. **A trade agreement is never better than the market.** The neighbour values your goods at its sell price and its own at its buy price, so it's the market's spread, fixed for a year. Only research, which the market doesn't sell, is worth trading. It also accepts deals clearly bad for you (100 coal for 1 research) without a word.
-    *Suggestion: the neighbour values both sides at the middle price, made better or worse by relations and diplomacy (64); the trade screen warns when you give much more than you get.*
+    *Suggestion: the neighbour values both sides at the middle price, made better or worse by relations and diplomacy (64); the trade screen warns when you give much more than you get.* - yes, the neighbour values both sides at the middle price, moved by relations and diplomacy, and the trade screen warns when you give much more than you get
 66. **The market lists only goods you can make**, so the starting stone bricks, iron and weapons can't be sold on day 1, though overflow sells them (54).
-    *Suggestion: the market lists every good you have in store.*
+    *Suggestion: the market lists every good you have in store.* - yes, the market lists every good you have in store
 67. **"sell X" while buying X stops at zero** instead of crossing over to selling (and the other way round).
-    *Suggestion: it crosses over, so one number goes from buying to selling.*
+    *Suggestion: it crosses over, so one number goes from buying to selling.* - yes, it crosses over
 68. **"Do nothing" is never the best choice**: wolves, "hunt them down" has 0% failure; court intrigue, "use the law" shows 0% success for every leader I tried but still costs less than doing nothing.
-    *Suggestion: look at the event chances again, so that each choice is sometimes right.*
+    *Suggestion: look at the event chances again, so that each choice is sometimes right.* - investigate why the maths is wrong (0% failure, 0% success for every leader), and we'll talk
 69. **The bandit scenario starts at full rations, in deficit** (food -50 a day on 750), while the tutorial says to start at 0.6. On Woodlands, the tutorial's 0.6 gave support -0.03 on day 1; 0.75 food and 0.8 coal were needed.
-    *Suggestion: the bandit scenario starts at the tutorial's rations, and the tutorial says to check support after setting rations.*
+    *Suggestion: the bandit scenario starts at the tutorial's rations, and the tutorial says to check support after setting rations.* - yes, both: the bandit scenario starts at the tutorial's rations, and the tutorial says to check support after setting rations
 70. **Happiness stops helping productivity at about 0.42**, and health hardly matters above 0.56, so low rations cost little (43) and the "rations → happiness → productivity" loop of the tutorial is weak.
-    *Suggestion: look at it with 39 and 43.*
+    *Suggestion: look at it with 39 and 43.* - keep it
 
 ## New, from fixing the bugs of play test round 2 (18 December, early morning)
 
 17 of the 21 bugs are fixed and merged (1373 tests pass, browser OK). Some fixes change what the player sees: event durations are rounded to the nearest day (a "-15%" on 5 days is now 4); happiness and health trend from day 2 instead of jumping; auto-assign fills jobs again after a fire or demolishing; a trade delivery now sends a pop-up.
 
 71. **Pestilence "severe" can hurt less than "moderate".** The labels are right, but the roll of your choice matters more than the severity: a major failure on "moderate" cut health by 86%, a major success on "severe" only by the minimum of 54%.
-    *Suggestion: narrow the roll's range, so the severity matters more; and the text says how the roll went.*
+    *Suggestion: narrow the roll's range, so the severity matters more; and the text says how the roll went.* - keep it
 72. **Stock rows** show when the stock isn't 0 or the settlement can make the good. So stone and bricks from the starting stock disappear after a raid, while bows (which you can make) show 0.
-    *Suggestion: also show goods you have held once or can trade.*
+    *Suggestion: also show goods you have held once or can trade.* - yes, also show goods you have held once or can trade
 73. **The population is frozen until day 2**, so it doesn't change from day 2 to day 3 either. It looks like the same off-by-one as the day-2 jump of happiness and health, which is fixed.
-    *Suggestion: lift the freeze after day 1 too.*
+    *Suggestion: lift the freeze after day 1 too.* - yes, lift the freeze after day 1
 74. **Small choices the fix made**, to confirm: the bankruptcy countdown is hidden beyond 3 years; a trade delivery is a pop-up (it comes on the same day as the harvest pop-up; a message-log line only would be quieter).
-    *Suggestion: keep both.*
+    *Suggestion: keep both.* - yes, keep both
 75. **"Wooden Huts' Wooden Huts production"**: with the names the player sees, the building rows repeat the name, as "farm's farm production" always did.
-    *Suggestion: call it "production" on the building's own row. (A text change: I'll do it unless you say no.)*
+    *Suggestion: call it "production" on the building's own row. (A text change: I'll do it unless you say no.)* - yes, do it
