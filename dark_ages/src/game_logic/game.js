@@ -131,21 +131,11 @@ class Game {
             })
         );
 
-        // §1.1 NPC auto-research: buy cheapest available item each year
+        // §1.1 NPC auto-research: once a year, every faction that leads a settlement and isn't the player's buys the cheapest
+        // research it can (question 34: also the one that took a village of the player in a rebellion)
         this.gameClock.subscribe(() => {
             if (this.gameClock.currentValue % daysInYear !== 0) return;
-            // The faction of whoever leads the NPC settlement now, which changes after a rebellion
-            const npcFaction = npcSettlement.leader?.faction;
-            if (!npcFaction || npcSettlement.leader.isPlayer) return;
-            const allItems = Object.values(npcFaction.researchTree).flat();
-            const available = allItems.filter(item => npcFaction.canResearch(item));
-            if (available.length === 0) {
-                Logger.debug('NPC auto-research: nothing available', { day: this.gameClock.currentValue });
-                return;
-            }
-            available.sort((a, b) => a.researchCost - b.researchCost);
-            Logger.debug('NPC auto-research activated', { item: available[0].name, day: this.gameClock.currentValue });
-            npcFaction.activateResearch(available[0]);
+            this.researchForNPCs();
         });
 
         this.tradeAgreements = []; // §5 active TradeAgreement instances (max 2)
@@ -708,6 +698,22 @@ class Game {
         this.messageLog.push({ text: message, day });
         // Log at GAME_MSG level so the "GAME" filter in the message log shows only these
         Logger.getLogger().log(LOG_LEVELS.GAME_MSG, message, { day });
+    }
+
+    /** Every faction that leads a settlement now, other than the player's, buys the cheapest research it can. Once each, in the order of the settlements */
+    researchForNPCs() {
+        const factions = new Set(this.settlements.map(settlement => settlement.leader).filter(leader => leader && !leader.isPlayer)
+            .map(leader => leader.faction).filter(faction => faction !== this.playerCharacter.faction));
+        for (const faction of factions) {
+            const available = Object.values(faction.researchTree).flat().filter(item => faction.canResearch(item));
+            if (available.length === 0) {
+                Logger.debug('NPC auto-research: nothing available', { faction: faction.name, day: this.gameClock.currentValue });
+                continue;
+            }
+            available.sort((a, b) => a.researchCost - b.researchCost);
+            Logger.debug('NPC auto-research activated', { faction: faction.name, item: available[0].name, day: this.gameClock.currentValue });
+            faction.activateResearch(available[0]);
+        }
     }
 
     /** @param {number} rebellionSupport the total rebellion support that it reached, as the new leader starts from 0 */

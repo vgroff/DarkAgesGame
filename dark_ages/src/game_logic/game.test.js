@@ -123,6 +123,35 @@ describe('Losing the game', () => {
     });
 });
 
+describe('Research of the NPCs (question 34)', () => {
+    const researched = faction => Object.values(faction.researchTree).flat().filter(item => item.researched).map(item => item.name);
+    const giveResearch = (settlement, amount) => setValue(settlement.resourceStorages.find(storage => storage.resource === Resources.research).amount, amount);
+
+    test('once a year the NPC buys the cheapest research it can, and the player does not', () => {
+        const game = makeGame();
+        game.settlements.forEach(settlement => giveResearch(settlement, 1000));
+        tick(game, 11);
+        expect(researched(game.npcCharacter.faction)).toEqual([]);
+        tick(game);
+        expect(game.gameClock.currentValue).toBe(12);
+        expect(researched(game.npcCharacter.faction)).toHaveLength(1);
+        expect(researched(game.playerCharacter.faction)).toEqual([]);
+    });
+
+    test('a village of the player that rebelled researches too, for its new leader', () => {
+        const game = makeGame();
+        const [first] = game.settlements;
+        first.rebel();
+        expect(first.leader.isPlayer).toBe(false);
+        game.settlements.forEach(settlement => giveResearch(settlement, 1000));
+        const before = researched(first.leader.faction).length; // It keeps the research of the player
+        game.researchForNPCs();
+        expect(researched(first.leader.faction)).toHaveLength(before + 1);
+        expect(researched(game.npcCharacter.faction)).toHaveLength(1);
+        expect(researched(game.playerCharacter.faction)).toEqual([]);
+    });
+});
+
 describe('The first day', () => {
     test('nobody is born or dies before day 2, however bad things are', () => {
         const game = makeGame({ startingResources: { [Resources.food.name]: 0 }, startingBuildingSizes: { [Housing.name]: 0 } });
