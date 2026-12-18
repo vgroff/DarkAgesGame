@@ -30,11 +30,6 @@ export const KNOWN_PROBLEMS = [
         matches: ({ check, explanation }) => check === 'day change' && explanation.startsWith(NEW_NUMBERS) && explanation.includes(POPULATION_FIRST),
     },
     {
-        id: 'end of the population freeze', where: 'Known Bugs, "Subscriber priority"',
-        description: 'The freeze of the population on day 1 ends just before the population changes on day 2, so that change is not what was shown.',
-        matches: ({ check, about, day }) => check === 'day change' && about.endsWith('population size internal') && day === 2,
-    },
-    {
         id: 'difficulty bonus after all effects', where: 'plans/open_questions.md, 18',
         description: 'The legitimacy bonus of the difficulty is added after all other effects (customPriority 50), so a trait that decreases legitimacy by 8% changes the total by less.',
         matches: ({ check, about }, game) => check === 'effect size' && Boolean(game && game._scenario && game._scenario.legitimacyBonus)
