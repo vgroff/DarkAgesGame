@@ -228,6 +228,26 @@ describe('buildings', () => {
         expectRefused('setAutoAssign', { settlement: npc, on: true }, /not yours/, () => npc.autoManageUnemployed);
     });
 
+    test('automatic job assignment also gives a job to those who lose theirs later', () => {
+        expectAllowed('build', { settlement: player, building: getBuilding(LumberjacksHut) }); // Room for those who lose their job
+        expectAllowed('setAutoAssign', { settlement: player, on: true });
+        const farm = getBuilding(Farm);
+        const jobsTaken = () => player.resourceBuildings.reduce((sum, b) => sum + b.filledJobs.currentValue, 0);
+        const hadWork = jobsTaken();
+        expect(farm.emptyJobs.currentValue).toBe(0);
+        // Room elsewhere for those who lose their job on the farm
+        const roomElsewhere = player.resourceBuildings.filter(b => b !== farm).reduce((sum, b) => sum + b.emptyJobs.currentValue, 0);
+        expect(roomElsewhere).toBeGreaterThanOrEqual(farm.totalJobs.currentValue / farm.size.currentValue);
+        expectAllowed('demolish', { settlement: player, building: farm });
+        expect(player.unemployed.currentValue).toBe(0);
+        expect(jobsTaken()).toBe(hadWork);
+
+        // Without it, they stay unemployed
+        expectAllowed('setAutoAssign', { settlement: player, on: false });
+        expectAllowed('demolish', { settlement: player, building: farm });
+        expect(player.unemployed.currentValue).toBeGreaterThan(0);
+    });
+
     test('only in your own settlement', () => {
         const args = { settlement: npc, building: npc.getBuildingByName(Farm.name) };
         for (const name of ['build', 'demolish', 'upgrade', 'downgrade', 'addWorkers', 'removeWorkers']) {
