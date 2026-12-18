@@ -307,11 +307,13 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Global events: `HarvestEvent` fires every year, affects farm productivity and food prices
 
 #### Market
-- Each settlement has a `Market` with buy/sell proportions per resource
+- Each settlement has a `Market` with buy/sell proportions per resource. It lists the goods you can make, have in store or that overflow (`getMarketGoods()` in `playerActions.js`); goods you can't make can only be sold
+- Buying while you sell a good first sells less, then crosses over into buying (and the other way round)
 - `tradeFactor` (boosted by roads, never below 0) determines max trade volume and price spread, with diminishing returns
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)
 - Only what fits in the storage is bought: the room takes the stock at the start of the day, what is made and what is used today into account (`roomToBuy`, see `src/game_logic/settlement/knowledge.md`)
+- You can't spend past 0 (questions 35 and 58, decided 2026-12-18): purchases stop at the gold in the treasury plus today's income from sales and overflow. If that isn't enough, every purchase gets the same part (`Faction.shareOfPurchasesPaid`, shown in red on the market line), and the rest of what you chose waits for gold; nothing is cancelled
 - Bankruptcy (`bankrupt=1`) zeroes out buy amounts via `scaledMultiplication` modifier. While bankrupt, the player can't buy more (the Buy button says why), but can sell and buy less. What was chosen is still shown, and is bought again once the debts are paid: the market line says "(0.63 chosen, paused while bankrupt)", and when the bankruptcy ends, a message lists the purchases that resume (`warnings.js`)
 - `netMarketIncome` feeds into the `treasury` of the settlement leader's faction via `SumAggModifier`
 

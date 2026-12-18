@@ -121,6 +121,21 @@ describe('production tab', () => {
         expect(screen.getByText(new RegExp(`worth ${shown[0]} to it, and what you ask for ${shown[1]}`))).toBeInTheDocument();
         expect(button('Confirm')).toBeDisabled();
     });
+
+    test('the trade window warns when you give much more than you get, but lets you propose it (question 65)', () => {
+        renderSettlement(npc);
+        fireEvent.click(button('Propose Trade'));
+        const [offer, request] = within(screen.getByRole('presentation')).getAllByRole('combobox');
+        fireEvent.change(offer, { target: { value: Resources.food.name } });
+        fireEvent.change(request, { target: { value: Resources.research.name } });
+        expect(screen.queryByText(/times as much as you get/)).toBeNull();
+        const [offerAmount, requestAmount] = within(screen.getByRole('presentation')).getAllByRole('spinbutton');
+        fireEvent.change(offerAmount, { target: { value: '100' } });
+        fireEvent.change(requestAmount, { target: { value: '1' } });
+        expect(screen.getByText(/You give [\d.]+ times as much as you get/)).toBeInTheDocument();
+        expect(screen.getByText(/Worth to you/)).toBeInTheDocument();
+        expect(button('Confirm')).not.toBeDisabled();
+    });
 });
 
 describe('choosing another settlement', () => {
@@ -183,6 +198,30 @@ describe('trading tab', () => {
         expect(screen.getAllByText(/purchases of .* per inhabitant per day/i).length).toBeGreaterThan(0);
         fireEvent.mouseOver(button('Buy').parentElement);
         expect(await screen.findByText(/You can't buy while you are bankrupt/)).toBeInTheDocument();
+    });
+
+    const storageOf = resource => player.resourceStorages.find(storage => storage.resource === resource);
+
+    test('lists what is in store, also what you can\'t make (question 66)', () => {
+        renderSettlement(player);
+        openTab('Trading');
+        expect(screen.queryByText(/steel weaponry market sell price/i)).toBeNull();
+        act(() => { storageOf(Resources.steelWeaponry).amount.setNewBaseValue(10, 'test'); });
+        openTab('Production');
+        openTab('Trading');
+        expect(screen.getByText(/steel weaponry market sell price/i)).toBeInTheDocument();
+    });
+
+    test('without roads, shows what overflows and is sold (question 54)', () => {
+        player.getBuildingByName(Roads.name).forceNewSize(0);
+        const stone = storageOf(Resources.stone);
+        stone.amount.setNewBaseValue(stone.totalStorage.currentValue, 'full');
+        stone.deliver(20, 'test');
+        renderSettlement(player);
+        openTab('Trading');
+        expect(screen.getByText(/Build Roads to unlock trading. What doesn't fit in the storage is still sold:/)).toBeInTheDocument();
+        expect(screen.getByText(/auto-sell overflow income from stone/i)).toBeInTheDocument();
+        expect(screen.queryByText(/food market sell price/i)).toBeNull();
     });
 
     test('needs roads', () => {

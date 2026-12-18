@@ -7,7 +7,7 @@ import { Variable, TrendingVariableComponent, VariableComponent, CumulatorCompon
 import { ThemeContext } from '../theme';
 import { EventComponent } from '../events/EventComponent';
 import { DiplomacyComponent } from '../diplomacyUI';
-import { canMake, playerActions } from '../playerActions';
+import { canMake, getMarketGoods, hasOverflow, playerActions } from '../playerActions';
 import { BuildingComponent, ResourceBuilding, Roads } from './building';
 import { MarketResourceComponent } from './market';
 import { MilitaryComponent } from './militaryUI';
@@ -213,18 +213,21 @@ export class SettlementComponent extends UIBase {
             </>}
         </Grid>;
     }
-    /** Tab 1 — Trading: market. Only shown when Roads building has size > 0 (tradeFactor > 0). */
+    /**
+     * Tab 1 — Trading: market. Needs Roads (size > 0). Without them, only the goods whose overflow is sold (or lost) are shown.
+     * Lists what getMarketGoods() gives: what you can make or have in store, and what overflows (questions 54 and 66).
+     */
     renderTradingTab() {
         const s = this.settlement;
         if (!s.leader.isPlayer) {
             return <Grid container spacing={1}><Grid item xs={12}><span style={{color:'#888'}}>Trading is managed by the NPC leader.</span></Grid></Grid>;
         }
         const roadsBuilding = s.getBuildingByName(Roads.name);
-        if (!roadsBuilding || roadsBuilding.size.currentValue === 0) {
-            return <Grid container spacing={1}><Grid item xs={12}><span style={{color:'#888'}}>Build Roads to unlock trading.</span></Grid></Grid>;
-        }
+        const noRoads = !roadsBuilding || roadsBuilding.size.currentValue === 0;
+        const goods = getMarketGoods(s).filter(mr => !noRoads || hasOverflow(mr));
         return <Grid container justifyContent="center" alignItems="center" spacing={1}>
-            {s.market.marketResources.filter(mr => canMake(s, mr.resource)).map(mr => {
+            {noRoads && <Grid item xs={12}><span style={{color:'#888'}}>Build Roads to unlock trading.{goods.length > 0 && ' What doesn\'t fit in the storage is still sold:'}</span></Grid>}
+            {goods.map(mr => {
                 const resourceStorage = s.resourceStorages.find(rs => rs.resource === mr.resource);
                 return <Grid item xs={4} key={mr.resource.name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
                     <MarketResourceComponent

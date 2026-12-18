@@ -2,7 +2,7 @@ import { chooseRandomly } from "./rolling";
 import { daysInYear } from "./seasons";
 import { ActiveBonuses, AdministrationBonus, CharacterBonus, HealthBonus, DiplomacyBonus, GeneralProductivityBonus, LegitimacyBonus, SettlementBonus, SpecificBuildingProductivityBonus, StrategyBonus, HappinessBonus, TemporaryLegitimacyBonus, SimpleSettlementModifier } from "./settlement/bonus";
 import { Apothecary, Brewery, Church, HuntingCabin, Library, LumberjacksHut, WeaponMaker } from "./settlement/building";
-import { addition, Cumulator, multiplication, Variable, VariableModifier } from "./UIUtils";
+import { addition, Cumulator, division, max, multiplication, Variable, VariableModifier } from "./UIUtils";
 import { SumAggModifier } from "./variable/sumAgg";
 import { createResearchTree } from "./settlement/research";
 import { bankingOrder } from "./settlement/allocation";
@@ -76,7 +76,27 @@ export class Faction {
             modifiers: [this.totalMarketIncome, this.totalAutoSellIncome]
         });
         this.bankrupt = new Variable({name: 'bankruptcy (binary)', startingValue: 0});
-        this.treasury.subscribe(() => this.updateBankruptcy());
+        // You can't spend past 0 (questions 35 and 58): purchases stop at the gold of the treasury plus today's income from
+        // sales and overflow. If they would cost more, each gets the same part, and the rest waits for the next days.
+        this.treasuryAtStartOfDay = new Variable({name: 'gold in the treasury before today\'s trade', startingValue: 0});
+        this.goldForPurchases = new Variable({name: 'gold that can pay for purchases today', startingValue: 0, min: new Variable({name: 'zero', startingValue: 0}), modifiers: [
+            new VariableModifier({variable: this.treasuryAtStartOfDay, type: addition}),
+            new SumAggModifier({name: 'Income from sales', aggregate: this, keys: [['settlements'], ['market', 'totalSellIncome']], type: addition}),
+            new SumAggModifier({name: 'Income from overflow', aggregate: this, keys: [['settlements'], ['market', 'totalAutoSellIncome']], type: addition}),
+        ]});
+        this.wantedPurchaseCosts = new Variable({name: 'cost of all the purchases that you want today', startingValue: 0, modifiers: [
+            new SumAggModifier({name: 'Cost of purchases', aggregate: this, keys: [['settlements'], ['market', 'totalWantedBuyCosts']], type: addition}),
+            new VariableModifier({variable: new Variable({name: 'at least a thousandth of a gold, so that nothing is divided by 0', startingValue: 0.001}),
+                type: max, customPriority: 10}),
+        ]});
+        this.shareOfPurchasesPaid = new Variable({name: 'part of the purchases that the gold can pay', startingValue: 0, max: new Variable({name: 'all of them', startingValue: 1}), modifiers: [
+            new VariableModifier({variable: this.goldForPurchases, type: addition}),
+            new VariableModifier({variable: this.wantedPurchaseCosts, type: division}),
+        ]});
+        this.treasury.subscribe(() => {
+            this.updateBankruptcy();
+            this.treasuryAtStartOfDay.setNewBaseValue(this.treasury.baseValue, 'in the treasury, before today\'s sales and purchases');
+        });
     }
     /** All settlements of all members */
     get settlements() {
@@ -86,9 +106,12 @@ export class Faction {
     settlementsChanged() {
         this.totalMarketIncome.resubscribeToVariables();
         this.totalAutoSellIncome.resubscribeToVariables();
+        [this.goldForPurchases, this.wantedPurchaseCosts].forEach(variable => variable.modifiers
+            .filter(modifier => modifier instanceof SumAggModifier).forEach(modifier => modifier.resubscribeToVariables()));
     }
     updateBankruptcy() {
-        if (this.treasury.baseValue < 0 && this.bankrupt.currentValue === 0) {
+        // A tiny tolerance: purchases spend exactly what there is, which can end a hair below 0 by rounding
+        if (this.treasury.baseValue < -1e-9 && this.bankrupt.currentValue === 0) {
             Logger.warn('Faction went bankrupt', { faction: this.name, treasury: this.treasury.baseValue });
             this.bankrupt.setNewBaseValue(1, 'treasury is negative');
         } else if (this.treasury.baseValue > 0 && this.bankrupt.currentValue !== 0) {

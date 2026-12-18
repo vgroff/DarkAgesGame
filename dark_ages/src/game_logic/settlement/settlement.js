@@ -299,7 +299,9 @@ export class Settlement {
             this.idealPrices[building.outputResource.name] = building.getIdealisedPrice(this.localPriceModifiers)
         });
         this.bankrupt = new Variable({name: 'bankruptcy of the faction (binary)', startingValue: 0}); // setLeader() connects it to the faction
-        this.market = new Market({population: this.populationSizeExternal, idealPrices: this.idealPrices, resourceStorages: this.resourceStorages, tradeFactor: this.tradeFactor, bankrupt: this.bankrupt});
+        this.shareOfPurchasesPaid = new Variable({name: 'part of the purchases that the gold of the faction can pay', startingValue: 0}); // setLeader() connects it to the faction
+        this.market = new Market({population: this.populationSizeExternal, idealPrices: this.idealPrices, resourceStorages: this.resourceStorages, tradeFactor: this.tradeFactor, bankrupt: this.bankrupt,
+            shareOfPurchasesPaid: this.shareOfPurchasesPaid});
     }
     addBuilding(building) {
         if (this.getBuildingById(building.id)) {
@@ -355,9 +357,13 @@ export class Settlement {
         // correct (newly created) Variable instance.
         this.leader.addSettlement(this);
     }
-    /** Its market stops buying while the faction of its leader is bankrupt. Called again when the leader changes faction */
+    /**
+     * Its market stops buying while the faction of its leader is bankrupt, and buys only what the faction's gold can pay.
+     * Called again when the leader changes faction
+     */
     followFaction() {
         this.bankrupt.setModifiers([new VariableModifier({variable: this.leader.faction.bankrupt, type: addition})]);
+        this.shareOfPurchasesPaid.setModifiers([new VariableModifier({variable: this.leader.faction.shareOfPurchasesPaid, type: addition})]);
     }
     /** One-off income or cost, for the faction that this settlement belongs to */
     addToTreasury(amount, reason) {

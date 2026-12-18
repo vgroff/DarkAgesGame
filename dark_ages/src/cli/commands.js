@@ -3,7 +3,7 @@
  * player can do becomes a move of playtest/moves.js, and so goes through game_logic/playerActions.js like a button.
  */
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
-import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices } from '../game_logic/playerActions';
+import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { titleCase } from '../game_logic/utils';
@@ -113,7 +113,7 @@ export const ACTIONS = {
     ...Object.fromEntries(['buy', 'sell'].map(type => [type, {
         usage: `${type} <good> <amount>, or: ${type} <good> 0`,
         help: `${titleCase(type)} more on the market each day, per inhabitant (one click of the ${titleCase(type)} button is 0.01). `
-            + (type === 'buy' ? 'Buying more first sells less, if you sell this. ' : 'Selling more first buys less, if you buy this. ')
+            + (type === 'buy' ? 'Buying more first sells less, if you sell this, and what is left of the amount is bought: "buy coal 0.3" while selling 0.1 buys 0.2. ' : 'Selling more first buys less, if you buy this, and what is left of the amount is sold: "sell coal 0.3" while buying 0.1 sells 0.2. ')
             + `"${type} <good> 0" stops ${type === 'buy' ? 'buying' : 'selling'} it.`,
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words);
@@ -140,6 +140,12 @@ export const ACTIONS = {
             if (!match) throw new CliError('Type it like: trade 20 wood for 10 iron');
             const [, offerAmount, offer, requestAmount, request] = match;
             return [{ type: 'proposeTrade', offer: findAnyResource(offer), request: findAnyResource(request), offerAmount: Number(offerAmount), requestAmount: Number(requestAmount) }];
+        },
+        // The warning of the trade screen, when you give much more than you get (question 65)
+        report: (game, [{ offer, request, offerAmount, requestAmount }]) => {
+            const resource = name => Object.values(Resources).find(({ name: other }) => other === name);
+            const warning = getTradeWarning(game, { offerResource: resource(offer), offerAmount, requestResource: resource(request), requestAmount });
+            return () => (warning ? `Done. Warning: ${warning}.` : 'Done.');
         },
     },
     'cancel-trade': {
@@ -396,7 +402,7 @@ function listCandidates(game) {
         add(`ration ${name} +0.01`, { type: 'changeRation', resource: name, change: 0.01 });
         add(`ration ${name} -0.01`, { type: 'changeRation', resource: name, change: -0.01 });
     });
-    settlement.market.marketResources.filter(({ resource }) => canMake(settlement, resource)).forEach(({ resource: { name } }) => ['buy', 'sell'].forEach(type => add(`${type} ${name} 0.01`, { type, resource: name, amount: 0.01 })));
+    getMarketGoods(settlement).forEach(({ resource: { name } }) => ['buy', 'sell'].forEach(type => add(`${type} ${name} 0.01`, { type, resource: name, amount: 0.01 })));
     MilitaryUnits.allUnitNames.forEach(unit => {
         add(`arm ${unit} 1`, { type: 'arm', unit, amount: 1 });
         if (settlement.resourceStorages.some(({ resource, amount }) => resource.name === unit && amount.currentValue > 0)) add(`disarm ${unit} 1`, { type: 'disarm', unit, amount: 1 });

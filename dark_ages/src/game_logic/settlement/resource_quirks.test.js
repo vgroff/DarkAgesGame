@@ -467,20 +467,20 @@ describe('4. unclear', () => {
         });
     });
 
-    test('you can buy more than you can pay for, once', () => {
-        // Why: buying isn't limited by the treasury. Being in debt stops it, from the next day
+    test('you can\'t buy more than you can pay for (decided: questions 35 and 58)', () => {
+        // Before, buying wasn't limited by the treasury, and being in debt only stopped it from the next day
         const village = makeQuietVillage({ stock: { iron: 100 } });
         const { marketFor, storage, game } = village;
         setValue(marketFor(iron).buyProp, 0.2);
         const price = marketFor(iron).marketBuyPrice.currentValue;
         setValue(game.treasury, 5);
         nextDay(village);
-        expect(storage(iron).amount.baseValue).toBeCloseTo(108);
-        expect(game.treasury.baseValue).toBeCloseTo(5 - 8 * price);
-        expect([game.bankrupt.currentValue, marketFor(iron).buyAmount.currentValue]).toEqual([1, 0]);
+        expect(storage(iron).amount.baseValue).toBeCloseTo(100 + 5 / price); // Not the 8 that were wanted
+        expect(game.treasury.baseValue).toBeCloseTo(0);
+        expect([game.bankrupt.currentValue, marketFor(iron).buyAmount.currentValue]).toEqual([0, 0]);
+        expect(marketFor(iron).buyProp.baseValue).toBe(0.2); // Waits for gold
         nextDay(village);
-        expect(storage(iron).amount.baseValue).toBeCloseTo(108);
-        expect(game.treasury.baseValue).toBeCloseTo(5 - 8 * price);
+        expect(storage(iron).amount.baseValue).toBeCloseTo(100 + 5 / price);
     });
 
     test('with exactly 0 gold you stay what you were, bankrupt or not', () => {

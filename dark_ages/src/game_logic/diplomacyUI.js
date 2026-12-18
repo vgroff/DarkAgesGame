@@ -1,7 +1,7 @@
 import React from 'react';
 import Grid from '@mui/material/Grid';
 import { Modal, Box, Typography } from '@mui/material';
-import { MAX_TRADE_AGREEMENTS, MAX_TRADE_AMOUNT, getTradeGoods, playerActions } from './playerActions';
+import { MAX_TRADE_AGREEMENTS, MAX_TRADE_AMOUNT, getTradeGoods, getTradeWarning, playerActions } from './playerActions';
 import { judgeTrade, getTradeTerms } from './diplomacy';
 import { VariableComponent } from './UIUtils';
 
@@ -28,10 +28,12 @@ export class DiplomacyComponent extends React.Component {
         // The NPC judges the offer here, not while rendering: that would change Variables that are being shown
         const setOffer = change => {
             const offer = { ...tradeOffer, ...change };
-            if (offer.offerResource && offer.requestResource) judgeTrade(npcSettlement, offer);
-            this.setState({ tradeOffer: offer });
+            const warning = offer.offerResource && offer.requestResource ? getTradeWarning(game, offer) : null; // Also judges it for you
+            if (offer.offerResource && offer.requestResource) judgeTrade(npcSettlement, { ...offer, proposer: playerSettlement });
+            this.setState({ tradeOffer: offer, warning });
         };
         const { worth, cost } = getTradeTerms(npcSettlement);
+        const own = getTradeTerms(playerSettlement); // What you get and give, at your own middle prices: see getTradeWarning()
 
         const isComplete = tradeOffer.offerResource && tradeOffer.requestResource;
         const { allowed: canPropose, reason } = playerActions.proposeTrade.can(game, { settlement: npcSettlement, ...tradeOffer });
@@ -70,7 +72,7 @@ export class DiplomacyComponent extends React.Component {
                 }}>
                     <Typography variant="h6" sx={{ mb: 1 }}>Propose Trade with {npcSettlement.name}</Typography>
                     <Typography variant="body2" sx={{ mb: 2, color: '#666' }}>
-                        The NPC accepts if what you offer is worth at least as much to it as what you ask for, and it can give that every year. A good is worth its market buy price to the NPC if it is running out of it, and its sell price if not.
+                        The NPC accepts if what you offer is worth at least as much to it as what you ask for, and it can give that every year. It values both at the middle price of its market, halfway between selling and buying. Your diplomacy makes what you offer worth more to it, and what you ask for cost it less. It judges the agreement again before each delivery.
                     </Typography>
 
                     <div style={{ marginBottom: '8px' }}>
@@ -118,8 +120,13 @@ export class DiplomacyComponent extends React.Component {
                     {isComplete && (
                         <div style={{ marginBottom: '8px' }}>
                             Worth to them: <VariableComponent variable={worth} description="What you offer, at what it is worth to them" /><br />
-                            Cost to them: <VariableComponent variable={cost} description="What you ask for, at what it is worth to them" />
+                            Cost to them: <VariableComponent variable={cost} description="What you ask for, at what it is worth to them" /><br />
+                            Worth to you: <VariableComponent variable={own.worth} description="What you ask for, at the middle prices of your market" /><br />
+                            Cost to you: <VariableComponent variable={own.cost} description="What you offer, at the middle prices of your market" />
                         </div>
+                    )}
+                    {isComplete && this.state.warning && (
+                        <Typography sx={{ mb: 1, color: 'darkorange' }}>⚠ {this.state.warning}</Typography>
                     )}
                     {isComplete && (
                         <Typography sx={{ mb: 1, color: canPropose ? 'green' : 'red', fontWeight: 'bold' }}>

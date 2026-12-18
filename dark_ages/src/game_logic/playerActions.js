@@ -11,10 +11,10 @@
  * No React in here: the UI imports this, never the other way round.
  */
 import { getAllowedReligions } from './character';
-import { TradeAgreement, judgeTrade } from './diplomacy';
+import { TradeAgreement, judgeForProposer, judgeTrade } from './diplomacy';
 import { Roads } from './settlement/building';
 import { MilitaryUnits } from './settlement/military';
-import { Resources } from './settlement/resource';
+import { Resources, isNoticeable } from './settlement/resource';
 import { roundNumber } from './utils';
 
 /**
@@ -70,6 +70,20 @@ export function canMake(settlement, resource) {
     return settlement.resourceBuildings.some(building => building.outputResource === resource && building.unlocked);
 }
 
+/** Whether overflow of it is being sold or lost today: the Trading tab shows that, also without roads (question 54) */
+export const hasOverflow = marketResource => isNoticeable(marketResource.overflowSold) || isNoticeable(marketResource.overflowLost);
+
+/**
+ * The goods that the market lists (question 66): what you can make, what you have in store, what you chose to buy or sell, and what
+ * overflows. Only what you can make can be bought; the rest can only be sold.
+ */
+export function getMarketGoods(settlement) {
+    return settlement.market.marketResources.filter(marketResource => canMake(settlement, marketResource.resource)
+        || getStorage(settlement, marketResource.resource).amount.currentValue > 0
+        || marketResource.buyProp.baseValue > 0 || marketResource.desiredSellProp.baseValue > 0
+        || hasOverflow(marketResource));
+}
+
 const cantTrade = resource => (!resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`)
     || (!resource.canBeTransported && `You can't trade ${resource.name}, as it can't be taken to another settlement`);
 
@@ -81,7 +95,7 @@ export function getTradeGoods(settlement) {
         .filter(resource => !cantTrade(resource)))];
 }
 
-/** See judgeTrade() in diplomacy.js */
+/** See judgeTrade() in diplomacy.js. `offer.proposer` is the player's settlement. */
 function npcRefuses(settlement, offer) {
     const { worth, cost, deliverable } = judgeTrade(settlement, offer);
     return (deliverable.currentValue < offer.requestAmount
@@ -92,8 +106,24 @@ function npcRefuses(settlement, offer) {
 
 export const MAX_TRADE_AGREEMENTS = 2;
 export const MAX_TRADE_AMOUNT = 100;
+/** The trade screen warns when what you give is worth this many times what you get, at your own middle prices (question 65) */
+export const TRADE_WARNING_RATIO = 1.5;
 
 const getPlayerSettlement = game => game.settlements.find(settlement => settlement.leader.isPlayer);
+
+/**
+ * { offerResource, offerAmount, requestResource, requestAmount }: a warning if you give much more than you get, valued at the
+ * middle prices of your own market (judgeForProposer() in diplomacy.js), or null. Not a refusal: you may still propose it.
+ */
+export function getTradeWarning(game, { offerResource, offerAmount, requestResource, requestAmount }) {
+    const proposer = getPlayerSettlement(game);
+    if (!proposer || !offerResource || !requestResource || !(offerAmount > 0) || !(requestAmount > 0)) return null;
+    const { worth, cost } = judgeForProposer({ proposer, offerResource, offerAmount, requestResource, requestAmount });
+    const ratio = cost.currentValue / worth.currentValue;
+    return ratio >= TRADE_WARNING_RATIO
+        ? `You give ${roundNumber(ratio, 1)} times as much as you get: what you give is worth ${roundNumber(cost.currentValue, 2)} at the middle prices of your market, and what you get ${roundNumber(worth.currentValue, 2)}`
+        : null;
+}
 const getActiveAgreements = game => game.tradeAgreements.filter(agreement => agreement.active);
 
 // ─── Clock and messages ───────────────────────────────────────────────────────
@@ -204,7 +234,8 @@ const changeRation = action({
 
 /**
  * { settlement, resource, amount }: the amount is per inhabitant per day, and is added to what is already bought or sold.
- * Buying more first reduces what you sell, and the other way round.
+ * Buying more first reduces what you sell, and what is left of the amount is bought; the other way round too. While bankrupt,
+ * buying stops at 0.
  */
 const marketAction = direction => action({
     refuse: (game, { settlement, resource, amount }) => {
@@ -213,15 +244,20 @@ const marketAction = direction => action({
         return notYours(settlement)
             || (roads.size.currentValue === 0 && 'You need roads to trade')
             || (!marketResource && `${resource.name} can't be traded`)
-            || (!canMake(settlement, resource) && `You can't make ${resource.name} yet`)
+            || (!getMarketGoods(settlement).includes(marketResource) && `You can't make ${resource.name} yet, and have none`)
             || (!(Number.isFinite(amount) && amount > 0) && 'The amount has to be a number above 0')
+            // What you can't make can only be sold. Buying it is a design question that is still open (knowledge.md)
+            || (direction > 0 && !canMake(settlement, resource) && settlement.market.getTradeVariable(marketResource, direction).sign === 1
+                && `You can't make ${resource.name}, so you can only sell it`)
             // Buying more is refused, but buying less (Buy while you sell) or selling is still allowed
             || (settlement.bankrupt.currentValue === 1 && direction > 0 && settlement.market.getTradeVariable(marketResource, direction).sign === 1
                 && 'You can\'t buy while you are bankrupt')
             || (settlement.market.isAtLimit(marketResource, direction)
                 && `You can't ${direction > 0 ? 'buy' : 'sell'} more than ${roundNumber(settlement.market.marketAmountFactor.currentValue)} ${resource.name} per person per day`);
     },
-    apply: (game, { settlement, resource, amount }) => settlement.market.changeTrade(settlement.market.find(resource), direction, amount),
+    // Crosses over from selling to buying, and the other way round, but not into buying while bankrupt or what you can't make
+    apply: (game, { settlement, resource, amount }) => settlement.market.changeTrade(settlement.market.find(resource), direction, amount,
+        !(direction > 0 && (settlement.bankrupt.currentValue === 1 || !canMake(settlement, resource)))),
 });
 const buy = marketAction(1);
 const sell = marketAction(-1);
@@ -241,7 +277,7 @@ const proposeTrade = action({
             || (!getTradeGoods(settlement).includes(requestResource) && `${settlement.name} doesn't make ${requestResource.name}`)
             || badTradeAmount(offerAmount) || badTradeAmount(requestAmount)
             || (offerResource === requestResource && 'Ask for something else than you offer')
-            || npcRefuses(settlement, { offerResource, offerAmount, requestResource, requestAmount });
+            || npcRefuses(settlement, { proposer: own, offerResource, offerAmount, requestResource, requestAmount });
     },
     apply: (game, { settlement, offerResource, offerAmount, requestResource, requestAmount }) => {
         game.tradeAgreements.push(new TradeAgreement({
@@ -252,6 +288,14 @@ const proposeTrade = action({
             toResource: requestResource,
             toAmount: requestAmount,
             gameClock: game.gameClock,
+            // Judged again before each delivery, as when it was proposed (question 42)
+            judge: agreement => npcRefuses(agreement.toSettlement, { proposer: agreement.fromSettlement, offerResource: agreement.fromResource,
+                offerAmount: agreement.fromAmount, requestResource: agreement.toResource, requestAmount: agreement.toAmount }),
+            onShortfall: (agreement, { expected, daysLeft }) => {
+                const { fromAmount, fromResource, toSettlement } = agreement;
+                game.addGameMessage(`Trade agreement: in ${daysLeft} day${daysLeft === 1 ? '' : 's'} you have to deliver ${fromAmount} ${fromResource.name} to ${toSettlement.name},`
+                    + ` but you will have only about ${roundNumber(Math.max(0, expected), 1)} (your stock and what it gains each day). If you can't deliver, the agreement is cancelled.`);
+            },
             onCancel: (agreement, reason) => {
                 game.addGameMessage(`Trade agreement cancelled: ${reason}.`);
                 game.tradeAgreements = game.tradeAgreements.filter(other => other !== agreement);

@@ -50,15 +50,17 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
   Reading an event is `playerActions.readEvent`; the UI's EventComponent still sets `event.read` itself.
 - There is no undo, on purpose: the game has none.
 - Buy/sell amounts can be larger than a click (0.01). The game clamps the setting to its maximum, so selling 1 when
-  the maximum is 0.49 sets 0.49, and buying 0.8 then only takes it to 0. (This is what a tester of round 1 took for
-  "buy coal 0.25 had no effect": an earlier sell had been clamped, so two buys of 0.25 took 0.499 to 0.249 and then 0.)
+  the maximum is 0.49 sets 0.49. Buying 0.8 then crosses over: it stops selling and buys the remaining 0.31 (question 67;
+  before, it stopped at 0, which a tester of round 1 took for "buy coal 0.25 had no effect").
 - `buy <good> 0` / `sell <good> 0` stop it with the other button, by exactly the base value: the game has no "set to"
-  action, but "selling more first buys less". The base value, as the market does: while bankrupt, what you buy is 0
+  action, but "selling more first buys less" (and only what is left of the amount crosses over). The base value, as the market does: while bankrupt, what you buy is 0
   but comes back later. Negative amounts are refused with that hint.
 - `assign` and other actions can have a `report(game, moves)` in `ACTIONS`: it reads the game before the moves and
   returns a function that says afterwards what really happened (the game moves as many workers as it can, so
   `assign X 2` with one free person moves one). Without it the answer is "Done." After it come the messages that the action wrote only in the
   message log (no pop-up), as "Message log: ...", e.g. weapons that didn't fit in the storage when disarming.
+- `trade` has a `report` that adds the warning of the trade screen after "Done." when you give much more than you get (`getTradeWarning()`, question 65). The command line has no preview: you can end the agreement with `cancel-trade`.
+- `market` lists `getMarketGoods()`, as the Trading tab: also goods you have but can't make (sell only), and without roads the goods whose overflow is sold.
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
   Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
 - `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).

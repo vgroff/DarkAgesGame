@@ -212,7 +212,7 @@ Every button goes through `playerActions.js`, both for whether it is enabled and
 - Stats bar (always visible, part of sticky block): support | happiness | health | generalProductivity
 - NPC settlement Trading tab shows a grey "managed by NPC leader" message
 - Tab state stored in `this.state.tab` (default 0); clamped to max 2 in `childRender`
-- Trading tab: if `getBuildingByName(Roads.name).size.currentValue === 0`, shows "Build Roads to unlock trading"
+- Trading tab: lists `getMarketGoods()` (`playerActions.js`): what you can make, what you have in store, what you chose to buy or sell, and what overflows (questions 54 and 66, decided 2026-12-18). Goods you can't make can only be sold. Without roads (`getBuildingByName(Roads.name).size.currentValue === 0`) it says "Build Roads to unlock trading", and still shows the goods whose overflow is sold or lost (`hasOverflow()`), as overflow is sold also without roads
 - All key stat variables in Production tab wrapped in `CustomTooltip` with plain-English descriptions
 - Imports `Tab`, `Tabs` from `@mui/material`; `CustomTooltip` from `../utils.js`
 - **Military tab**: unit names and weapon stockpile names are title-cased using `.replace(/\b\w/g, c => c.toUpperCase())`. Group labels are also title-cased ("Stone Weapon Soldiers", etc.)
@@ -500,7 +500,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 2. ~~A trade delivery that doesn't fit is lost.~~ Decided: it is sold like other overflow, see `deliver()`. So are weapons of disarmed soldiers, and weapons recovered after a battle (decided 2026-12-17).
 3. ~~Overflow is sold without the trade limit.~~ Decided: it shares the limit of normal sales, and the rest is lost. Still sold when bankrupt.
 4. ~~Buying into a full storage buys high and sells low, every day.~~ Fixed: only what fits is bought, see `market.js`.
-5. Buying isn't limited by the treasury, only stopped the day after it is below 0.
+5. ~~Buying isn't limited by the treasury, only stopped the day after it is below 0.~~ Decided (questions 35 and 58): you can't spend past 0. Purchases stop at the gold in the treasury plus today's income from sales and overflow (`Faction.shareOfPurchasesPaid`); the rest of what you chose waits.
 6. With exactly 0 gold a faction stays bankrupt if it was, and solvent if it was.
 7. ~~"Sell" while bankrupt can leave you buying and selling the same resource afterwards.~~ Fixed: Buy and Sell look at the amounts that you chose, not at the 0 of being bankrupt. Buying more is refused while bankrupt (`playerActions.js`), buying less and selling are not.
 8. An upgrade destroys the stock of old goods, except what is used that day. The Upgrade button says so, and the message log says how much afterwards (`Building.getStockDestroyed()`).
