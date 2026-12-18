@@ -9,6 +9,7 @@
  */
 
 import { Resources } from '../game_logic/settlement/resource.js';
+import { usePriority } from '../game_logic/settlement/allocation.js';
 
 // ---------------------------------------------------------------------------
 // Individual metric helpers
@@ -37,9 +38,10 @@ function militaryReward(settlement) {
 }
 
 /**
- * Economic production: total production value across all resource buildings,
- * weighted by the settlement's own ideal market prices, per capita.
- * Uses the supply rate (production per tick) from each resource storage.
+ * Economic production: the value of what is left over for people, the market and storage each day, at the
+ * settlement's ideal prices, per person. That is everything added to a storage (made or bought) minus what buildings
+ * take out of it as inputs, so wood that becomes charcoal only counts as charcoal. It is negative for an input that
+ * comes out of the stock.
  * settlement.idealPrices is a plain object: { [resource.name]: price }
  */
 function economicReward(settlement) {
@@ -52,7 +54,10 @@ function economicReward(settlement) {
     for (const rs of settlement.resourceStorages) {
         const price = idealPrices[rs.resource.name];
         if (price != null && price > 0) {
-            totalValue += rs.supply.variable.currentValue * price;
+            const usedByBuildings = rs.demands
+                .filter(demand => demand.user.priority === usePriority.buildings)
+                .reduce((total, demand) => total + demand.taken.currentValue, 0);
+            totalValue += (rs.supply.variable.currentValue - usedByBuildings) * price;
         }
     }
     // Normalise: divide by pop and scale down so the result is in a comparable range to other metrics
