@@ -53,7 +53,7 @@ node -r ./src/ai/nodeSetup.js src/ai/deadZone.js       # Ways to not move worker
 
 ### Parameters per reward
 
-Each reward (`balanced`, `survivalist`, `expansionist`, `warlord`) has its own parameters, so that an NPC can have its own style. `getAIParams(name)` loads them; `DEFAULT_AI_PARAMS` are those of `balanced`, for the player's helper. A reward without a file in `params/` gets `HAND_SET_AI_PARAMS`, where training started. How they were trained, and how well they do: `plans/AI_planning/ceiling_results.md`.
+Trained on 18 December, on the current rules (34 minutes, see `ceiling_results.md`). Retrain after changes to the rules that matter to who works where. Each reward (`balanced`, `survivalist`, `expansionist`, `warlord`) has its own parameters, so that an NPC can have its own style. `getAIParams(name)` loads them; `DEFAULT_AI_PARAMS` are those of `balanced`, for the player's helper. A reward without a file in `params/` gets `HAND_SET_AI_PARAMS`, where training started. How they were trained, and how well they do: `plans/AI_planning/ceiling_results.md`.
 
 ## How it works
 
@@ -69,7 +69,15 @@ Details:
 - Inputs count what other buildings already use, and the `efficiency` of the building.
 - Goods in stock count as if they are used up over 12 days (`STOCK_LASTS_DAYS`), both as production and as input.
 - Productivity is taken as it is now. The AI doesn't foresee that better food will raise it.
-- `allocateJobs()` moves people one by one, for the same reason.
+- `allocateJobs()` moves people one by one, for the same reason. It uses `moveWorkers(settlement, plan, maxMoves)`, which can also make only some of the moves.
+
+### Dead zone
+
+Not used yet. Measured in `deadZone.js` (results and numbers: `plans/AI_planning/ceiling_results.md`, "Dead zone"):
+
+- Most moves follow the seasons (a season is 3 days), and should not be blocked.
+- `rateJobs()`, the AI's own measure of a plan, is no good as the "gain": it often says the plan is worse than the current jobs, because the plan is made greedily, and gating on it loses settlements.
+- Recommended for the game: leave out round(1% of the people) of the planned moves, and make the rest. That is continuous in the plan, and removes most back-and-forth moves for almost no loss.
 
 ## Scoring
 
@@ -90,6 +98,7 @@ Healthy people produce more food and coal, which keeps them healthy. So the same
 - `research`: `0.35 × (research per person)^0.4`
 - `military`: army strength per person. **Always 0 until the AI can arm soldiers**: it counts armed soldiers, and the AI can make weapons but not arm anyone. So `warlord` and `expansionist` are missing their military part. Vincent chose to leave the reward as it is (open question 24)
 - `wealth`: gold per person, also practically always 0 in training
+- Nothing values labour time, so the trained AI puts nobody at the construction site. Open question, see the end of `ceiling_results.md`
 
 ### Training scenarios
 
