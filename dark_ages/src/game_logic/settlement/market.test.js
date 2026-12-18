@@ -261,7 +261,8 @@ describe('Only what fits in the storage is bought', () => {
 
     test('the tooltip says why', () => {
         const { iron } = setUp();
-        expect(iron.buyAmount.explanations.some(({ variable }) => variable === iron.roomToBuy)).toBe(true);
+        expect(iron.buyAmount.explanations.some(({ variable }) => variable === iron.wantedBuyAmount)).toBe(true);
+        expect(iron.wantedBuyAmount.explanations.some(({ variable }) => variable === iron.roomToBuy)).toBe(true);
         expect(iron.roomToBuy.currentValue).toBe(0);
     });
 });

@@ -12,7 +12,9 @@ export class Market {
         this.resourceStorages = props.resourceStorages;
         this.idealPrices = props.idealPrices;
         this.population = props.population;
-        if (!props.population || !this.idealPrices || !this.resourceStorages || !props.tradeFactor) {
+        // The part of the purchases that the gold of the faction can pay today, from 0 to 1 (questions 35 and 58)
+        this.shareOfPurchasesPaid = props.shareOfPurchasesPaid;
+        if (!props.population || !this.idealPrices || !this.resourceStorages || !props.tradeFactor || !props.shareOfPurchasesPaid) {
             throw Error("need this stuff");
         }
         let defaultPenalty = 0.35;
@@ -70,9 +72,14 @@ export class Market {
                 new VariableModifier({variable: resourceStorage.supplyBesidesPurchases, type: subtraction}),
                 new VariableModifier({variable: resourceStorage.wantedToday, type: addition}),
             ]});
-            let buyAmount = new Variable({name: `buying amount of ${resource.name}`, startingValue: 0, modifiers: [
+            const wantedBuyAmount = new Variable({name: `${resource.name} that you want to buy and have room for`, startingValue: 0, modifiers: [
                 new VariableModifier({variable: desiredBuyAmount, type: addition}),
                 new VariableModifier({variable: roomToBuy, type: min, customPriority: 5}),
+            ]});
+            // You can't spend past 0: if the gold isn't enough for all purchases, each gets the same part, and the rest waits
+            let buyAmount = new Variable({name: `buying amount of ${resource.name}`, startingValue: 0, modifiers: [
+                new VariableModifier({variable: wantedBuyAmount, type: addition}),
+                new VariableModifier({variable: this.shareOfPurchasesPaid, type: multiplication}),
             ]});
             let actualSellPropProp = resourceStorage.addDemand(`market`, desiredSellAmount, usePriority.market).proportion;
             resourceStorage.addSupply(buyAmount, true);
@@ -98,6 +105,11 @@ export class Market {
                 new VariableModifier({variable: buyAmount, type: addition}),
                 new VariableModifier({variable: marketBuyPrice, type: multiplication}),
             ]}); 
+            // What all you want to buy would cost, if the gold were enough. The faction compares it with its gold.
+            const wantedBuyCosts = new Variable({name: `cost of the ${resource.name} that you want to buy`, startingValue: 0, modifiers: [
+                new VariableModifier({variable: wantedBuyAmount, type: addition}),
+                new VariableModifier({variable: marketBuyPrice, type: multiplication}),
+            ]});
             // What doesn't fit in the storage is sold, as far as the trade limit allows after the normal sales. The rest is lost.
             const { expectedExcess } = resourceStorage;
             const roomForOverflow = new Variable({name: `${resource.name} that can still be sold`, startingValue: 0, min: zero, modifiers: [
@@ -125,7 +137,11 @@ export class Market {
                 buyProp,
                 desiredBuyAmount,
                 roomToBuy,
+                wantedBuyAmount,
                 buyAmount,
+                wantedBuyCosts,
+                shareOfPurchasesPaid: this.shareOfPurchasesPaid,
+                marketSellIncome,
                 desiredSellProp,
                 actualSellProp,
                 actualSellAmount,
@@ -142,6 +158,13 @@ export class Market {
         this.netMarketIncome.setModifiers(this.marketResources.map(marketResource => {
             return new VariableModifier({variable: marketResource.netIncome, type:addition});
         }));
+        // The faction compares these with its gold, see Faction.shareOfPurchasesPaid
+        this.totalSellIncome = new Variable({name: `income from sales`, startingValue: 0, modifiers:
+            this.marketResources.map(mr => new VariableModifier({variable: mr.marketSellIncome, type: addition}))
+        });
+        this.totalWantedBuyCosts = new Variable({name: `cost of the purchases that you want`, startingValue: 0, modifiers:
+            this.marketResources.map(mr => new VariableModifier({variable: mr.wantedBuyCosts, type: addition}))
+        });
         // Sum of all per-resource auto-sell overflow income this tick.
         // Faction.totalAutoSellIncome sums it, so that it appears in the treasury's expectedChange.
         this.totalAutoSellIncome = new Variable({name: `total auto-sell overflow income`, startingValue: 0, modifiers:
@@ -208,7 +231,7 @@ export class Market {
 export class MarketResourceComponent extends UIBase {
     constructor(props){
         super(props);
-        this.addVariableGetters(['buyProp', 'desiredSellProp', 'marketSellPrice', 'autoSellIncome', 'overflowLost']
+        this.addVariableGetters(['buyProp', 'desiredSellProp', 'marketSellPrice', 'autoSellIncome', 'overflowLost', 'shareOfPurchasesPaid']
             .map(key => ({ key, get: ({ marketResource }) => marketResource[key] })));
     }
     childRender() {
@@ -250,7 +273,9 @@ export class MarketResourceComponent extends UIBase {
             {buying && <span>
                 <VariableComponent variable={mr.buyProp} showMax={true} description="How much you want to buy each day, per inhabitant. At most the market amount factor. Nothing is bought while you are bankrupt." />
                 {mr.buyProp.currentValue < mr.buyProp.baseValue && <span style={{color: 'grey'}}> ({roundNumber(mr.buyProp.baseValue, 2)} chosen, paused while bankrupt)</span>}<br/>
-                <VariableComponent variable={mr.buyAmount} description="Units bought per day: only what fits in the storage." /><br/>
+                <VariableComponent variable={mr.buyAmount} description="Units bought per day: only what fits in the storage, and only what the gold of the treasury and today's sales can pay." /><br/>
+                {mr.shareOfPurchasesPaid.currentValue < 1 && mr.buyProp.currentValue > 0 && <span><VariableComponent variable={mr.shareOfPurchasesPaid} style={{color: lossColor}}
+                    description="The gold is not enough for all purchases: each gets this part of what you want, and the rest waits until there is gold. You can't spend past 0." /><br/></span>}
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}
             {mr.autoSellIncome.currentValue > 0 && <span><br/><VariableComponent variable={mr.autoSellIncome} description="Gold per day from selling what doesn't fit in the storage. Counts for the same trade limit as normal sales." /></span>}

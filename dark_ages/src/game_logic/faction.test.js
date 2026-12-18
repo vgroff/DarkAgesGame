@@ -44,6 +44,63 @@ function trade(settlement, kind) {
     return iron;
 }
 
+describe('You can\'t spend past 0 (questions 35 and 58)', () => {
+    /** Wants to buy a lot of iron and stone, which nobody makes or uses */
+    function buyALot(gold) {
+        const game = makeGame({ startingTreasury: gold });
+        const [settlement] = game.settlements;
+        const faction = game.playerCharacter.faction;
+        const goods = [Resources.iron, Resources.stone].map(resource => settlement.market.find(resource));
+        goods.forEach(good => good.buyProp.setNewBaseValue(0.4, 'test'));
+        return { game, settlement, faction, goods };
+    }
+
+    test('buys only what the treasury can pay, the same part of each good, and the rest waits', () => {
+        const { game, faction, goods } = buyALot(10);
+        const wanted = goods.reduce((total, good) => total + good.wantedBuyCosts.currentValue, 0);
+        expect(wanted).toBeGreaterThan(10);
+        expect(faction.shareOfPurchasesPaid.currentValue).toBeCloseTo(10 / wanted);
+        goods.forEach(good => expect(good.buyAmount.currentValue).toBeCloseTo(good.wantedBuyAmount.currentValue * 10 / wanted));
+        expect(game.treasury.currentValue).toBeCloseTo(0); // What the treasury will have at the end of the day
+        game.gameClock.forceTick();
+        expect(game.bankrupt.currentValue).toBe(0);
+        expect(game.treasury.baseValue).toBeGreaterThan(-1e-9);
+        // Nothing is cancelled: what you chose stays, and is bought once there is gold
+        goods.forEach(good => expect(good.buyProp.baseValue).toBe(0.4));
+        game.playerCharacter.faction.addToTreasury(1000, 'test');
+        expect(faction.shareOfPurchasesPaid.currentValue).toBe(1);
+        goods.forEach(good => expect(good.buyAmount.currentValue).toBeCloseTo(good.wantedBuyAmount.currentValue));
+    });
+
+    test('today\'s income from sales pays too', () => {
+        const { game, settlement, faction, goods } = buyALot(0);
+        expect(goods[0].buyAmount.currentValue).toBe(0);
+        const { marketSellIncome } = trade(settlement, 'sell'); // Iron: so it stops buying iron, and sells it
+        goods[0].buyProp.setNewBaseValue(0, 'test');
+        expect(marketSellIncome.currentValue).toBeGreaterThan(0);
+        expect(faction.goldForPurchases.currentValue).toBeCloseTo(marketSellIncome.currentValue);
+        expect(goods[1].buyAmount.currentValue).toBeGreaterThan(0);
+        expect(game.treasury.currentValue).toBeCloseTo(0);
+    });
+
+    test('with more than enough gold, everything is bought, and the tooltips say where the numbers come from', () => {
+        const { faction, goods } = buyALot(10000);
+        expect(faction.shareOfPurchasesPaid.currentValue).toBe(1);
+        goods.forEach(good => expect(good.buyAmount.currentValue).toBeCloseTo(good.wantedBuyAmount.currentValue));
+        const sources = variable => variable.explanations.map(({ variable }) => variable).filter(Boolean);
+        expect(sources(goods[0].buyAmount)).toEqual(expect.arrayContaining([goods[0].wantedBuyAmount]));
+        expect(sources(faction.shareOfPurchasesPaid)).toEqual(expect.arrayContaining([faction.goldForPurchases, faction.wantedPurchaseCosts]));
+        expect(sources(faction.goldForPurchases)).toContain(faction.treasuryAtStartOfDay);
+    });
+
+    test('with nothing to buy and no gold, nothing is divided by 0', () => {
+        const { faction, goods } = buyALot(0);
+        goods.forEach(good => good.buyProp.setNewBaseValue(0, 'test'));
+        expect(faction.wantedPurchaseCosts.currentValue).toBe(0.001);
+        expect(faction.shareOfPurchasesPaid.currentValue).toBe(0);
+    });
+});
+
 describe('Faction treasury', () => {
     test('each faction gets the market income of its own settlements', () => {
         const game = makeGame();
@@ -60,6 +117,7 @@ describe('Faction treasury', () => {
 
     test('one faction going bankrupt does not stop the purchases of another', () => {
         const game = makeGame();
+        game.settlements[1].addToTreasury(100, 'so that it can pay for its purchases');
         const [bought, npcBought] = game.settlements.map(settlement => trade(settlement, 'buy').buyAmount);
         game.settlements[0].addToTreasury(-150, 'test');
         expect(game.treasury.baseValue).toBe(-50);
