@@ -219,3 +219,18 @@ Summary: `plans/playtesting/round2/results.md`. Three testers (war and raids, ma
     *Suggestion: the bandit scenario starts at the tutorial's rations, and the tutorial says to check support after setting rations.*
 70. **Happiness stops helping productivity at about 0.42**, and health hardly matters above 0.56, so low rations cost little (43) and the "rations → happiness → productivity" loop of the tutorial is weak.
     *Suggestion: look at it with 39 and 43.*
+
+## New, from fixing the bugs of play test round 2 (18 December, early morning)
+
+17 of the 21 bugs are fixed and merged (1373 tests pass, browser OK). Some fixes change what the player sees: event durations are rounded to the nearest day (a "-15%" on 5 days is now 4); happiness and health trend from day 2 instead of jumping; auto-assign fills jobs again after a fire or demolishing; a trade delivery now sends a pop-up.
+
+71. **Pestilence "severe" can hurt less than "moderate".** The labels are right, but the roll of your choice matters more than the severity: a major failure on "moderate" cut health by 86%, a major success on "severe" only by the minimum of 54%.
+    *Suggestion: narrow the roll's range, so the severity matters more; and the text says how the roll went.*
+72. **Stock rows** show when the stock isn't 0 or the settlement can make the good. So stone and bricks from the starting stock disappear after a raid, while bows (which you can make) show 0.
+    *Suggestion: also show goods you have held once or can trade.*
+73. **The population is frozen until day 2**, so it doesn't change from day 2 to day 3 either. It looks like the same off-by-one as the day-2 jump of happiness and health, which is fixed.
+    *Suggestion: lift the freeze after day 1 too.*
+74. **Small choices the fix made**, to confirm: the bankruptcy countdown is hidden beyond 3 years; a trade delivery is a pop-up (it comes on the same day as the harvest pop-up; a message-log line only would be quieter).
+    *Suggestion: keep both.*
+75. **"Wooden Huts' Wooden Huts production"**: with the names the player sees, the building rows repeat the name, as "farm's farm production" always did.
+    *Suggestion: call it "production" on the building's own row. (A text change: I'll do it unless you say no.)*
