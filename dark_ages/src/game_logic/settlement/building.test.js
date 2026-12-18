@@ -7,7 +7,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Game from '../game';
-import { Housing, Storage, Toolmaker, BuildingComponent } from './building';
+import { Housing, HuntingCabin, Storage, Toolmaker, BuildingComponent } from './building';
 import { playerActions } from '../playerActions';
 import { roundNumber } from '../utils';
 import { Resources } from './resource';
@@ -73,6 +73,16 @@ describe('upgrading a building', () => {
         const text = building.getUpgradeText(settlement.resourceStorages);
         expect(text).toContain(`Free at size 0 (each size costs ${perSize})`);
         expect(text.join('\n')).not.toMatch(/Need/);
+    });
+
+    test('a building with a maximum size says so before it is reached, and when it is', () => {
+        const { settlement } = setUp();
+        const cabin = settlement.getBuildingByName(HuntingCabin.name);
+        const max = cabin.size.max.currentValue;
+        cabin.forceNewSize(max - 1);
+        expect(cabin.getBuildText(settlement.resourceStorages)).toContain(`\nIt can't get larger than size ${max}`);
+        cabin.forceNewSize(max);
+        expect(cabin.getBuildText(settlement.resourceStorages)).toEqual([`This building can't get any larger than size ${max}`]);
     });
 
     test('does nothing while the upgrade has not been researched', () => {

@@ -59,9 +59,9 @@ export class Building {
     }
     getBuildText(resourceStorages) {
         if (this.size.max && this.size.currentValue === this.size.max.currentValue) {
-            return ["This building can't get any larger"]
+            return [`This building can't get any larger than size ${this.size.max.currentValue}`]
         }
-        let buildText = ['Will increase size by 1'];
+        let buildText = ['Will increase size by 1', ...(this.size.max ? [`\nIt can't get larger than size ${this.size.max.currentValue}`] : [])];
         for (const inputResource of this.buildInputs) {
             let resourceStorage = resourceStorages.find(r => r.resource === inputResource[0]);
             let text = `\nCosts ${roundNumber(inputResource[1], 3)} ${inputResource[0].name}` ;

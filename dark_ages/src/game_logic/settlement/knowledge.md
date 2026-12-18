@@ -234,7 +234,7 @@ Every button goes through `playerActions.js`, both for whether it is enabled and
 
 ### `Building` (base class)
 
-Props: `name`, `displayName`, `startingSize`, `maxSize`, `buildInputs`, `upgrades`, `flammable`. A building with a limit has it as a static `maxSize` too, which terrains add to (`Terrain.getMaxSize()`). The buildings of a new settlement and their sizes are `startingBuildings` in `settlement.js`.
+Props: `name`, `displayName`, `startingSize`, `maxSize`, `buildInputs`, `upgrades`, `flammable`. A building with a limit has it as a static `maxSize` too, which terrains add to (`Terrain.getMaxSize()`). Its build text (`getBuildText()`) says the limit before it is reached ("It can't get larger than size 3"), not only when it is. The buildings of a new settlement and their sizes are `startingBuildings` in `settlement.js`.
 
 - `size`: Variable with min=0, optional max
 - `unlocked`: true if `startingSize > 0` or explicitly set
