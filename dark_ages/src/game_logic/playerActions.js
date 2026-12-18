@@ -53,10 +53,10 @@ const clockStopped = ({ gameClock }) => gameClock.isForceStopped() && `The clock
 const notUnlocked = building => !building.unlocked && `${building.displayName} is not unlocked yet`;
 const afterDayOne = ({ gameClock }) => gameClock.currentValue > 0 && 'Only before the first day has passed';
 
-/** @param costs pairs of [resource, amount] */
+/** @param costs pairs of [resource, amount]. Building may use the stock at the end of today, as shown (open question 37) */
 function tooExpensive(settlement, costs) {
     const missing = costs
-        .map(([resource, amount]) => [resource, amount - getStorage(settlement, resource).amount.baseValue])
+        .map(([resource, amount]) => [resource, amount - getStorage(settlement, resource).getAvailableToBuild()])
         .filter(([, amount]) => amount > 0);
     return missing.length > 0 && `You need ${missing.map(([resource, amount]) => `${roundNumber(amount)} more ${resource.name}`).join(' and ')}`;
 }

@@ -10,6 +10,19 @@ import {Logger} from '../logger.js';
 import { ThemeContext } from '../theme';
 
 const outputResourceChange = "new output resource";
+
+/**
+ * What the text of a cost adds: how much is missing, or how much of it comes from what is added today. Building may use
+ * the stock at the end of today, which the screen shows, but not more (open question 37).
+ */
+function costText(resourceStorage, cost, digits, missingText) {
+    const available = resourceStorage.getAvailableToBuild();
+    if (available < cost) {
+        return missingText(roundNumber(cost - available, digits));
+    }
+    const fromToday = cost - resourceStorage.amount.baseValue;
+    return fromToday > 0 ? ` (${roundNumber(fromToday, digits)} of it from what is added today)` : '';
+}
 const inputResourceChange = "new input resource";
 export class Building {
     constructor(props) {
@@ -44,7 +57,7 @@ export class Building {
         }
         for (const inputResource of this.buildInputs) {
             let resourceStorage = resourceStorages.find(r => r.resource === inputResource[0]);
-            if (resourceStorage.amount.baseValue < inputResource[1]) {
+            if (resourceStorage.getAvailableToBuild() < inputResource[1]) { // The stock at the end of today (open question 37)
                 return false;
             }
         }
@@ -65,9 +78,7 @@ export class Building {
         for (const inputResource of this.buildInputs) {
             let resourceStorage = resourceStorages.find(r => r.resource === inputResource[0]);
             let text = `\nCosts ${roundNumber(inputResource[1], 3)} ${inputResource[0].name}` ;
-            if (resourceStorage.amount.baseValue < inputResource[1]) {
-                text += `, need another ${roundNumber(inputResource[1] - resourceStorage.amount.baseValue, 3)}`;
-            }
+            text += costText(resourceStorage, inputResource[1], 3, missing => `, need another ${missing}`);
             buildText.push(text);
         }
         return buildText;
@@ -76,7 +87,7 @@ export class Building {
         if (this.canBuild(resourceStorages)) {
             for (const inputResource of this.buildInputs) {
                 let resourceStorage = resourceStorages.find(r => r.resource === inputResource[0]);
-                resourceStorage.oneOffDemand(inputResource[1], `build ${this.displayName}`);
+                resourceStorage.payToday(inputResource[1], `build ${this.displayName}`);
             }
             this.size.setNewBaseValue(this.size.baseValue + 1, "build", 0);
         }
@@ -211,7 +222,7 @@ export class BuildingUpgrade {
             // Free at size 0, on purpose: after the upgrade every new size costs the upgraded price, so nothing is skipped
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
-            if (amountNeeded > resourceStorage.amount.baseValue) {
+            if (amountNeeded > resourceStorage.getAvailableToBuild()) { // The stock at the end of today (open question 37)
                 return false;
             }
         }
@@ -230,10 +241,7 @@ export class BuildingUpgrade {
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
             let resourceText = `Need ${roundNumber(amountNeeded)} ${buildCost[0].name}`
-            if (amountNeeded > resourceStorage.amount.baseValue) {
-                let missing = amountNeeded - resourceStorage.amount.baseValue;
-                resourceText += `, need ${roundNumber(missing)} more`
-            }
+            resourceText += costText(resourceStorage, amountNeeded, 3, missing => `, need ${missing} more`);
             upgradeText.push(resourceText);
         }
         if (!this.unlocked) {
@@ -246,8 +254,8 @@ export class BuildingUpgrade {
         for (const buildCost of this.newBuildCost) {
             let amountNeeded = buildCost[1]*building.size.currentValue;
             let resourceStorage = resourceStorages.find(resourceStorage => resourceStorage.resource === buildCost[0])
-            if (amountNeeded <= resourceStorage.amount.baseValue) {
-                resourceStorage.oneOffDemand(amountNeeded, `upgrade: ${this.name}`);
+            if (amountNeeded <= resourceStorage.getAvailableToBuild()) {
+                resourceStorage.payToday(amountNeeded, `upgrade: ${this.name}`);
             }
         }
         this.changes.forEach(change => change.activate(building, resourceStorages));

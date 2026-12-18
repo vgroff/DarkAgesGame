@@ -242,8 +242,8 @@ Props: `name`, `displayName`, `startingSize`, `maxSize`, `buildInputs`, `upgrade
 - `currentUpgradeIndex`: tracks which upgrade level is active
 
 Methods:
-- `canBuild(resourceStorages)`: checks max size and resource availability (uses `baseValue` not `currentValue`)
-- `build(resourceStorages)`: deducts resources via `oneOffDemand`, increments size
+- `canBuild(resourceStorages)`: checks max size and resource availability: the stock at the end of today, as shown (`ResourceStorage.getAvailableToBuild()`, open question 37)
+- `build(resourceStorages)`: pays with `ResourceStorage.payToday()`, increments size. The build and upgrade texts say what is missing compared to that stock, or how much of the cost comes from what is added today
 - `demolish()`: decrements size
 - `forceNewSize(newSize)`: used by events to change size directly
 - `upgrade(resourceStorages, force)` / `downgrade(resourceStorages)`: do nothing if `canUpgrade()` / `canDowngrade()` is false, otherwise delegate to `BuildingUpgrade`. `force` (used by scenarios) ignores research and missing resources
@@ -333,7 +333,7 @@ Input resource demand system:
 
 ### Known Issues
 
-1. **`Building.canBuild()`** uses `resourceStorage.amount.baseValue` not `currentValue` — correct for Cumulators (baseValue = start of turn amount) but may be confusing
+1. ~~**`Building.canBuild()`** uses `baseValue`~~: it now uses the stock at the end of today, which the screen shows (open question 37)
 2. **`ResourceBuilding.filledJobs` subscriber**: reduces `filledJobs` to `max` when size shrinks, but this fires synchronously during size change which may cause re-entrancy issues
 3. **`BuildingComponent` tooltip**: `extraVars` includes `outputPerWorker` calculation that divides by `filledJobs.currentValue` — will be `NaN` or `Infinity` when `filledJobs = 0`
 
@@ -388,6 +388,12 @@ For a user of one resource (citizens, market). `amount` is a Variable. Returns t
 ### `oneOffDemand(amount, explanation)`
 
 Immediately reduces `amount.baseValue` by `amount`. Used for building costs and research costs. Only works for cumulating resources.
+
+### Paying for building: `getAvailableToBuild()` and `payToday(amount, explanation)`
+
+Building and upgrading may use the stock at the end of today (`amount.currentValue`, what the screen shows), as long as that doesn't go below 0 (decided 2026-12-18, open question 37; testers saw "Wood 56, cost 50" refused). `payToday()` takes what it can from the stock at the start of the day (`oneOffDemand`), and adds the rest to `owedToday`. That is part of the storage's `demand`, so the stock on screen shows it, and it is taken off `stockAndOutsideSupply()`, so the allocator sees a negative amount: `shareOut()` pays it first from what the producers make, before any later round uses it. `startOfDay` (for the market's room to buy) is the stock less what is owed. At the tick, after the storages have banked, `owedToday` goes back to 0.
+
+If what is added today becomes less after building (fewer lumberjacks), the part of the debt that it no longer covers is never paid: the stock just ends at 0. Nothing stops that yet.
 
 ### `oneOffSupply(amount, explanation)`
 
@@ -515,7 +521,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 **5. Probably intended**
 1. A demand of 0 counts as 0% satisfied. So `minPropDemandSatisfied` is 0 for a building with inputs but without workers. Alerts and `adjustJobs()` depend on this.
 2. A change just before the tick counts for the whole day.
-3. Building and upgrading is paid from the stock at the start of the day, and goes before all other use.
+3. Building and upgrading may use the stock at the end of today, which the screen shows, as long as that doesn't go below 0 (decided, open question 37). So a cost can be paid from what is made or bought today: what the stock at the start of the day can't pay is `ResourceStorage.owedToday`, paid from what is added today before anyone else uses it (see "Paying for building" below). Either way, the cost goes before all other use. Where the stock at the start of the day was enough but today's use leaves less than the cost, building is now refused.
 4. A storage that shrinks below its contents keeps them until the tick, and they can still be used. Size 0 stores nothing, but production can be used the same day.
 5. Buildings keep using inputs when the output storage is full (the output is sold).
 6. Buildings go before citizens, and those before the market. A shortage of food is spread equally. The market saves nothing for tomorrow.

@@ -605,24 +605,27 @@ describe('5. probably intended', () => {
         expect(stock(food)).toBe(10);
     });
 
-    test('building can only be paid from the stock, not from what is made today', () => {
-        const { buildings: [farm, site, hut], storages, clock, stock } = makeWorkshop({
+    test('building can be paid from what is made today, as the screen shows the stock at the end of today (decided, open question 37)', () => {
+        const { buildings: [farm, site, hut], storages, clock, stock, expected } = makeWorkshop({
             buildings: [[Farm, 0], [ConstructionSite, 5], [LumberjacksHut, 5]],
         });
-        expect(farm.canBuild(storages)).toBe(false);
-        clock.forceTick();
-        expect([stock(labourTime), stock(wood)]).toEqual([5, 5]);
+        expect([stock(labourTime), stock(wood), expected(labourTime), expected(wood)]).toEqual([0, 0, 5, 5]);
         expect(farm.canBuild(storages)).toBe(true); // Costs exactly 5 of both
         farm.build(storages);
-        expect([stock(labourTime), stock(wood), farm.size.currentValue]).toEqual([0, 0, 11]);
+        expect([expected(labourTime), expected(wood), farm.size.currentValue]).toEqual([0, 0, 11]);
         expect([made(site), made(hut)]).toEqual([5, 5]);
+        expect(farm.canBuild(storages)).toBe(false);
+        clock.forceTick();
+        expect([stock(labourTime), stock(wood)]).toEqual([0, 0]);
     });
 
     test('a purchase goes before all work of that day', () => {
-        const { buildings: [kiln, farm], storages } = makeWorkshop({ buildings: [[CharcoalKiln, 5], [Farm, 0]], stock: { wood: 6, labourTime: 5 } });
-        expect(made(kiln)).toBeCloseTo(15);
+        const { buildings: [kiln, farm], storages } = makeWorkshop({ buildings: [[CharcoalKiln, 5], [Farm, 0]], stock: { wood: 10, labourTime: 5 } });
+        expect(made(kiln)).toBeCloseTo(15); // From 4.5 wood
         farm.build(storages);
-        expect(made(kiln)).toBeCloseTo(10 / 3); // From the last 1 wood
+        expect(made(kiln)).toBeCloseTo(15);
+        kiln.setNewFilledJobs(10); // Would need 9 wood, but only 5 are left after paying
+        expect(made(kiln)).toBeCloseTo(5 / 0.3);
     });
 
     describe('a storage that shrinks below its contents', () => {

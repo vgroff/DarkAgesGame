@@ -92,8 +92,12 @@ function shareWithinRound(users, left) {
  */
 export function shareOut(available, rounds) {
     const left = new Map();
+    const owed = new Map(); // A negative amount available: building today cost more than the stock, see ResourceStorage.payToday()
     rounds.flat().forEach(user => user.needs.forEach(({ resource }) => left.set(resource, 0)));
-    available.forEach((amount, resource) => left.set(resource, Math.max(0, amount)));
+    available.forEach((amount, resource) => {
+        left.set(resource, Math.max(0, amount));
+        if (amount < 0) owed.set(resource, -amount);
+    });
     const shares = new Map();
     rounds.forEach(users => {
         const wanted = sumNeeds(users);
@@ -110,7 +114,10 @@ export function shareOut(available, rounds) {
         });
         users.filter(user => user.makes).forEach(user => {
             const { resource, amount } = user.makes;
-            left.set(resource, (left.get(resource) || 0) + amount * shares.get(user).proportion);
+            const made = amount * shares.get(user).proportion;
+            const paid = Math.min(made, owed.get(resource) || 0); // What is owed is paid first
+            if (paid > 0) owed.set(resource, owed.get(resource) - paid);
+            left.set(resource, (left.get(resource) || 0) + made - paid);
         });
     });
     return shares;
@@ -296,7 +303,7 @@ export class ResourceAllocator {
         const producers = this.users.filter(({ makes, round }) => makes && makes.storage === storage && round < user.round);
         const earlier = storage.demands.filter(other => other.user.round < user.round);
         need.sharers = storage.demands.filter(other => other.user.round === user.round);
-        setTerms(need.available, [...storage.outsideSupplies, ...producers.map(({ makes }) => makes.output)], earlier.map(({ taken }) => taken));
+        setTerms(need.available, [...storage.outsideSupplies, ...producers.map(({ makes }) => makes.output)], [storage.owedToday, ...earlier.map(({ taken }) => taken)]);
         setTerms(need.wanted, need.sharers.map(({ amount }) => amount));
     }
     explainProportion(need, { available, wanted, proportion }) {
