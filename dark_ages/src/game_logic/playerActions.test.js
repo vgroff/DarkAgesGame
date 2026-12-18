@@ -10,7 +10,7 @@ import { judgeTrade } from './diplomacy';
 import { BanditRaid, NomadsArrive } from './events';
 import Game from './game';
 import GameUI from './gameUI';
-import { MAX_TRADE_AMOUNT, getBattleMoves, getEventChoices, getTradeGoods, playerActions } from './playerActions';
+import { MAX_TRADE_AMOUNT, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeGoods, playerActions } from './playerActions';
 import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './settlement/building';
 import { Resources } from './settlement/resource';
 import { ThemeContext, getTheme } from './theme';
@@ -322,12 +322,31 @@ describe('rations and the market', () => {
         expectRefused('buy', args, /bankrupt/, getChoices);
     });
 
+    test('what you have but can\'t make is listed, and can be sold but not bought (questions 66 and 67)', () => {
+        const weapons = player.market.find(Resources.steelWeaponry);
+        const args = { settlement: player, resource: Resources.steelWeaponry, amount: 0.1 };
+        expect(canMake(player, Resources.steelWeaponry)).toBe(false);
+        expect(getMarketGoods(player)).not.toContain(weapons);
+        setAmount(Resources.steelWeaponry, 10);
+        expect(getMarketGoods(player)).toContain(weapons);
+        const getChoices = () => [weapons.buyProp.baseValue, weapons.desiredSellProp.baseValue];
+        expectRefused('buy', args, /^You can't make steel weaponry, so you can only sell it$/, getChoices);
+        expectAllowed('sell', args);
+        expectAllowed('buy', { ...args, amount: 0.3 }); // Sells less, but doesn't cross over into buying
+        expect(getChoices()).toEqual([0, 0]);
+        // Still listed while it is sold, also once the stock is gone
+        expectAllowed('sell', args);
+        setAmount(Resources.steelWeaponry, 0);
+        expect(getMarketGoods(player)).toContain(weapons);
+    });
+
     test('what can not be traded', () => {
         const args = { settlement: player, amount: 0.1 };
         expectRefused('buy', { ...args, resource: Resources.labourTime }, /can't be traded/);
         getBuilding(Farm).unlocked = false;
         player.resourceBuildings.filter(building => building.outputResource === Resources.food).forEach(building => { building.unlocked = false; });
-        expectRefused('buy', { ...args, resource: Resources.food }, /can't make food yet/);
+        setAmount(Resources.food, 0);
+        expectRefused('buy', { ...args, resource: Resources.food }, /can't make food yet, and have none/);
         getBuilding(Roads).forceNewSize(0);
         expectRefused('sell', { ...args, resource: Resources.food }, /need roads/);
         expectRefused('sell', { ...args, settlement: npc, resource: Resources.food }, /not yours/);

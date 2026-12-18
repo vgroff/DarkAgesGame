@@ -14,7 +14,7 @@ import { getAllowedReligions } from './character';
 import { TradeAgreement, judgeTrade } from './diplomacy';
 import { Roads } from './settlement/building';
 import { MilitaryUnits } from './settlement/military';
-import { Resources } from './settlement/resource';
+import { Resources, isNoticeable } from './settlement/resource';
 import { roundNumber } from './utils';
 
 /**
@@ -68,6 +68,20 @@ const getStorage = (settlement, resource) => settlement.resourceStorages.find(st
 /** Whether there is an unlocked building for this resource. Nothing can be done with other resources. */
 export function canMake(settlement, resource) {
     return settlement.resourceBuildings.some(building => building.outputResource === resource && building.unlocked);
+}
+
+/** Whether overflow of it is being sold or lost today: the Trading tab shows that, also without roads (question 54) */
+export const hasOverflow = marketResource => isNoticeable(marketResource.overflowSold) || isNoticeable(marketResource.overflowLost);
+
+/**
+ * The goods that the market lists (question 66): what you can make, what you have in store, what you chose to buy or sell, and what
+ * overflows. Only what you can make can be bought; the rest can only be sold.
+ */
+export function getMarketGoods(settlement) {
+    return settlement.market.marketResources.filter(marketResource => canMake(settlement, marketResource.resource)
+        || getStorage(settlement, marketResource.resource).amount.currentValue > 0
+        || marketResource.buyProp.baseValue > 0 || marketResource.desiredSellProp.baseValue > 0
+        || hasOverflow(marketResource));
 }
 
 const cantTrade = resource => (!resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`)
@@ -214,17 +228,20 @@ const marketAction = direction => action({
         return notYours(settlement)
             || (roads.size.currentValue === 0 && 'You need roads to trade')
             || (!marketResource && `${resource.name} can't be traded`)
-            || (!canMake(settlement, resource) && `You can't make ${resource.name} yet`)
+            || (!getMarketGoods(settlement).includes(marketResource) && `You can't make ${resource.name} yet, and have none`)
             || (!(Number.isFinite(amount) && amount > 0) && 'The amount has to be a number above 0')
+            // What you can't make can only be sold. Buying it is a design question that is still open (knowledge.md)
+            || (direction > 0 && !canMake(settlement, resource) && settlement.market.getTradeVariable(marketResource, direction).sign === 1
+                && `You can't make ${resource.name}, so you can only sell it`)
             // Buying more is refused, but buying less (Buy while you sell) or selling is still allowed
             || (settlement.bankrupt.currentValue === 1 && direction > 0 && settlement.market.getTradeVariable(marketResource, direction).sign === 1
                 && 'You can\'t buy while you are bankrupt')
             || (settlement.market.isAtLimit(marketResource, direction)
                 && `You can't ${direction > 0 ? 'buy' : 'sell'} more than ${roundNumber(settlement.market.marketAmountFactor.currentValue)} ${resource.name} per person per day`);
     },
-    // Crosses over from selling to buying, and the other way round, except into buying while bankrupt
+    // Crosses over from selling to buying, and the other way round, but not into buying while bankrupt or what you can't make
     apply: (game, { settlement, resource, amount }) => settlement.market.changeTrade(settlement.market.find(resource), direction, amount,
-        !(direction > 0 && settlement.bankrupt.currentValue === 1)),
+        !(direction > 0 && (settlement.bankrupt.currentValue === 1 || !canMake(settlement, resource)))),
 });
 const buy = marketAction(1);
 const sell = marketAction(-1);

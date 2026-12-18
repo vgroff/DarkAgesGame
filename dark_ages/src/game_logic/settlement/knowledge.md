@@ -212,7 +212,7 @@ Every button goes through `playerActions.js`, both for whether it is enabled and
 - Stats bar (always visible, part of sticky block): support | happiness | health | generalProductivity
 - NPC settlement Trading tab shows a grey "managed by NPC leader" message
 - Tab state stored in `this.state.tab` (default 0); clamped to max 2 in `childRender`
-- Trading tab: if `getBuildingByName(Roads.name).size.currentValue === 0`, shows "Build Roads to unlock trading"
+- Trading tab: lists `getMarketGoods()` (`playerActions.js`): what you can make, what you have in store, what you chose to buy or sell, and what overflows (questions 54 and 66, decided 2026-12-18). Goods you can't make can only be sold. Without roads (`getBuildingByName(Roads.name).size.currentValue === 0`) it says "Build Roads to unlock trading", and still shows the goods whose overflow is sold or lost (`hasOverflow()`), as overflow is sold also without roads
 - All key stat variables in Production tab wrapped in `CustomTooltip` with plain-English descriptions
 - Imports `Tab`, `Tabs` from `@mui/material`; `CustomTooltip` from `../utils.js`
 - **Military tab**: unit names and weapon stockpile names are title-cased using `.replace(/\b\w/g, c => c.toUpperCase())`. Group labels are also title-cased ("Stone Weapon Soldiers", etc.)

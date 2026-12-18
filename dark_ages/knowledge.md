@@ -307,7 +307,8 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Global events: `HarvestEvent` fires every year, affects farm productivity and food prices
 
 #### Market
-- Each settlement has a `Market` with buy/sell proportions per resource
+- Each settlement has a `Market` with buy/sell proportions per resource. It lists the goods you can make, have in store or that overflow (`getMarketGoods()` in `playerActions.js`); goods you can't make can only be sold
+- Buying while you sell a good first sells less, then crosses over into buying (and the other way round)
 - `tradeFactor` (boosted by roads, never below 0) determines max trade volume and price spread, with diminishing returns
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)

@@ -8,7 +8,7 @@ import { RaidReport, TributeReport } from '../game_logic/events/RaidReport';
 import { LEADER_PRESETS } from '../game_logic/character';
 import { CharacterComponent } from '../game_logic/characterUI';
 import HUD from '../game_logic/hud';
-import { canMake, getBattleMoves, getEventChoices, getTradeGoods, playerActions } from '../game_logic/playerActions';
+import { canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeGoods, hasOverflow, playerActions } from '../game_logic/playerActions';
 import { BuildingComponent, ResourceBuilding, Roads } from '../game_logic/settlement/building';
 import { MarketResourceComponent } from '../game_logic/settlement/market';
 import { MilitaryComponent } from '../game_logic/settlement/militaryUI';
@@ -148,15 +148,18 @@ function showStock(settlement) {
 // ─── Other tabs ───────────────────────────────────────────────────────────────
 
 export function showMarket(game, settlement) {
-    if (settlement.getBuildingByName(Roads.name).size.currentValue === 0) return 'Build Roads to unlock trading.';
-    return settlement.market.marketResources.filter(({ resource }) => canMake(settlement, resource)).map(marketResource => {
+    // As the Trading tab (settlementUI.js): without roads, only what overflows
+    const noRoads = settlement.getBuildingByName(Roads.name).size.currentValue === 0;
+    const goods = getMarketGoods(settlement).filter(marketResource => !noRoads || hasOverflow(marketResource));
+    const rows = goods.map(marketResource => {
         // The rules of the Buy and Sell buttons, as settlementUI.js gives them
         const rule = type => playerActions[type].can(game, { settlement, resource: marketResource.resource, amount: 0.01 });
         const text = readScreen(MarketResourceComponent, {
             marketResource, resourceStorage: getStorage(settlement, marketResource.resource), buyRule: rule('buy'), sellRule: rule('sell'),
         }).text;
         return `${titleCase(marketResource.resource.name)}: ${inLine(text)}`;
-    }).join('\n');
+    });
+    return [...(noRoads ? [`Build Roads to unlock trading.${rows.length > 0 ? ' What doesn\'t fit in the storage is still sold:' : ''}`] : []), ...rows].join('\n');
 }
 
 export function showArmy(game, settlement) {

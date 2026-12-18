@@ -185,6 +185,30 @@ describe('trading tab', () => {
         expect(await screen.findByText(/You can't buy while you are bankrupt/)).toBeInTheDocument();
     });
 
+    const storageOf = resource => player.resourceStorages.find(storage => storage.resource === resource);
+
+    test('lists what is in store, also what you can\'t make (question 66)', () => {
+        renderSettlement(player);
+        openTab('Trading');
+        expect(screen.queryByText(/steel weaponry market sell price/i)).toBeNull();
+        act(() => { storageOf(Resources.steelWeaponry).amount.setNewBaseValue(10, 'test'); });
+        openTab('Production');
+        openTab('Trading');
+        expect(screen.getByText(/steel weaponry market sell price/i)).toBeInTheDocument();
+    });
+
+    test('without roads, shows what overflows and is sold (question 54)', () => {
+        player.getBuildingByName(Roads.name).forceNewSize(0);
+        const stone = storageOf(Resources.stone);
+        stone.amount.setNewBaseValue(stone.totalStorage.currentValue, 'full');
+        stone.deliver(20, 'test');
+        renderSettlement(player);
+        openTab('Trading');
+        expect(screen.getByText(/Build Roads to unlock trading. What doesn't fit in the storage is still sold:/)).toBeInTheDocument();
+        expect(screen.getByText(/auto-sell overflow income from stone/i)).toBeInTheDocument();
+        expect(screen.queryByText(/food market sell price/i)).toBeNull();
+    });
+
     test('needs roads', () => {
         player.getBuildingByName(Roads.name).forceNewSize(0);
         renderSettlement(player);

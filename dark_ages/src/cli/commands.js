@@ -3,7 +3,7 @@
  * player can do becomes a move of playtest/moves.js, and so goes through game_logic/playerActions.js like a button.
  */
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
-import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices } from '../game_logic/playerActions';
+import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { titleCase } from '../game_logic/utils';
@@ -396,7 +396,7 @@ function listCandidates(game) {
         add(`ration ${name} +0.01`, { type: 'changeRation', resource: name, change: 0.01 });
         add(`ration ${name} -0.01`, { type: 'changeRation', resource: name, change: -0.01 });
     });
-    settlement.market.marketResources.filter(({ resource }) => canMake(settlement, resource)).forEach(({ resource: { name } }) => ['buy', 'sell'].forEach(type => add(`${type} ${name} 0.01`, { type, resource: name, amount: 0.01 })));
+    getMarketGoods(settlement).forEach(({ resource: { name } }) => ['buy', 'sell'].forEach(type => add(`${type} ${name} 0.01`, { type, resource: name, amount: 0.01 })));
     MilitaryUnits.allUnitNames.forEach(unit => {
         add(`arm ${unit} 1`, { type: 'arm', unit, amount: 1 });
         if (settlement.resourceStorages.some(({ resource, amount }) => resource.name === unit && amount.currentValue > 0)) add(`disarm ${unit} 1`, { type: 'disarm', unit, amount: 1 });
