@@ -100,6 +100,7 @@ function customFromScenario(scenario) {
         startingArmy:               { ...(scenario.startingArmy         ?? {}) },
         forceEventsOnDayOne:        [...(scenario.forceEventsOnDayOne   ?? [])],
         banditRaidBanDays:          scenario.banditRaidBanDays           ?? null,
+        startingRations:            { ...(scenario.startingRations      ?? {}) }, // No slider: from the preset
     };
 }
 
@@ -265,6 +266,7 @@ class ScenarioSelectUI extends React.Component {
             base.startingArmy             = { ...custom.startingArmy };
             base.forceEventsOnDayOne      = [...custom.forceEventsOnDayOne];
             base.banditRaidBanDays        = custom.banditRaidBanDays;
+            if (Object.keys(custom.startingRations).length > 0) base.startingRations = { ...custom.startingRations };
             return base;
         }
 

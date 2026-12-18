@@ -624,6 +624,19 @@ describe('events', () => {
         expectRefused('chooseForEvent', { event, choice: 'Send them away' }, /nothing to choose/);
     });
 
+    test('a choice that is not possible now is refused with its reason: no gold for the tribute, no soldiers to fight', () => {
+        const event = getEvent(BanditRaid);
+        event.fire();
+        const tribute = getEventChoices(event).find(({ name }) => name.startsWith('Pay tribute')).name;
+        const gold = game.treasury.baseValue;
+        expect(gold).toBeLessThan(event.tribute.currentValue);
+        expectRefused('chooseForEvent', { event, choice: tribute }, `The tribute is ${event.tribute.currentValue} gold, and you have ${gold}`, () => event.appliedChoice);
+        expectRefused('chooseForEvent', { event, choice: 'Fight them off' }, /^You have no soldiers$/, () => event.appliedChoice);
+        game.treasury.setNewBaseValue(event.tribute.currentValue, 'test');
+        expectAllowed('chooseForEvent', { event, choice: tribute });
+        expect(game.treasury.baseValue).toBe(0);
+    });
+
     test('read', () => {
         const event = getEvent(NomadsArrive);
         expectRefused('readEvent', { event }, /not going on/);

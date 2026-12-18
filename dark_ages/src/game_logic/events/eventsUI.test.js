@@ -26,8 +26,8 @@ afterEach(() => {
 });
 
 /** A game in which this event has just happened, and is shown to the player. */
-function showEvent(name, soldiers = 0) {
-    const game = new Game({ id: 'eventsUITest', startingPopulation: 60, skipTraitSelection: true, legitimacyBonus: 2, eventBanUntilDay: 1e9 });
+function showEvent(name, soldiers = 0, startingTreasury = 100) {
+    const game = new Game({ id: 'eventsUITest', startingPopulation: 60, startingTreasury, skipTraitSelection: true, legitimacyBonus: 2, eventBanUntilDay: 1e9 });
     const [settlement] = game.settlements;
     settlement.resourceStorages.find(({ resource }) => resource === Resources.ironSpears).amount.setNewBaseValue(soldiers, 'test');
     const event = settlement.settlementEvents.find(event => event.name === name);
@@ -41,6 +41,8 @@ function showEvent(name, soldiers = 0) {
 }
 
 const click = text => fireClick.click(screen.getByText(text));
+/** The text of the raid names the choices too */
+const clickButton = name => fireClick.click(screen.getByRole('button', { name }));
 
 test.each([
     ['crop blight', 'Wait it out'], ['iron mine shaft collapse', 'Do nothing'], ['pestilence', 'Quarantine the sick'], ['wolf attack', 'Hunt the wolves down'],
@@ -50,7 +52,7 @@ test.each([
     const { event, update } = showEvent(name);
     expect(screen.getByText(`Event: ${name}`)).toBeTruthy();
     expect(event.read).toBe(true);
-    click(choiceName);
+    clickButton(choiceName);
     update();
     expect(screen.getByText(/You chose to:/).textContent).toMatch(choiceName);
     expect(screen.queryByRole('button', { name: choiceName })).toBe(null);
@@ -88,7 +90,7 @@ describe('battle', () => {
     test('skirmish, melee, victory, and then the event again', () => {
         jest.spyOn(Math, 'random').mockReturnValue(0.01);
         const { game, update } = showEvent('bandit raid', 12);
-        click('Fight them off');
+        clickButton('Fight them off');
         update();
         expect(screen.getByText('⚔ Battle: bandit raid')).toBeTruthy();
         click('Continue skirmishing');
@@ -110,12 +112,39 @@ describe('battle', () => {
 
     test('defeat shows what the bandits did', () => {
         const { update } = showEvent('bandit raid', 1);
-        click('Fight them off');
+        clickButton('Fight them off');
         update();
         click('Move in (melee)');
         while (screen.queryByText('Hold the line')) click('Hold the line');
         expect(screen.getByText('💀 Defeat')).toBeTruthy();
         expect(screen.getByText(/civilians killed/)).toBeTruthy();
         expect(screen.getByText('📦 All goods and weapons looted')).toBeTruthy();
+    });
+
+    test('the casualties of the report are numbers with tooltips', () => {
+        jest.spyOn(Math, 'random').mockReturnValue(0.01);
+        const { event, update } = showEvent('bandit raid', 12);
+        clickButton('Fight them off');
+        update();
+        click('Move in (melee)');
+        while (screen.queryByText('Hold the line')) click('Hold the line');
+        const { killed, injured, casualties } = event.occurrence.battle;
+        expect(killed.currentValue + injured.currentValue).toBe(casualties.currentValue);
+        expect(screen.getByText(/killed$/).textContent).toBe(`⚰ ${killed.currentValue} killed`);
+        expect(screen.getByText(/injured \(will recover\)/).textContent).toBe(`🩹 ${injured.currentValue} injured (will recover)`);
+    });
+});
+
+describe('the choices of a raid that are not possible now are shown, but can not be clicked', () => {
+    test.each([
+        ['without soldiers, fighting', 0, 100, 'Fight them off'],
+        ['without the gold, paying tribute', 5, 10, 'Pay tribute (costs 48 gold)'],
+    ])('%s', (_, soldiers, gold, choiceName) => {
+        const { event } = showEvent('bandit raid', soldiers, gold);
+        const button = screen.getByRole('button', { name: choiceName });
+        expect(button.disabled).toBe(true);
+        fireClick.click(button);
+        expect(event.appliedChoice).toBe(null);
+        expect(screen.getByRole('button', { name: /Do nothing/ }).disabled).toBe(false);
     });
 });

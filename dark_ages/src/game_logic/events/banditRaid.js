@@ -3,8 +3,27 @@ import { daysInYear } from "../seasons";
 import { ChangePopulationBonus, SpecificBuildingChangeSizeBonus, TemporaryHappinessBonus, TemporaryHealthBonus, TemporaryLocalLegitimacyBonus } from "../settlement/bonus";
 import { MilitaryUnits } from "../settlement/military";
 import { Resources } from "../settlement/resource";
-import { Battle, buildBanditArmy, buildPlayerArmy } from "./battle";
+import { UnaryModifier, Variable, VariableModifier, addition, castInt, multiplication, roundTo, scaledAddition, subtraction } from "../UIUtils";
+import { roundNumber } from "../utils";
+import { BANDITS, Battle, buildBanditArmy, buildPlayerArmy } from "./battle";
 import { Event, EventChoice } from "./event";
+
+/**
+ * How many bandits come (question 57): a part of the population, plus 0.25 × the army strength to the power 0.75. So they
+ * still grow with the army, but more slowly: a larger army does pay off. For small armies about as many as before.
+ */
+const BANDITS_PER_INHABITANT = 0.15;
+const BANDITS_FROM_ARMY = { scale: 0.25, exponent: 0.75 };
+const TRIBUTE_PER_INHABITANT = 0.8; // Gold
+const TRIBUTE_LEGITIMACY = -0.05;
+/** A raid: the buildings that burn, and the part of the people who die. If the player fled, more of both. */
+const RAID = {
+    buildingsDamaged: [1, 3],
+    sizeLost: 1, sizeLostAfterFleeing: 2,
+    deaths: { lowest: 0.05, random: 0.03 },
+    deathsAfterFleeing: { lowest: 0.05, random: 0.07, multiplier: 1.5 },
+};
+const toPercentage = number => `${roundNumber(number * 100, 1)}%`;
 
 export class BanditRaid extends Event {
     static name = "BanditRaid";
@@ -12,30 +31,86 @@ export class BanditRaid extends Event {
         super({ name: "bandit raid", checkEvery: daysInYear*4, variance: 0.4, chance: 0.3, eventDuration: 1, forcePause: true, ...props });
         this.bannedUntil = daysInYear*2; // Not in the first two years
         this.battleCasualtyDeathRate = battleCasualtyDeathRate; // The other casualties are only injured, and stay in the army
+        // Made the first time, as they follow the settlement (see getStakes()). They are kept, so they follow it only once.
+        this.bandits = null;
+        this.tribute = null;
+    }
+    /** How many bandits come and the tribute they ask. They follow the settlement, also while the player decides (e.g. arms people). */
+    getStakes(settlement) {
+        if (!this.bandits) {
+            const population = settlement.populationSizeExternal;
+            this.bandits = new Variable({ name: "bandits", startingValue: 0, displayRound: 0, modifiers: [
+                new VariableModifier({ name: "bandits drawn by the people", type: addition, startingValue: 0, modifiers: [
+                    new VariableModifier({ variable: population, type: addition }),
+                    new VariableModifier({ name: "bandits per inhabitant", startingValue: BANDITS_PER_INHABITANT, type: multiplication }),
+                ]}),
+                // Grows more slowly than the army
+                new VariableModifier({ variable: settlement.armyStrength, type: scaledAddition, ...BANDITS_FROM_ARMY }),
+                new UnaryModifier({ type: castInt, customPriority: 100 }),
+            ]});
+            this.tribute = new Variable({ name: "tribute", startingValue: 0, displayRound: 0, modifiers: [
+                new VariableModifier({ variable: population, type: addition }),
+                new VariableModifier({ name: "gold per inhabitant", startingValue: TRIBUTE_PER_INHABITANT, type: multiplication }),
+                new VariableModifier({ type: roundTo, startingValue: 0, customPriority: 100 }),
+            ]});
+        }
+        return { bandits: this.bandits, tribute: this.tribute };
     }
     occur(settlement) {
-        return { choices: [
-            () => {
-                const tribute = Math.round(settlement.populationSizeExternal.currentValue * 0.8);
-                return new EventChoice({
-                    name: `Pay tribute (costs ${tribute} gold)`,
-                    effects: [new TemporaryLocalLegitimacyBonus({ name: "seen as weak for paying tribute", amount: -0.05, duration: daysInYear*4 })],
+        const { bandits, tribute } = this.getStakes(settlement);
+        const { spearmen, archers, swordsmen } = BANDITS;
+        const { buildingsDamaged: [fewest, most], deaths } = RAID;
+        return {
+            // What each choice costs, before the player chooses (question 63). The numbers follow the settlement.
+            text: [
+                `{bandits} bandits threaten ${settlement.name}, against your army strength of {armyStrength}. `
+                    + `About ${toPercentage(spearmen.proportion)} of them are spearmen (attack ${spearmen.attack}), ${toPercentage(archers.proportion)} archers `
+                    + `(attack ${archers.attack}) and the rest swordsmen (attack ${swordsmen.attack}).`,
+                `Pay tribute: {tribute} gold, and you look weak.`,
+                `Fight them off: of your soldiers who fall, ${toPercentage(this.battleCasualtyDeathRate)} die and the others are injured. `
+                    + `If you lose, they raid as if you had done nothing. ${this.describeFleeing()}`,
+                `Do nothing: they take everything in storage, weapons too, but no gold, research, labour time or armed soldiers. `
+                    + `They damage ${fewest} to ${most} buildings that can burn, and kill ${toPercentage(deaths.lowest)} to ${toPercentage(deaths.lowest + deaths.random)} of the people.`,
+            ],
+            vars: { bandits, tribute, armyStrength: settlement.armyStrength },
+            choices: [
+                () => {
+                    const price = tribute.currentValue;
+                    return new EventChoice({
+                        name: `Pay tribute (costs ${price} gold)`,
+                        effects: [new TemporaryLocalLegitimacyBonus({ name: "seen as weak for paying tribute", amount: TRIBUTE_LEGITIMACY, duration: daysInYear*4 })],
+                        // You can't spend past 0 (question 58)
+                        refuse: () => {
+                            const gold = settlement.leader.faction.treasury.baseValue;
+                            return gold < price && `The tribute is ${price} gold, and you have ${roundNumber(gold, 2)}`;
+                        },
+                        onChosen: () => {
+                            settlement.addToTreasury(-price, 'paid tribute to bandits');
+                            this.occurrence.tributePaid = price;
+                        },
+                    });
+                },
+                new EventChoice({
+                    name: "Fight them off",
+                    keepsPaused: true, // Until the player has closed the battle report
+                    refuse: () => settlement.soldiers.currentValue < 1 && "You have no soldiers", // Question 59
                     onChosen: () => {
-                        settlement.addToTreasury(-tribute, 'paid tribute to bandits');
-                        this.occurrence.tributePaid = tribute;
+                        this.occurrence.battle = new Battle({ enemyArmy: buildBanditArmy(bandits.currentValue), playerArmy: buildPlayerArmy(settlement) });
                     },
-                });
-            },
-            new EventChoice({
-                name: "Fight them off",
-                keepsPaused: true, // Until the player has closed the battle report
-                onChosen: () => { this.occurrence.battle = new Battle({ enemyArmy: buildBanditArmy(settlement), playerArmy: buildPlayerArmy(settlement) }); },
-            }),
-            new EventChoice({
-                name: "Do nothing (they will raid)",
-                onChosen: () => { this.occurrence.raidSummary = this.raid(settlement); },
-            }),
-        ]};
+                }),
+                new EventChoice({
+                    name: "Do nothing (they will raid)",
+                    onChosen: () => { this.occurrence.raidSummary = this.raid(settlement); },
+                }),
+            ],
+        };
+    }
+    /** What fleeing from the battle costs, for the text of the raid and the Flee button */
+    describeFleeing() {
+        const { deathsAfterFleeing: fled, sizeLostAfterFleeing } = RAID;
+        const [fewest, most] = [fled.lowest * fled.multiplier, (fled.lowest + fled.random) * fled.multiplier];
+        return `If you flee, they raid too, but worse: ${toPercentage(fewest)} to ${toPercentage(most)} of the people die, `
+            + `each building they damage loses up to ${sizeLostAfterFleeing} sizes, and you lose legitimacy.`;
     }
     advanceBattle(action) {
         const { battle } = this.occurrence;
@@ -45,24 +120,46 @@ export class BanditRaid extends Event {
             battle.report = this.endBattle(battle, this.settlements[0]);
         }
     }
-    /** Deals with the casualties, and with the raid if the battle was lost. Returns what the player reads about it. */
-    endBattle({ playerArmy, playerWon, playerFled, round }, settlement) {
-        const casualties = playerArmy.bows.fallen + playerArmy.melee.fallen;
-        const dead = Math.round(casualties * this.battleCasualtyDeathRate);
+    /**
+     * Deals with the casualties, and with the raid if the battle was lost. Returns what the player reads about it. The
+     * casualties are also Variables on the battle (`casualties`, `killed`, `injured`), for their tooltips.
+     */
+    endBattle(battle, settlement) {
+        const { playerArmy, playerWon, playerFled, round } = battle;
+        const { casualties, killed, injured } = this.countCasualties(playerArmy);
+        Object.assign(battle, { casualties, killed, injured });
+        const dead = killed.currentValue;
         const deadArchers = Math.round(playerArmy.bows.fallen * this.battleCasualtyDeathRate);
         const deadUnitNames = [
             ...settlement.killSoldiers(MilitaryUnits.bowUnitNames, deadArchers),
             ...settlement.killSoldiers(MilitaryUnits.meleeUnitNames, dead - deadArchers),
         ];
-        Logger.info(`Battle vs bandits ${playerWon ? 'won' : playerFled ? 'fled' : 'lost'}`, { round, casualties, dead, day: this.timer.currentValue });
+        Logger.info(`Battle vs bandits ${playerWon ? 'won' : playerFled ? 'fled' : 'lost'}`, { round, casualties: casualties.currentValue, dead, day: this.timer.currentValue });
         if (playerWon) {
             this.applyEffect(new TemporaryHappinessBonus({ name: "victory celebration", amount: 0.06, duration: daysInYear }));
             this.applyEffect(new TemporaryLocalLegitimacyBonus({ name: "defended the settlement", amount: 0.05, duration: daysInYear*2 }));
         }
-        return { casualties, dead, injured: casualties - dead,
+        return { casualties: casualties.currentValue, dead, injured: injured.currentValue,
             weapons: playerWon ? this.recoverWeapons(settlement, deadUnitNames) : [],
             raidSummary: playerWon ? null : this.raid(settlement, { playerFled, deadSoldiers: dead }),
         };
+    }
+    /** The soldiers who fell, and how many of them die (`battleCasualtyDeathRate`, rounded) or are only injured */
+    countCasualties({ bows, melee }) {
+        const casualties = new Variable({ name: "casualties", startingValue: 0, displayRound: 0, modifiers: [
+            new VariableModifier({ name: "archers who fell", startingValue: bows.fallen, type: addition }),
+            new VariableModifier({ name: "fighters who fell", startingValue: melee.fallen, type: addition }),
+        ]});
+        const killed = new Variable({ name: "killed", startingValue: 0, displayRound: 0, modifiers: [
+            new VariableModifier({ variable: casualties, type: addition }),
+            new VariableModifier({ name: "part of the fallen who die", startingValue: this.battleCasualtyDeathRate, type: multiplication }),
+            new VariableModifier({ type: roundTo, startingValue: 0, customPriority: 100 }),
+        ]});
+        const injured = new Variable({ name: "injured", startingValue: 0, displayRound: 0, modifiers: [
+            new VariableModifier({ variable: casualties, type: addition }),
+            new VariableModifier({ variable: killed, type: subtraction }),
+        ]});
+        return { casualties, killed, injured };
     }
     /**
      * Puts the weapons of the dead back into storage, except for those that broke. What doesn't fit is sold like other
@@ -82,6 +179,7 @@ export class BanditRaid extends Event {
         });
     }
     closeBattleReport() {
+        this.occurrence.battle.release();
         this.occurrence.battle = null;
         this.resume();
     }
@@ -92,11 +190,12 @@ export class BanditRaid extends Event {
         );
 
         const flammable = settlement.getBuildings().filter(building => building.flammable && building.size.currentValue > 0);
-        const numDamaged = Math.min(flammable.length, 1 + Math.floor(Math.random() * 3));
+        const [fewest, most] = RAID.buildingsDamaged;
+        const numDamaged = Math.min(flammable.length, fewest + Math.floor(Math.random() * (most - fewest + 1)));
         const buildingsDestroyed = [];
         for (let i = 0; i < numDamaged; i++) {
             const [building] = flammable.splice(Math.floor(Math.random() * flammable.length), 1);
-            const amount = playerFled ? -Math.min(building.size.currentValue, 2) : -1;
+            const amount = -Math.min(building.size.currentValue, playerFled ? RAID.sizeLostAfterFleeing : RAID.sizeLost);
             const sizeBefore = building.size.currentValue;
             this.applyEffect(new SpecificBuildingChangeSizeBonus({ building: building.id, displayName: building.displayName, amount }));
             const sizeAfter = building.size.currentValue;
@@ -104,7 +203,8 @@ export class BanditRaid extends Event {
         }
 
         const population = settlement.populationSizeExternal;
-        const deathRate = playerFled ? (0.05 + 0.07*Math.random()) * 1.5 : 0.05 + 0.03*Math.random();
+        const { deaths, deathsAfterFleeing: fled } = RAID;
+        const deathRate = playerFled ? (fled.lowest + fled.random*Math.random()) * fled.multiplier : deaths.lowest + deaths.random*Math.random();
         const civilianDeaths = Math.round(population.currentValue * deathRate);
         // The dead soldiers have already left the population
         const proportionKilled = (deadSoldiers + civilianDeaths) / Math.max(1, population.currentValue + deadSoldiers);

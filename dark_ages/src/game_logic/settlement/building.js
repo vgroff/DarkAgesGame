@@ -3,6 +3,7 @@ import { titleCase, CustomTooltip, roundNumber } from '../utils.js';
 import React from 'react';
 import UIBase from '../UIBase';
 import {Resources} from './resource.js'
+import { MilitaryUnits } from './military.js';
 import { usePriority } from './allocation.js';
 import Grid from  '@mui/material/Grid';
 import Button from '@mui/material/Button';
@@ -139,8 +140,15 @@ export class Building {
     }
     getDestroyedText(resourceStorages, direction) {
         const destroyed = this.getStockDestroyed(resourceStorages, direction);
-        // What is used today is not destroyed, so the exact amount is only known afterwards
-        return destroyed ? [`Destroys the stock of ${destroyed.storage.resource.name}: ${roundNumber(destroyed.amount, 1)}, less what is used today`] : [];
+        if (!destroyed) return [];
+        const { resource } = destroyed.storage;
+        // Weapons in the hands of soldiers are not in the stock (question 61)
+        const isWeapon = Object.values(MilitaryUnits.weaponCosts).some(({ resourceName }) => Resources[resourceName] === resource);
+        return [
+            // What is used today is not destroyed, so the exact amount is only known afterwards
+            `Destroys the stock of ${resource.name}: ${roundNumber(destroyed.amount, 1)}, less what is used today`,
+            ...(isWeapon ? [`To keep the ${resource.name}, arm citizens with it first: soldiers keep their weapons`] : []),
+        ];
     }
     /** `force` ignores research and missing resources, but there still has to be another upgrade */
     upgrade(resourceStorages, force=false) {

@@ -7,7 +7,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Game from '../game';
-import { Housing, HuntingCabin, Storage, Toolmaker, BuildingComponent } from './building';
+import { Housing, HuntingCabin, Storage, Toolmaker, WeaponMaker, BuildingComponent } from './building';
 import { playerActions } from '../playerActions';
 import { roundNumber } from '../utils';
 import { Resources } from './resource';
@@ -170,6 +170,30 @@ describe('goods that are destroyed are mentioned', () => {
         expect(getAmount(Resources.stoneTools)).toBeLessThan(200);
         expect(game.messageLog.slice(-1)[0].text).toBe(`Upgrading the toolmaker of ${settlement.name} destroyed ${roundNumber(200 - getAmount(Resources.stoneTools), 1)} stone tools.`);
         expect(game.gameMessages).not.toContain(game.messageLog.slice(-1)[0].text); // No pop-up
+    });
+
+    test('the military blacksmith says that weapons are kept by arming citizens with them first (question 61)', () => {
+        const { game, settlement } = setUp();
+        const weaponMaker = settlement.getBuildingByName(WeaponMaker.name);
+        weaponMaker.forceNewSize(1);
+        weaponMaker.upgrade(settlement.resourceStorages, true); // Stone → iron weaponry
+        settlement.resourceStorages.find(storage => storage.resource === Resources.ironWeaponry).amount.setNewBaseValue(40, 'test');
+        const hint = 'To keep the iron weaponry, arm citizens with it first: soldiers keep their weapons';
+        expect(weaponMaker.getDowngradeText(settlement.resourceStorages)).toEqual([
+            `Undo ${WeaponMaker.ironBlacksmith}, which gives nothing back`, 'Destroys the stock of iron weaponry: 40, less what is used today', hint,
+        ]);
+        weaponMaker.upgrades[1].unlocked = true;
+        expect(weaponMaker.getUpgradeText(settlement.resourceStorages).slice(-2)).toEqual(['Destroys the stock of iron weaponry: 40, less what is used today', hint]);
+        // And it is true: what soldiers hold is not destroyed
+        settlement.army.getUnitStorages().forEach(storage => storage.amount.setNewBaseValue(0, 'test')); // setUp() filled them
+        expect(settlement.armSoldiers(Resources.ironSpears, 5)).toBe(true);
+        settlement.upgradeBuilding(weaponMaker, -1);
+        expect(weaponMaker.outputResource).toBe(Resources.stoneWeaponry);
+        expect(settlement.resourceStorages.find(storage => storage.resource === Resources.ironSpears).amount.baseValue).toBe(5);
+        // Tools are no weapons
+        const { building } = setUp();
+        building.upgrades[0].unlocked = true;
+        expect(building.getUpgradeText(settlement.resourceStorages).join(' ')).not.toContain('arm citizens');
     });
 
     test('a downgrade says that it gives nothing back and destroys the new goods', () => {

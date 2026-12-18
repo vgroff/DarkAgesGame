@@ -1,4 +1,14 @@
 import React from "react";
+import { VariableComponent } from "../UIUtils";
+
+/** Replaces each {key} in the text by the Variable vars[key], so that the player can hover over the numbers (see fillInVariables). */
+export function TextWithVariables({ text, vars = {} }) {
+    return text.split(/(\{\w+\})/g).map((part, i) => {
+        const variable = vars[part.slice(1, -1)];
+        return variable ? <VariableComponent key={i} variable={variable} showName={false} showOwner={false} style={{ display: 'inline' }} />
+            : <span key={i}>{part}</span>;
+    });
+}
 
 /** A coloured box, for what happened in a raid or battle. */
 export const ReportPanel = ({ title, background, border, color, children }) =>

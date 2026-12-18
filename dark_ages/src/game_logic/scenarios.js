@@ -79,6 +79,9 @@ import {
  *   // Override the bandit raid ban period (default: 2 years = 24 ticks).
  *   // Set to 0 to allow bandit raid to fire immediately.
  *   banditRaidBanDays: number | null,
+ *
+ *   // The rations that the player starts with, by good (1 = a full ration). Default: full rations.
+ *   startingRations: {[resourceName]: number},
  * }
  */
 
@@ -278,6 +281,9 @@ export const SCENARIOS = {
     },
 };
 
+/** The rations that the tutorial says to start with ("Keep food and coal rations at around 0.6 at the start", TutorialUI.js) */
+export const TUTORIAL_STARTING_RATION = 0.6;
+
 // banditRaid is the same as testScenario but with the bandit raid forced on day 1.
 // Defined after SCENARIOS so it can spread testScenario.
 SCENARIOS.banditRaid = {
@@ -287,6 +293,8 @@ SCENARIOS.banditRaid = {
     description: 'Same as Test Scenario but with the bandit raid event forced on day 1.',
     forceEventsOnDayOne: [BanditRaid.name],
     banditRaidBanDays: 0, // Allow bandit raid immediately
+    // At full rations the food ran out (question 69)
+    startingRations: { [Resources.food.name]: TUTORIAL_STARTING_RATION, [Resources.coal.name]: TUTORIAL_STARTING_RATION },
 };
 
 export const SCENARIO_LIST = Object.values(SCENARIOS);

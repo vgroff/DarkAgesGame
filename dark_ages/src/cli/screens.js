@@ -239,7 +239,10 @@ export function showEvent(game, event) {
     }
     const lines = [`Event: ${event.name}${event.read ? '' : ' (new)'}`, ...event.getText().map(line => indent(String(line)))];
     const choices = getEventChoices(event);
-    choices.forEach((choice, i) => lines.push(`  Choice ${i + 1}: ${choice.getText().join('\n      ')}`));
+    choices.forEach((choice, i) => {
+        const { reason } = playerActions.chooseForEvent.can(game, { event, choice: choice.name }); // The pop-up disables the button
+        lines.push(`  Choice ${i + 1}: ${[...choice.getText(), ...(reason ? [`Not possible now: ${reason}`] : [])].join('\n      ')}`);
+    });
     if (choices.length > 0) lines.push(`  Choose with: choose ${choices.length > 1 ? `<1-${choices.length}>` : '1'}`);
     if (event.appliedChoice) lines.push(`  You chose to: ${event.appliedChoice.getText().join('; ')}`);
     if (tributePaid !== undefined) lines.push(indent(tidy(readScreen(TributeReport, { gold: tributePaid }).text)));
