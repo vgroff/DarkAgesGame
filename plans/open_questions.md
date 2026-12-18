@@ -123,3 +123,28 @@ The AI is now about twice as good as before, and loses no settlement in the trai
     *Suggestion: call the terrain's one "Mountain coal mine".*
 34. **If your own village rebels**, its new NPC leader doesn't research; only Village 2 does.
     *Suggestion: every NPC-led settlement researches.*
+
+## New, from the first LLM play test (18 December, night)
+
+Summary of the play test: `plans/playtesting/round1/results.md`.
+
+35. **Buying with no money.** With 10 gold, buying several goods at once took the treasury to -124 in one day, and everything arrived. You said overspending for a day is fine.
+    *Suggestion: allow it, but only buy as much as the treasury plus today's income can pay; the rest waits.*
+36. **Soldiers are free**: they keep their jobs, cost nothing per day and don't come out of the population. 62 soldiers in a village of 80, all still working.
+    *Suggestion: an armed soldier doesn't work (he leaves his job), so an army costs production.*
+37. **The stock on screen is the end of today, but building checks the start of today.** All four testers tripped over it.
+    *Suggestion: building and upgrading may use what the screen shows, as long as the stock doesn't go below 0 at the end of the day. Or: show "available now" next to the stock.*
+38. **Seasons and winter are never explained.**
+    *Suggestion: the top bar says "Winter in 3 days (coal ×1.5)", `advance` stops at a new season, and the tutorial says that a year is 12 days.*
+39. **The game stalls after about 60 days**: little growth, research runs out after the first 1000, gold has no use.
+    *Suggestion: a separate design document from me with options, for you to choose from (e.g. growth from free housing and food, a research source, things to spend gold on).*
+40. **Hunting beats farming**, 1.5 against 1.0 food per worker, in every terrain.
+    *Suggestion: hunting cabins get diminishing returns per worker, or a smaller maximum size, or game runs out when hunted hard.*
+41. **Crop blight's "destroy fields" is free**, as you can rebuild at once.
+    *Suggestion: the destroyed fields can't be rebuilt until the blight is over.*
+42. **A trade agreement keeps the rate at which it was accepted.** The neighbour accepted 100 coal for 100 research on a day coal was dear, and kept delivering when it was cheap. Also, it is cancelled without warning if you are a little short.
+    *Suggestion: the NPC judges it again each year before delivering and cancels it, with a message, if it no longer wants it; a warning a few days before delivery if you can't deliver.*
+43. **Low food rations cost little**: at 0.4, happiness falls from 0.60 to 0.54, and productivity stays the same, as health only hurts below about 0.5.
+    *Suggestion: look at it again after 39, with the AI and testers.*
+44. **Hidden inputs**: the tavern needs beer and food, the brewery food, and nothing says so before you build.
+    *Suggestion: the build and research texts list the inputs per worker. (A text change: I'll do it unless you say no.)*
