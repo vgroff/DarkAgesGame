@@ -646,7 +646,7 @@ describe('what a choice does', () => {
             ['happiness: did nothing about wolf attack = -0.05'], 1],
         ['wolf attack', 'Hunt the wolves down', 0.1, ['Rolled major success', WOLVES_BANNED], [], 1],
         ['wolf attack', 'Hunt the wolves down', 0.5, ['Rolled success', WOLVES_BANNED], [], 1],
-        ['wolf attack', 'Hunt the wolves down', 0.99, ['Rolled failure'], [], 1],
+        ['wolf attack', 'Hunt the wolves down', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['wolf attack', 'Hunt the wolves down', 0.65, ['Rolled major failure', 'Decrease population of the settlement by 1'], ['population -1'], 1],
         ['court intrigue', 'Do nothing', NO_ROLL, ['Decrease productivity by 2% for up to 240 days'],
             ['productivity: nobles acquired more power during court intrigue = 0.98'], 1],
@@ -656,7 +656,7 @@ describe('what a choice does', () => {
         ['court intrigue', 'Negotiate with them', 0.25,
             ['Rolled success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.05 (before multipliers) for up to 180 days'],
             ['legitimacy: negotiated with nobles during court intrigue = 0.05'], 1],
-        ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure'], [], 1],
+        ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['court intrigue', 'Negotiate with them', 0.56,
             ['Rolled major failure', 'Decrease local legitimacy by 0.05 (before multipliers) for up to 180 days', 'Decrease productivity by 4% for up to 120 days'],
             ['legitimacy: nobles acquire a lot more power during court intrigue = -0.05',
@@ -667,7 +667,7 @@ describe('what a choice does', () => {
         ['court intrigue', 'Use the law to outmaneouver them', 0.25,
             ['Rolled success', 'This event cannot fire for another 126 days', 'Increase local legitimacy by 0.05 (before multipliers) for up to 180 days'],
             ['legitimacy: outmaneouvered the nobles during court intrigue = 0.05'], 1],
-        ['court intrigue', 'Use the law to outmaneouver them', 0.99, ['Rolled failure'], [], 1],
+        ['court intrigue', 'Use the law to outmaneouver them', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['court intrigue', 'Use the law to outmaneouver them', 0.4,
             ['Rolled major failure', 'Decrease local legitimacy by 0.02 (before multipliers) for up to 180 days'],
             ['legitimacy: outmaneouvered by the nobles during court intrigue = -0.02'], 1],
@@ -845,14 +845,30 @@ describe('what the player does before choosing counts', () => {
         const { strategy } = game.settlements[0].leader;
         const event = fireEvent(game, 'wolf attack');
         const hunt = event.getEventChoices()[1];
-        expect(hunt.getText()).toEqual(['Hunt the wolves down', 'There is a 60% of success which gives the following effects:',
-            'This event cannot fire for another 144 days', '', 'There is also a 13.2% chance of major failure, which gives the following effects:',
-            'Decrease population of the settlement by 1']);
+        expect(hunt.getText()).toEqual(['Hunt the wolves down',
+            'There is a 40.2% chance of success, which gives the following effects:', 'This event cannot fire for another 144 days', '',
+            'There is a 19.8% chance of major success, which does the same as a success', '',
+            'There is a 26.8% chance of failure, which has no effect', '',
+            'There is a 13.2% chance of major failure, which gives the following effects:', 'Decrease population of the settlement by 1']);
         strategy.setNewBaseValue(0.6, 'test');
-        expect(hunt.getText()[1]).toContain('80%');
+        expect(hunt.getText()[1]).toContain('53.6%');
         Math.random.mockReturnValue(0.79);
         event.applyChoice(hunt);
         expect(event.appliedChoice.getText()).toContain('Rolled success');
+    });
+
+    test('a choice with a chance names every result it can have, and their chances add up to 100%', () => {
+        // Seen in a play test: the wolves said nothing about a failure, and "Rolled major success" was not one of the results listed
+        const game = makeFixedGame(0.5);
+        game.settlements[0].settlementEvents.forEach(event => {
+            fireEvent(game, event.name);
+            event.getEventChoices().filter(choice => choice instanceof ProbabilisticEventChoice).forEach(choice => {
+                const lines = choice.getText().filter(line => /chance of/.test(line));
+                expect(lines.map(line => line.match(/chance of ([a-z ]+)/)[1])).toEqual(['success', 'major success', 'failure', 'major failure']);
+                const total = lines.reduce((sum, line) => sum + Number(line.match(/([\d.]+)% chance/)[1]), 0);
+                expect(total).toBeCloseTo(100, 0);
+            });
+        });
     });
 
     test('the tribute follows the population', () => {

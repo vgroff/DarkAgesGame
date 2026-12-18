@@ -552,7 +552,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 - **Deaths**: use `ChangePopulationBonus.countDeaths(settlement, number)` for how many die, so that the text never says more than there are. A part of a person is always left: the population is never 0, as homelessness is divided by it. (Soldiers killed in battle leave at least 1, see `Army.kill()`.)
 - **Something that isn't a bonus**: for a choice use `onChosen`. For the event itself just do it in `occur()` (see `RatsInStorage`), but prefer a bonus, as that also gives the text for the player.
 - **Only sometimes possible**: override `canFire(settlement)` (see `Blizzard`).
-- **A choice with a chance of success**: `ProbabilisticEventChoice` with `getSkillChance(baseChance, skill)` (see `WolfAttack`).
+- **A choice with a chance of success**: `ProbabilisticEventChoice` with `getSkillChance(baseChance, skill)` (see `WolfAttack`). Its text names all four results with their chances, as the player is told which one was rolled: without effects of its own a major one "does the same as" the plain one, and a result without effects "has no effect".
 - **A choice that depends on what the player does while deciding**: use a function that returns the choice, or nothing if it isn't possible (see "Rob them" in `NomadsArrive`). It is called on every render, so don't create Variables in it that depend on other ones. The other choices are made once.
 - **A different duration each time**: `this.eventDuration.setNewBaseValue()` in `occur()` (see `Pestilence`).
 - **Remembering something about this time**: return it from `occur()`, and it is on `this.occurrence` (see `harvestSuccess`). Don't make it a field of the event.
