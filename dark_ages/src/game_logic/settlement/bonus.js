@@ -253,7 +253,12 @@ export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
     }
     apply(settlement) {
         let building = settlement.getBuildingById(this.buildingName); // One building, not all of its kind
+        const workers = () => building.filledJobs ? building.filledJobs.currentValue : 0;
+        const workersBefore = workers();
         building.forceNewSize(Math.max(0, building.size.currentValue + this.amount));
+        if (workers() < workersBefore) {
+            settlement.recordJobsLostAsSmaller(building, workersBefore - workers()); // The message log says so
+        }
         settlement.adjustJobsIfNeeded(); // For auto-assign: those who lost their job get another one
     }
     getEffectText() {

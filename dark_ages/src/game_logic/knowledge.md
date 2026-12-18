@@ -598,7 +598,7 @@ Only settlements of the player have events, so that a `forcePause` of an NPC set
 | `CropBlight` | 1 year | 45% | 20% | 6 days | forced | |
 | `LocalMiracle` | 4 years | 25% | 25% | 18 days | no | |
 | `MineShaftCollapse` | 2 years | 50% | 20% | 1 day | forced | Only with an iron mine. Nobody dies if nobody works there |
-| `Fire` | 3 years | 45% | 25% | 1 day | yes | |
+| `Fire` | 3 years | 45% | 25% | 1 day | yes | Its text names the building that burned and its size before and after |
 | `Pestilence` | 4 years | 35% | 25% | 5-7 days | forced | See below |
 | `WolfAttack` | 3 years | 35% | 25% | 1 day | forced | |
 | `CourtIntrigue` | 3.5 years | 35% | 35% | 1 day | forced | |

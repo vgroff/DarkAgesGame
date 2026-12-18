@@ -24,6 +24,11 @@ export const startingBuildings = [
     [Stonecutters, 0], [IronMine, 0], [CoalMine, 0], [Bowyer, 0], [WeaponMaker, 0],
 ];
 
+/** Adds the workers lost of `from` (building -> workers) to `to` */
+function addJobsLost(to, from) {
+    from.forEach((count, building) => to.set(building, (to.get(building) || 0) + count));
+}
+
 export class Settlement {
     constructor(props) {
         this.name = props.name;
@@ -33,6 +38,7 @@ export class Settlement {
         this.autoManageUnemployed = false;
         this.hiresLeft = null; // Only used while adjustJobs() is running
         this.jobsLost = null; // Only used while adjustJobs() is running: the workers that each building lost, for the message
+        this.jobsLostReport = null; // Only used while collectJobsLost() is running: { smaller, fewerPeople }, Maps of building -> workers
         this.peopleChangesHeld = false; // True while a building changes what it makes, see upgradeBuilding()
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
@@ -486,8 +492,29 @@ export class Settlement {
             }
         }
         if (jobsLost) {
-            this.reportJobsLost(jobsLost);
+            this.collectJobsLost(() => addJobsLost(this.jobsLostReport.fewerPeople, jobsLost));
         }
+    }
+    /**
+     * Runs fn, and then writes one line in the message log with all the jobs lost meanwhile: in buildings that got smaller
+     * (a fire), and as there were fewer people than workers (the dead of the same fire). Returns what fn returns.
+     */
+    collectJobsLost(fn) {
+        if (this.jobsLostReport) {
+            return fn();
+        }
+        this.jobsLostReport = { smaller: new Map(), fewerPeople: new Map() };
+        try {
+            return fn();
+        } finally {
+            const report = this.jobsLostReport;
+            this.jobsLostReport = null;
+            this.reportJobsLost(report);
+        }
+    }
+    /** Workers who lost their job because the building got smaller, e.g. in a fire */
+    recordJobsLostAsSmaller(building, count) {
+        this.collectJobsLost(() => addJobsLost(this.jobsLostReport.smaller, new Map([[building, count]])));
     }
     /**
      * With more workers than people, every building loses workers in proportion to how many it has. Each loses the whole
@@ -536,15 +563,25 @@ export class Settlement {
     countUnemployed() {
         return this.populationSizeExternal.currentValue - this.resourceBuildings.reduce((sum, building) => sum + building.filledJobs.currentValue, 0);
     }
-    /** A line in the message log: which buildings lost workers, as there were more workers than people */
-    reportJobsLost(jobsLost) {
-        const lost = [...jobsLost].filter(([, count]) => count > 0);
-        if (lost.length === 0) {
+    /** A line in the message log: which buildings lost workers, as they got smaller or as there were more workers than people */
+    reportJobsLost({ smaller, fewerPeople }) {
+        const lost = map => [...map].filter(([, count]) => count > 0);
+        const count = map => lost(map).reduce((sum, [, workers]) => sum + workers, 0);
+        const list = map => lost(map).map(([building, workers]) => `${workers} at the ${building.displayName}`).join(", ");
+        const total = count(smaller) + count(fewerPeople);
+        if (total === 0) {
             return;
         }
-        const total = lost.reduce((sum, [, count]) => sum + count, 0);
-        const list = lost.map(([building, count]) => `${count} at the ${building.displayName}`).join(", ");
-        this.logMessage(`${this.name} has fewer people than workers, so ${total} ${total === 1 ? "worker" : "workers"} lost their jobs: ${list}.`);
+        const workers = `${total} ${total === 1 ? "worker" : "workers"}`;
+        if (count(smaller) === 0) {
+            this.logMessage(`${this.name} has fewer people than workers, so ${workers} lost their jobs: ${list(fewerPeople)}.`);
+            return;
+        }
+        const parts = [
+            `${list(smaller)}, as ${lost(smaller).length === 1 ? "it" : "they"} got smaller`,
+            ...(count(fewerPeople) > 0 ? [`${list(fewerPeople)}, as there are fewer people than workers`] : []),
+        ];
+        this.logMessage(`${workers} of ${this.name} lost their jobs: ${parts.join("; ")}.`);
     }
     /** Hires (direction 1) or fires (-1) someone where that has the highest priority. Returns whether that was possible. adjustJobs() only hires with it */
     adjustOneJob(direction) {
