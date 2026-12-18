@@ -9,8 +9,8 @@ import { Resources } from '../game_logic/settlement/resource';
 import { titleCase } from '../game_logic/utils';
 import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
-import { elementToText, inspectVariable } from '../playtest/tooltip';
-import { findVariable, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
+import { elementToText, inspectVariable, readTooltip } from '../playtest/tooltip';
+import { findVariable, followTooltips, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
 import { findOption, readListNumber, readNumber, simplify, splitNumber } from './names';
 import {
     getActiveEvents, getPlayerSettlement, showArmy, showBuildings, showCharacter, showEvent, showMarket, showMessageLog,
@@ -266,7 +266,7 @@ export const SCREENS = {
         usage: 'inspect <name> [--depth N], or: inspect --list',
         help: 'Show a number with its tooltip, as when you hover over it. --depth 2 also opens the tooltips of the numbers in it, and so on. '
             + 'A name can be what the screen shows ("happiness", "food ration"), or a path such as "buildings/farm/productivity". '
-            + 'A path can go on into the tooltip: "happiness/happiness from food".',
+            + 'A path can go on into the tooltip: "happiness/happiness from food", "food market sell price/market sell price factor".',
         show: ({ game }, words, options) => inspect(game, words.join(' '), options),
     },
     options: {
@@ -285,7 +285,8 @@ function inspect(game, text, { depth = 1, list = false }) {
     }
     // Your own settlement first: the others start with their name
     const others = game.settlements.slice(1).map(({ name }) => `${name.toLowerCase()}/`);
-    let found = findVariable(game, text) || findByShownName(game, text, others);
+    const inTooltip = text.includes('/') ? findInTooltip(game, text, others) : {};
+    let found = findVariable(game, text) || findByShownName(game, text, others) || inTooltip.found;
     if (!found) {
         const allPaths = searchPaths(game, text);
         const ownPaths = allPaths.filter(path => !others.some(prefix => path.startsWith(prefix)));
@@ -294,6 +295,7 @@ function inspect(game, text, { depth = 1, list = false }) {
         const typedEnd = text.split('/').map(simplify).join('/');
         const ending = preferred.filter(path => path.split('/').map(simplify).join('/').endsWith(typedEnd));
         const paths = ending.length > 0 ? ending : preferred;
+        if (paths.length === 0 && inTooltip.hint) throw new CliError(inTooltip.hint);
         if (paths.length === 0) return inspectEvent(game, text);
         if (paths.length > 1 && !paths.some(path => simplify(path.split('/').pop()) === simplify(text))) {
             return `"${text}" could be:\n${paths.slice(0, 30).map(path => `  ${path}`).join('\n')}${paths.length > 30 ? `\n  ... and ${paths.length - 30} more` : ''}`;
@@ -315,6 +317,25 @@ function findByShownName(game, text, others) {
         if (found.length === 1) return found[0];
     }
     return null;
+}
+
+/**
+ * A path that starts with a name on screen and goes on into the tooltips: "food market sell price/market sell price factor".
+ * @returns {{ found?: { path: string, variable: Variable }, hint?: string }} the hint if the start was found but not the rest
+ */
+function findInTooltip(game, text, others) {
+    const parts = text.split('/').filter(part => part.trim());
+    for (let length = parts.length - 1; length > 0; length--) {
+        const startText = parts.slice(0, length).join('/');
+        const start = findVariable(game, startText) || findByShownName(game, startText, others);
+        if (!start) continue;
+        const found = followTooltips(start, parts.slice(length));
+        if (found) return { found };
+        const names = readTooltip(start.variable).lines.flatMap(line => line.variables).map(variable => variable.name);
+        return { hint: `"${startText}" is ${start.path}, but "${parts.slice(length).join('/')}" is not in its tooltips. `
+            + (names.length > 0 ? `Its tooltip has: ${names.join(', ')}` : 'Its tooltip has no numbers to go on to') };
+    }
+    return {};
 }
 
 /** Events aren't Variables, but some have a tooltip on screen, like "Harvest this year" in the top bar */

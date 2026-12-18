@@ -101,6 +101,8 @@ test('screens and help show what the player would see', () => {
     expectOk('inspect happiness --depth 2', /^happiness\nHappiness: [\s\S]*\n {8}\S/);
     expectOk('inspect farm productivity', /^buildings\/farm\/productivity/);
     expectOk('inspect food ration', /^rations\/food\/demanded\nFood ration \(% of ideal\)/); // As the screen calls it
+    expectOk('inspect food market sell price/market sell price factor', /^market\/food\/market sell price\/market sell price factor\nMarket sell price factor: /); // A name on screen, then into its tooltip
+    expect(play('inspect food market sell price/bogus').output).toMatch(/"bogus" is not in its tooltips. Its tooltip has: market sell price factor/);
     expect(play('options apothecary').output).not.toMatch(/advance/);
     expectOk('help', /advance/);
     expectOk('help assign', /assign <building>/);

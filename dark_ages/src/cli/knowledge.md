@@ -79,7 +79,9 @@ The command line shows what the game shows, and adds no rules. Where it shows mo
 - Names are printed as text: React escapes them too, so "<b>name</b>" is shown with its tags in the web game as well.
   The game renders no HTML from strings (no `dangerouslySetInnerHTML`), and tags of its own JSX become text.
 - `inspect <name>` first looks for a number of your settlement on screen or in a tooltip whose name is (or starts with,
-  if only one does) what was typed: "food ration" is "Food ration (% of ideal)".
+  if only one does) what was typed: "food ration" is "Food ration (% of ideal)". A path can start with such a name and go on into
+  the tooltips (`findInTooltip`): "food market sell price/market sell price factor". If the start is found but not the rest,
+  it says which numbers the tooltip has.
 
 Left for the game (not the command line): tooltip lines name the owner by its first kind ("Mud Huts's building size"
 of Wooden Huts, "Roads's filled jobs", the fire's "Decrease size of Mud Huts"); two productivity lines called
