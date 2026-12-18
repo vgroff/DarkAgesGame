@@ -160,7 +160,7 @@ That is two processes; don't start many more, as the machine has run out of memo
 ### Building Management
 
 - `addBuilding(building)`: if `ResourceBuilding`, adds to `resourceBuildings` and adds `generalProductivityModifier`; otherwise adds to `otherBuildings`. Refuses a second building with the same `id`
-- `name` is the kind of building, which effects of research, terrain, traits and events are for (all buildings of that kind). `displayName` is what the player sees, and follows upgrades (Mud Huts → Wooden Huts): use it in every text. `SpecificBuildingChangeSizeBonus` takes it as `displayName` for its text. Change it with `setDisplayName()`, which renames the production as well ("Wooden Huts production"). `id` is one building: the same as the name, unless a settlement has two of a kind. Only the Mountains do: their extra coal mine is `Mountains.coalMineId` ("mountain coal mine"). Vincent decided both coal mines stay (2026-12-17)
+- `name` is the kind of building, which effects of research, terrain, traits and events are for (all buildings of that kind). `displayName` is what the player sees, and follows upgrades (Mud Huts → Wooden Huts): use it in every text. `SpecificBuildingChangeSizeBonus` takes it as `displayName` for its text. Change it with `setDisplayName()`, which renames the production as well ("Wooden Huts production"). `id` is one building: the same as the name, unless a settlement has two of a kind. Only the Mountains do: their extra coal mine is `Mountains.coalMineId` ("mountain coal mine"), shown as `Mountains.coalMineDisplayName` ("Mountain coal mine", open question 33; `AddNewBuildingBonus` takes a `displayName`). Vincent decided both coal mines stay (2026-12-17)
 - `getBuildingById(id)`: one building. Use it for anything about one building: moves, scenarios, a change of size. `getBuildingByName(name)`: the first of a kind
 - These don't check whether the player is allowed to do it; `playerActions.js` does
 - `addToBuildingSize(building, direction)`: calls `build()` or `demolish()`
@@ -242,8 +242,8 @@ Props: `name`, `displayName`, `startingSize`, `maxSize`, `buildInputs`, `upgrade
 - `currentUpgradeIndex`: tracks which upgrade level is active
 
 Methods:
-- `canBuild(resourceStorages)`: checks max size and resource availability (uses `baseValue` not `currentValue`)
-- `build(resourceStorages)`: deducts resources via `oneOffDemand`, increments size
+- `canBuild(resourceStorages)`: checks max size and resource availability: the stock at the end of today, as shown (`ResourceStorage.getAvailableToBuild()`, open question 37)
+- `build(resourceStorages)`: pays with `ResourceStorage.payToday()`, increments size. The build and upgrade texts say what is missing compared to that stock, or how much of the cost comes from what is added today
 - `demolish()`: decrements size
 - `forceNewSize(newSize)`: used by events to change size directly
 - `upgrade(resourceStorages, force)` / `downgrade(resourceStorages)`: do nothing if `canUpgrade()` / `canDowngrade()` is false, otherwise delegate to `BuildingUpgrade`. `force` (used by scenarios) ignores research and missing resources
@@ -280,6 +280,8 @@ Input resource demand system:
 - If `destroyOld`, calls `oneOffDemand` to zero out old resource
 
 `changeInputResources(newInputResources)`: makes new `inputDemands`, and calls `connectToStorages()`
+
+`getInputsPerWorker(upgrade)` / `getInputsText(upgrade)`: what one worker needs of each input a day, at today's productivity (multiplier × production ratio × productivity / efficiency, the same as "Need ... per worker" in the tooltip of a working building); with an upgrade, after it. The build text, the upgrade text (if the upgrade changes the inputs) and the research that unlocks the building or upgrade (`UnlockBuildingBonus.getInputsText(settlement)`, in `Research.getEffectList()` for the faction's first settlement) say it: "Each worker needs 0.3 food and 0.3 beer a day (at today's productivity, 1.02)". Open question 44: testers didn't know that the tavern and brewery need food
 
 ### `BuildingUpgrade`
 
@@ -324,16 +326,16 @@ Input resource demand system:
 
 - Subscribes to `size`, `filledJobs`, `totalJobs`, `totalProduction` (for ResourceBuildings)
 - Shows building name with filled/total jobs or passive production or size
-- Tooltip shows output resource, production per worker, input requirements, alerts
+- Tooltip shows output resource, production per worker, input requirements, alerts. The production in it is called just "production" (`{ variable, label }` item of `CustomTooltip`), not "Wooden Huts' Wooden Huts production" (open question 75); elsewhere, where the building isn't said, the Variable keeps its full name
 - Buttons: +/- workers (ResourceBuilding only), Build, Demolish, Upgrade, Downgrade
 - No buttons for non-player settlements (`isPlayerOwned` prop). Use the `disabled` prop to disable a button: `variant="disabled"` only changes how it looks
-- **Resource change rate**: `SettlementComponent` passes `outputStorage` prop (the `ResourceStorage` for the building's output resource) to `BuildingComponent`. `childRender()` reads `outputStorage.cumulates` to decide display mode:
-  - **Accumulating resources** (`cumulates: true`): shows `CumulatorComponent` in `deltaOnly` mode with a `deltaLabel` of `"{icon} daily change: "` — e.g. `🌾 daily change: +2.4`. Green for positive, red for negative.
-  - **Flow/non-accumulating resources** (`cumulates: false`, e.g. housing, roads, religion, entertainment, tools): shows `"{icon} excess: "` label (styled span) followed by `VariableComponent` for the excess value. Both the label and value are colored green if > 0 (surplus), red if = 0 (none).
+- **Own production and stock change** (open question 52, both on the row, labelled): `SettlementComponent` passes `outputStorage` prop (the `ResourceStorage` for the building's output resource) to `BuildingComponent`. A building with workers first shows its own production, "Production: 12.3" (`totalProduction`). Testers read the stock's change as the building's output, as the farm and the hunting cabin both showed "-17.1". `childRender()` reads `outputStorage.cumulates` to decide how to show the stock:
+  - **Accumulating resources** (`cumulates: true`): shows `CumulatorComponent` in `deltaOnly` mode with a `deltaLabel` of `"{icon} {good} stock, daily change: "` — e.g. `🌾 food stock, daily change: +2.4`. Green for positive, red for negative.
+  - **Flow/non-accumulating resources** (`cumulates: false`, e.g. housing, roads, religion, entertainment, tools): shows `"{icon} {good} excess: "` label (styled span) followed by `VariableComponent` for the excess value. Both the label and value are colored green if > 0 (surplus), red if = 0 (none).
 
 ### Known Issues
 
-1. **`Building.canBuild()`** uses `resourceStorage.amount.baseValue` not `currentValue` — correct for Cumulators (baseValue = start of turn amount) but may be confusing
+1. ~~**`Building.canBuild()`** uses `baseValue`~~: it now uses the stock at the end of today, which the screen shows (open question 37)
 2. **`ResourceBuilding.filledJobs` subscriber**: reduces `filledJobs` to `max` when size shrinks, but this fires synchronously during size change which may cause re-entrancy issues
 3. **`BuildingComponent` tooltip**: `extraVars` includes `outputPerWorker` calculation that divides by `filledJobs.currentValue` — will be `NaN` or `Infinity` when `filledJobs = 0`
 
@@ -388,6 +390,12 @@ For a user of one resource (citizens, market). `amount` is a Variable. Returns t
 ### `oneOffDemand(amount, explanation)`
 
 Immediately reduces `amount.baseValue` by `amount`. Used for building costs and research costs. Only works for cumulating resources.
+
+### Paying for building: `getAvailableToBuild()` and `payToday(amount, explanation)`
+
+Building and upgrading may use the stock at the end of today (`amount.currentValue`, what the screen shows), as long as that doesn't go below 0 (decided 2026-12-18, open question 37; testers saw "Wood 56, cost 50" refused). `payToday()` takes what it can from the stock at the start of the day (`oneOffDemand`), and adds the rest to `owedToday`. That is part of the storage's `demand`, so the stock on screen shows it, and it is taken off `stockAndOutsideSupply()`, so the allocator sees a negative amount: `shareOut()` pays it first from what the producers make, before any later round uses it. `startOfDay` (for the market's room to buy) is the stock less what is owed. At the tick, after the storages have banked, `owedToday` goes back to 0.
+
+If what is added today becomes less after building (fewer lumberjacks), the part of the debt that it no longer covers is not lost: just before the storages bank, `unpaidAtTheEnd` is how far the stock would go below 0, and after banking `owedToday` becomes that ("not paid yesterday: 3", in the tooltip of the stock's demand). The next day it is paid first, from the stock and then from what is added, until it is paid. So building never comes for free.
 
 ### `oneOffSupply(amount, explanation)`
 
@@ -459,6 +467,8 @@ All military unit data lives in `MilitaryUnits` as static class members. Import 
 
 ### `ResourceStorageComponent`
 
+- Which stocks the Production tab (and the command line's `status`) shows: `isStockShown()` in `playerActions.js`: there is some, the settlement can make it, has held some before (`ResourceStorage.heldOnce`, a plain flag set when the stock is above 0; after a scenario it is what the settlement starts with), or buys or sells it on the market. Open question 72: after a raid the starting stone and bricks disappeared, while bows that could be made showed 0
+
 - Subscribes to `resourceStorage.amount`
 - Cumulating resources: shows `CumulatorComponent` (with expected change), and `overflowLost` in red if anything is lost
 - Flow resources: shows `VariableComponent` with "Excess" prefix, **colored green if excess > 0 (surplus), red if = 0 (none produced/no excess)**
@@ -515,7 +525,7 @@ Checked 2026-12-17. Each has a test in `resource_quirks.test.js`, in the group w
 **5. Probably intended**
 1. A demand of 0 counts as 0% satisfied. So `minPropDemandSatisfied` is 0 for a building with inputs but without workers. Alerts and `adjustJobs()` depend on this.
 2. A change just before the tick counts for the whole day.
-3. Building and upgrading is paid from the stock at the start of the day, and goes before all other use.
+3. Building and upgrading may use the stock at the end of today, which the screen shows, as long as that doesn't go below 0 (decided, open question 37). So a cost can be paid from what is made or bought today: what the stock at the start of the day can't pay is `ResourceStorage.owedToday`, paid from what is added today before anyone else uses it (see "Paying for building" below). Either way, the cost goes before all other use. Where the stock at the start of the day was enough but today's use leaves less than the cost, building is now refused.
 4. A storage that shrinks below its contents keeps them until the tick, and they can still be used. Size 0 stores nothing, but production can be used the same day.
 5. Buildings keep using inputs when the output storage is full (the output is sold).
 6. Buildings go before citizens, and those before the market. A shortage of food is spread equally. The market saves nothing for tomorrow.
@@ -668,7 +678,7 @@ Props: `name`, `bonuses`. Calls `bonus.setOrigin("terrain {name}")` on all bonus
 - Apothecary productivity ×1.2
 
 **`Mountains`**:
-- Adds `CoalMine` (size 1, unlocked), with the id `Mountains.coalMineId`, as every settlement already has a coal mine
+- Adds `CoalMine` (size 1, unlocked), with the id `Mountains.coalMineId`, as every settlement already has a coal mine. It is called "Mountain coal mine" on the screen
 - CoalMine max size +5
 - Farm productivity ×0.9
 - ConstructionSite productivity ×0.85
@@ -683,7 +693,7 @@ Simple tooltip showing effect list, clicking sets Logger inspect to terrain obje
 ### Known Issues
 
 - "Surface Mining" does nothing in the Woodlands and Mountains, which don't have a bog iron pit or coal pit, but is needed for "Deep Mining". Decided: it stays, and its tooltip says that it does nothing there.
-- In the Mountains there are two coal mines, the one that every settlement has (size 0, locked until "Deep Mining") and the terrain's (size 1). Both can grow to 9, and effects on coal mines are on both. Decided: both stay. Each has its own `id` (see Building Management). On the screen both are called "coal mine".
+- In the Mountains there are two coal mines, the one that every settlement has (size 0, locked until "Deep Mining") and the terrain's (size 1). Both can grow to 9, and effects on coal mines are on both. Decided: both stay. Each has its own `id` (see Building Management). On the screen the terrain's is called "Mountain coal mine" (open question 33).
 
 ---
 

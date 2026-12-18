@@ -157,6 +157,7 @@ React component that subscribes to a `Variable` and re-renders when it changes.
 | `variable` | required | The Variable to display |
 | `showName` | true | Show variable name |
 | `showOwner` | true | Show owner name prefix |
+| `label` | — | Shown instead of the owner and name, where the context says them already: "production" on a building's own row (open question 75). `CustomTooltip` takes it as an item `{ variable, label }` |
 | `showBase` | false | Show `baseValue` instead of `currentValue` |
 | `showMax` | false | Show `/maxValue` suffix |
 | `expanded` | false | Show full explanation list instead of tooltip |

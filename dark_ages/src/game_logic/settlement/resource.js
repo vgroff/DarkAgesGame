@@ -47,6 +47,28 @@ export class ResourceStorage {
         this.startOfDay = new Variable({name: `${this.resource.name} at the start of the day`, startingValue: 0});
         this.supplyBesidesPurchases = new Variable({name: `${this.resource.name} added today, besides purchases`, startingValue: 0});
         this.wantedToday = new Variable({name: `${this.resource.name} that everyone wants today`, startingValue: 0}); // The allocator sets it
+        // Building and upgrading may use what the screen shows, the stock at the end of today (open question 37). What the
+        // stock at the start of the day can't pay is paid from what is added today, before anyone else uses it. See payToday()
+        // What is still unpaid at the end of the day (fewer workers after building) is owed the next day, until it is paid.
+        this.owedToday = new Variable({name: `${this.resource.name} owed for building, paid first`, startingValue: 0});
+        this.demand.variable.addModifier(new VariableModifier({variable: this.owedToday, type: addition}));
+        this.unpaidAtTheEnd = 0;
+        if (props.gameClock) {
+            props.gameClock.subscribe(() => {
+                // Just before the storages bank (sharing has stopped): the stock would go below 0 by what is not paid
+                this.unpaidAtTheEnd = this.owedToday.currentValue > 0
+                    ? Math.max(0, -(this.amount.baseValue + this.supply.variable.currentValue - this.demand.variable.currentValue)) : 0;
+                return true;
+            }, (bankingOrder.stopSharing + bankingOrder.storages) / 2, 'building costs not paid today');
+            props.gameClock.subscribe(() => {
+                if (this.owedToday.baseValue !== 0 || this.unpaidAtTheEnd !== 0) { // Also the same amount, for the new explanation
+                    this.owedToday.setNewBaseValue(this.unpaidAtTheEnd, this.unpaidAtTheEnd > 0
+                        ? [{ text: `not paid yesterday: ${roundNumber(this.unpaidAtTheEnd, 2)}, paid first from the stock and what is added today` }]
+                        : 'paid yesterday');
+                }
+                return true;
+            }, bankingOrder.treasury, 'building costs paid'); // When all storages have banked it
+        }
         let amountProps = {name: `${this.resource.name} amount`, startingValue: this.resource.startingAmount || 0,
         min: zero, max: this.resource.storageMultiplier ? this.totalStorage : undefined, timer:props.gameClock, timerPriority: bankingOrder.storages,
         minRelativeChange: 0, // Otherwise a small supply never reaches a large stock
@@ -67,7 +89,12 @@ export class ResourceStorage {
         this.totalStorage.subscribe(updateExpectedExcess);
         this.supply.subscribe(updateExpectedExcess);
         this.demand.subscribe(updateExpectedExcess);
-        this.amount.subscribe(indent => this.updateDemands(indent)); // In case someone set the stock directly
+        // Whether the settlement has ever had some of it, so that its stock stays on the screen at 0 (open question 72)
+        this.heldOnce = this.cumulates && this.amount.currentValue > 0;
+        this.amount.subscribe(indent => {
+            if (!this.heldOnce && this.cumulates && this.amount.currentValue > 0) this.heldOnce = true;
+            this.updateDemands(indent); // In case someone set the stock directly
+        });
         this.allocator.addStorage(this);
     }
     /**
@@ -92,6 +119,29 @@ export class ResourceStorage {
         this.amount.setNewBaseValue(amountAtTurnStart - amount, "Turn start + " + explanation);
         this.updateDemands(0);
         return amount;
+    }
+    /**
+     * What there is to build or upgrade with: the stock at the end of today, which is what the screen shows (open question
+     * 37). Building may use it all, so that the stock is 0 at the end of the day, but not more.
+     */
+    getAvailableToBuild() {
+        return this.cumulates ? this.amount.currentValue : 0;
+    }
+    /**
+     * Pays the cost of building or upgrading: from the stock at the start of the day, and what that can't pay from what
+     * is added today (production, purchases), before anyone else uses it. Check getAvailableToBuild() first: if what is
+     * added today becomes less later on (fewer workers), the part that is missing is owed the next day, until it is paid.
+     */
+    payToday(amount, explanation) {
+        const fromStock = this.oneOffDemand(amount, explanation);
+        const rest = amount - fromStock;
+        if (rest > 1e-9) {
+            this.owedToday.setNewBaseValue(this.owedToday.baseValue + rest, [
+                ...(this.owedToday.baseValue > 0 ? [{ text: `earlier today: ${roundNumber(this.owedToday.baseValue, 2)}` }] : []),
+                { text: `${explanation}: ${roundNumber(rest, 2)}, more than the stock at the start of the day` },
+            ]);
+            this.updateDemands(0);
+        }
     }
     /** What doesn't fit in the storage is lost. */
     oneOffSupply(amount, explanation) {
@@ -123,8 +173,9 @@ export class ResourceStorage {
             return;
         }
         const base = this.amount.baseValue;
-        this.startOfDay.setNewBaseValue(base, 'in storage at the start of the day, with what was added or used since');
-        const net = this.supply.variable.currentValue - this.demand.variable.currentValue;
+        // Less what is owed for building today: for the market, that is used before anything else
+        this.startOfDay.setNewBaseValue(base - this.owedToday.currentValue, 'in storage at the start of the day, with what was added or used since');
+        const net = this.supply.variable.currentValue - this.demand.variable.currentValue; // The demand includes what is owed
         const maxStorage = this.totalStorage.currentValue;
         const excess = Math.max(0, base + net - maxStorage);
         this.expectedExcess.setNewBaseValue(excess, excess === 0 ? 'Everything fits' : [
@@ -142,8 +193,9 @@ export class ResourceStorage {
     getStock() {
         return this.cumulates ? this.amount.baseValue : 0;
     }
+    /** Can be below 0, if building today costs more than the stock: then it is paid from what is made today first */
     stockAndOutsideSupply() {
-        return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, this.getStock());
+        return this.outsideSupplies.reduce((total, supply) => total + supply.currentValue, this.getStock() - this.owedToday.currentValue);
     }
     /**
      * For anything that doesn't come from a building. Those are added by ResourceAllocator.addUser().

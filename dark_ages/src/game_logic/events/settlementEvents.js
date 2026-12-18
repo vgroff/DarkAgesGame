@@ -220,17 +220,17 @@ export class CourtIntrigue extends Event {
                     ],
                 }),
                 new ProbabilisticEventChoice({
-                    name: "Use the law to outmaneouver them",
+                    name: "Use the law to outmanoeuvre them",
                     successChance: getSkillChance(-0.1, settlement.leader.administration),
                     majorSuccessEffects: [
                         new TemporaryEventDisabled({ amount: 5*this.checkEveryAvg }),
-                        changeLegitimacy("majorly outmaneouvered the nobles", 0.1),
+                        changeLegitimacy("majorly outmanoeuvred the nobles", 0.1),
                     ],
                     successEffects: [
                         new TemporaryEventDisabled({ amount: 3*this.checkEveryAvg }),
-                        changeLegitimacy("outmaneouvered the nobles", 0.05),
+                        changeLegitimacy("outmanoeuvred the nobles", 0.05),
                     ],
-                    majorFailureEffects: [changeLegitimacy("outmaneouvered by the nobles", -0.02)],
+                    majorFailureEffects: [changeLegitimacy("outmanoeuvred by the nobles", -0.02)],
                 }),
             ],
         };

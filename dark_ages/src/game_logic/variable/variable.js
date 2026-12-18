@@ -407,7 +407,9 @@ export class VariableComponent extends React.Component {
         let alerts = this.variable.visualAlerts ? this.variable.visualAlerts(this.variable) : null;
         let extraExtraStyle = alerts ? {color: "red"} : {};
         let ownerText = (this.variable.owner && this.props.showOwner && this.variable.owner.name !== unnamedVariableName) ? `${possessive(this.variable.owner)} ` : '';
-        let nameText = (this.props.showName && this.variable.name !== unnamedVariableName) ? <span>{ownerText ? this.variable.name : titleCase(this.variable.name)}: </span> : '';
+        // `label` replaces the owner and name where the context says them already, e.g. "production" on a building's own row
+        let nameText = this.props.label ? <span>{titleCase(this.props.label)}: </span>
+            : (this.props.showName && this.variable.name !== unnamedVariableName) ? <span>{ownerText ? this.variable.name : titleCase(this.variable.name)}: </span> : '';
         let displayValue = roundNumber(this.props.showBase ? this.variable.baseValue : this.variable.currentValue, this.variable.displayRound);
         let maxText = (this.props.showMax && this.variable.max) ? `/${roundNumber(this.variable.max.currentValue, this.variable.displayRound)}` : null;
         // Pill style for nested VariableComponent values inside tooltips.

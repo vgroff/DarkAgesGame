@@ -9,6 +9,8 @@ import { ThemeContext } from './theme';
 import { Variable, VariableComponent } from './variable/variable';
 import { VariableModifier, multiplication } from './variable/modifier';
 import { TrendingVariable, TrendingVariableComponent } from './variable/trendingVariable';
+import { daysInYear, daysInSeason, seasons, coalNeedFactors, winter, summer } from './seasons';
+import { roundNumber } from './utils';
 
 // ─── Nested tooltip demo ──────────────────────────────────────────────────────
 // Uses real Variable/VariableModifier objects so the tooltip behaviour is
@@ -267,7 +269,7 @@ export class TutorialUI extends React.Component {
 
                 <SubHeader title="Trending variables" c={c} />
                 <Para c={c}>
-                    Some variables they drift toward a target rather than changing instantanousely.
+                    Some variables drift toward a target rather than changing instantaneously.
                     Health and happiness for example.
                     Worsening is often faster than improving. The arrow shows direction; the
                     number in parentheses is the target:
@@ -287,6 +289,7 @@ export class TutorialUI extends React.Component {
                     'Make your character first — fill all five trait groups before the clock starts',
                     'Assign workers to buildings in the Production tab',
                     'Set food and coal rations, try to have stockpiles — harvests vary and coal demand spikes in winter',
+                    `A year is ${daysInYear} days: ${seasons.length} seasons (${seasons.join(', ')}) of ${daysInSeason} days each. People need ${roundNumber(coalNeedFactors[winter].currentValue, 2)} times the coal in winter, and ${roundNumber(coalNeedFactors[summer].currentValue, 2)} times in summer. The top bar says when the next season begins`,
                     'Keep popular support positive or a rebellion will eventually occur',
                     'Keep happiness+legitimacy > 1 to keep popular support positive',
                     'Research is faction-level — click 📜 Research in the left panel',
@@ -302,6 +305,7 @@ export class TutorialUI extends React.Component {
                 </Callout>
                 <Callout c={c} type="tip">
                     <strong>Keep food and coal rations at around 0.6 at the start</strong> — full rations drain stockpiles fast. A bad harvest or cold winter at full rations can be catastrophic.
+                    After setting the rations, check that popular support (at the top of your settlement) is still positive: lower rations make people less happy. If it isn't, raise them a little.
                 </Callout>
                 <Callout c={c} type="tip">
                     <strong>Build Wooden Huts early</strong> — research "Wooden Huts" and upgrade Housing, the happiness boost will allow you to cut food and coal rations a little

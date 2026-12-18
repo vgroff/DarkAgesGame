@@ -1,5 +1,5 @@
 import UIBase from './UIBase';
-import { CumulatorComponent } from './UIUtils';
+import { CumulatorComponent, VariableComponent } from './UIUtils';
 import { TimerComponent } from './timer';
 import Button from '@mui/material/Button';
 import config from './config.js'
@@ -9,7 +9,13 @@ import { CustomTooltip, titleCase } from './utils';
 import { successToQualityText } from './rolling';
 import { Logger } from './logger';
 import { ThemeContext } from './theme';
-import { daysInYear } from './seasons';
+import { daysInYear, daysInSeason, nextSeason, coalNeedFactors } from './seasons';
+
+/** The text before the coal factor of the next season: "Winter in 3 days", "Spring tomorrow" (open question 38) */
+export function seasonCountdownText(clockValue) {
+    const { season, inDays } = nextSeason(clockValue);
+    return `${titleCase(season)} ${inDays === 1 ? 'tomorrow' : `in ${inDays} days`}`;
+}
 
 /** Longer than this, a countdown means nothing: the treasury's daily change will be different long before */
 export const BANKRUPTCY_COUNTDOWN_LIMIT = 3 * daysInYear;
@@ -120,6 +126,13 @@ class HUD extends UIBase {
                                     Harvest this year: {titleCase(harvestQuality)}
                                 </span>
                             </CustomTooltip>
+                            <br />
+                            <span style={{ ...harvestStyle, fontSize: '15px', cursor: 'default' }}>
+                                {seasonCountdownText(this.props.gameClock.currentValue)} (coal ×<VariableComponent
+                                    variable={coalNeedFactors[nextSeason(this.props.gameClock.currentValue).season]} showName={false} showOwner={false}
+                                    description={`A year is ${daysInYear} days, each season ${daysInSeason}. People need this much coal per person in the next season, compared to spring and autumn: the ideal coal ration changes on its first day.`}
+                                />)
+                            </span>
                         </Grid>
 
                         {/* Play button — active (filled) when clock is stopped and not force-stopped */}

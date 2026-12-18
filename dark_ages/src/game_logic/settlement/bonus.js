@@ -278,6 +278,11 @@ export class UnlockBuildingBonus extends SettlementBonus {
     getEffectText() {
         return `Unlock ${this.buildingName}`;
     }
+    /** What its workers need, as in the settlement (open question 44), or null */
+    getInputsText(settlement) {
+        const building = settlement.resourceBuildings.find(({ name }) => name === this.buildingName);
+        return building ? building.getInputsText() : null;
+    }
     whyUseless(settlement) {
         return super.whyUseless(settlement)
             || (settlement.resourceBuildings.filter(({ name }) => name === this.buildingName).every(({ unlocked }) => unlocked)
@@ -300,6 +305,13 @@ export class UnlockBuildingUpgradeBonus extends SettlementBonus {
     }
     getEffectText() {
         return `Unlock the upgrade of the ${this.buildingName} to ${this.upgradeName}`;
+    }
+    /** What the workers would need after the upgrade, if it changes that (open question 44), or null */
+    getInputsText(settlement) {
+        const building = settlement.resourceBuildings.find(({ name }) => name === this.buildingName);
+        const upgrade = building && building.upgrades.find(({ name }) => name === this.upgradeName);
+        const changesInputs = upgrade && upgrade.changes.some(change => change.newResources);
+        return changesInputs ? building.getInputsText(upgrade) : null;
     }
 };
 
@@ -327,14 +339,15 @@ export class AddNewBuildingBonus extends SettlementBonus {
         this.buildingType = props.buildingType;
         this.name = props.name || `Add ${this.buildingType.name} to the settlement`;
         this.id = props.id; // Needed if the settlement already has one of this kind
+        this.displayName = props.displayName; // What the player sees, if not the name of the kind
         this.size = props.size || 0;
         this.unlocked = props.unlocked || false;
     }
     apply(settlement) {
-        settlement.addBuilding(new this.buildingType({id: this.id, startingSize: this.size, unlocked: this.unlocked, productivityModifiers: [], resourceStorages: settlement.resourceStorages}));
+        settlement.addBuilding(new this.buildingType({id: this.id, ...(this.displayName ? {displayName: this.displayName} : {}), startingSize: this.size, unlocked: this.unlocked, productivityModifiers: [], resourceStorages: settlement.resourceStorages}));
     }
     getEffectText() {
-        return `Add ${this.buildingType.name} size ${this.size} to the settlement`;
+        return `Add ${this.displayName || this.buildingType.name} size ${this.size} to the settlement`;
     }
 };
 

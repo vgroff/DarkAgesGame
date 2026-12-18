@@ -91,9 +91,10 @@ export class Marshlands extends Terrain {
 export class Mountains extends Terrain {
     static name = "Mountains";
     static coalMineId = "mountain coal mine"; // Every settlement has a coal mine too, so this one has its own id
+    static coalMineDisplayName = "Mountain coal mine"; // And its own name on the screen (open question 33)
     constructor() {
         super({name: "Mountains", bonuses: [
-            new AddNewBuildingBonus({buildingType: CoalMine, id: Mountains.coalMineId, size: 1, unlocked: true}),
+            new AddNewBuildingBonus({buildingType: CoalMine, id: Mountains.coalMineId, displayName: Mountains.coalMineDisplayName, size: 1, unlocked: true}),
             new SpecificBuildingMaxSizeBonus({building: CoalMine.name, amount: 5}),
             new SpecificBuildingProductivityBonus({building: Farm.name, amount: 0.9}),
             new SpecificBuildingProductivityBonus({building: ConstructionSite.name, amount: 0.85}),

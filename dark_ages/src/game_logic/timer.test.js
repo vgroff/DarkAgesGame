@@ -5,7 +5,8 @@
  */
 
 import Game from './game';
-import { daysInYear, seasons, seasonToTempFactor } from './seasons';
+import { coalNeedFactors, daysInSeason, daysInYear, nextSeason, seasonOfClock, seasons, seasonToTempFactor } from './seasons';
+import { seasonCountdownText } from './hud';
 import { setUpEnvironment } from './settlement/resourceTestHelpers';
 import { Timer } from './timer';
 
@@ -143,5 +144,31 @@ describe('The calendar', () => {
         expect(factors.spring).toBe(factors.autumn);
         expect(Object.values(factors).reduce((a, b) => a + b)).toBe(0);
         expect(() => seasonToTempFactor('monsoon')).toThrow();
+    });
+
+    test('the next season and the days until it agree with the calendar (open question 38)', () => {
+        const { gameClock } = new Game();
+        gameClock.clearSubscriptions();
+        gameClock.forceStops = [];
+        expect(daysInSeason).toBe(3);
+        for (let date = 0; date < 2 * daysInYear; date++) {
+            const { season, inDays } = nextSeason(date);
+            expect(seasonOfClock(date)).toBe(gameClock.translatedTime.season);
+            expect(seasonOfClock(date + inDays)).toBe(season);
+            expect(seasonOfClock(date + inDays - 1)).toBe(gameClock.translatedTime.season);
+            gameClock.forceTick();
+        }
+        expect([0, 1, 2, 6, 11].map(seasonCountdownText)).toEqual(['Summer in 3 days', 'Summer in 2 days', 'Summer tomorrow', 'Winter in 3 days', 'Spring tomorrow']);
+    });
+
+    test('people need 1.5 times the coal in winter and half in summer, and the tooltip says why', () => {
+        expect(seasons.map(season => coalNeedFactors[season].currentValue)).toEqual([1, 0.5, 1, 1.5]);
+        const game = new Game();
+        const coal = game.settlements[0].popDemands.coal.idealAmount;
+        for (let date = 0; date < daysInYear; date++) {
+            expect(coal.baseValue).toBe(coalNeedFactors[game.gameClock.translatedTime.season].currentValue);
+            game.gameClock.forceStops = [];
+            game.gameClock.forceTick();
+        }
     });
 });

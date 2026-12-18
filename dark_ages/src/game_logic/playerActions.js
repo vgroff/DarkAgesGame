@@ -53,10 +53,10 @@ const clockStopped = ({ gameClock }) => gameClock.isForceStopped() && `The clock
 const notUnlocked = building => !building.unlocked && `${building.displayName} is not unlocked yet`;
 const afterDayOne = ({ gameClock }) => gameClock.currentValue > 0 && 'Only before the first day has passed';
 
-/** @param costs pairs of [resource, amount] */
+/** @param costs pairs of [resource, amount]. Building may use the stock at the end of today, as shown (open question 37) */
 function tooExpensive(settlement, costs) {
     const missing = costs
-        .map(([resource, amount]) => [resource, amount - getStorage(settlement, resource).amount.baseValue])
+        .map(([resource, amount]) => [resource, amount - getStorage(settlement, resource).getAvailableToBuild()])
         .filter(([, amount]) => amount > 0);
     return missing.length > 0 && `You need ${missing.map(([resource, amount]) => `${roundNumber(amount)} more ${resource.name}`).join(' and ')}`;
 }
@@ -82,6 +82,17 @@ export function getMarketGoods(settlement) {
         || getStorage(settlement, marketResource.resource).amount.currentValue > 0
         || marketResource.buyProp.baseValue > 0 || marketResource.desiredSellProp.baseValue > 0
         || hasOverflow(marketResource));
+}
+
+/**
+ * Whether the stock of a good is on the screen: if there is some, the settlement can make it, has had some before, or
+ * buys or sells it (open question 72: after a raid the starting stone and bricks used to disappear, while bows that you
+ * can make showed 0).
+ */
+export function isStockShown(settlement, storage) {
+    const marketResource = settlement.market && settlement.market.marketResources.find(({ resource }) => resource === storage.resource);
+    const isTraded = Boolean(marketResource) && (marketResource.buyProp.baseValue > 0 || marketResource.desiredSellProp.baseValue > 0);
+    return storage.amount.currentValue !== 0 || canMake(settlement, storage.resource) || storage.heldOnce || isTraded;
 }
 
 const cantTrade = resource => (!resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`)

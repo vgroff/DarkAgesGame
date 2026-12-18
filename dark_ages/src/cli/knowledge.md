@@ -70,10 +70,11 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
 
 The command line shows what the game shows, and adds no rules. Where it shows more, it is from a tooltip:
 
-- `status`: each building's card shows the daily change of the **whole stock** of its good (the same for the farm and
-  the hunting cabin), as in the web game. After it comes the building's own production (`totalProduction`, which is in
-  the card's tooltip), shown without its Variable name. That name follows upgrades ("Wooden Huts production", set by
-  `Building.setDisplayName()`).
+- `status`: each building's card shows the building's own production ("Production", `totalProduction`) and the daily
+  change of the **whole stock** of its good ("food stock, daily change", the same for the farm and the hunting cabin), as
+  in the web game (open question 52). The Variable's own name, which follows upgrades ("Wooden Huts production", set by
+  `Building.setDisplayName()`), is only used where the building isn't said already (open question 75).
+- `status` lists the same stocks as the Production tab: `isStockShown()` in `playerActions.js` (open question 72)
 - The battle: only the title and contents of its `DraggableModal`, without the frame ("drag · resize from corner").
   The moves are listed, as the buttons are.
 - `playtest/tooltip.js` `elementToText` puts a space between the children of a flex box and around an element with
@@ -90,4 +91,4 @@ of Wooden Huts, "Roads's filled jobs", the fire's "Decrease size of Mud Huts"); 
 "GeneralProductivity bonus" (the default name in `settlement/bonus.js`); "need 290.3560000000001 more" (unrounded in
 `building.js` `upgradeText`).
 
-Not done yet: stopping `advance` at a new season, as the testers asked. That is open question 38.
+`advance` stops at a new season (open question 38): "Stopped: winter began (coal ×1.5)." If the new season comes on the last day asked for, it is said without "Stopped". The top bar (the HUD) says when the next one comes.

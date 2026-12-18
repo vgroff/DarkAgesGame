@@ -23,7 +23,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `ScenarioSelectUI.js` | Scenario selection screen shown before game starts |
 | `diplomacy.js` | `TradeAgreement` class + `judgeTrade()` and `judgeForProposer()` (§5). Once a year the NPC judges the agreement again (`judge`), then both sides deliver; a few days before, `onShortfall` warns if you won't have enough; if either lacks its goods, nothing is exchanged and the agreement is cancelled. Goods that don't fit in a full storage are sold as overflow. After each exchange `onExchange` sends a message (in `playerActions.proposeTrade`: what was delivered and got, and the day of the next delivery, `getNextExchangeDay()`, which the trade screen and the command line show too). Tested in `diplomacy.test.js`. Kept separate from `game.js` to avoid circular imports. |
 | `timer.js` | `Timer` extends `Variable`; drives all ticks via `setInterval` |
-| `seasons.js` | Season constants; `daysInYear = 12` |
+| `seasons.js` | Season constants; `daysInYear = 12`, 3 days a season; the next season; the coal need of each season |
 | `rolling.js` | Probabilistic roll helpers |
 | `character.js` | `Character`, `Culture`, `Trait`, `Faction` |
 | `characterUI.js` | `CharacterComponent`, `FactionComponent`, `FactionResearchComponent`, `ChoiceComponent` |
@@ -344,6 +344,9 @@ export const seasons = ['spring', 'summer', 'autumn', 'winter'];
 
 `seasonToTempFactor(season)`: returns -1 (winter), 0 (spring/autumn), 1 (summer). Used for coal demand adjustment.
 
+- `daysInSeason` (3), `seasonOfClock(clockValue)` (the same as the clock's `translatedTime.season`), `nextSeason(clockValue)`: `{season, inDays}`, 1 is tomorrow
+- `coalNeedFactor(season)` = 1 - `coalNeedPerWarmth` (0.5) × warmth: 1.5 in winter, 0.5 in summer. `coalNeedFactors` are the same as Variables, one per season, so that the tooltips show where the number comes from. `Settlement.adjustCoalDemand()` sets the base value of the ideal coal ration to them; the HUD and the tutorial show them (open question 38)
+
 ---
 
 ## `rolling.js` — Dice System
@@ -384,7 +387,7 @@ Trait groups (each holds one trait at a time):
 - `childhoodTrait`: NobleUpbringing, MilitaryUpbringing, MerchantUpbringing, PeasantUpbringing
 - `abilityTrait`: SmoothTalker, Intelligent, Strategic
 - `personalityTrait`: Witty, Careful, Brave
-- `fameTrait`: JoustingChampion, Orator, Officer, PoliticalVeteran, SuccesfulMerchant
+- `fameTrait`: JoustingChampion, Orator, Officer, PoliticalVeteran, SuccessfulMerchant
 - `trinketTrait`: Regalia, Ledger, Sword
 
 `TraitScaler = 0.1` — base unit for skill bonuses from traits.
@@ -423,7 +426,7 @@ Subclasses: `CelticPagan`, `GermanPagan`, `Christianity`, `RomanPagan`, `CelticC
 
 **RomanPagan traits**: state religion (legitimacy +0.05), elite religion (happiness ×0.95)
 
-**CelticChristianity traits**: pagan syncreticism (happiness ×1.03), render unto caesar (legitimacy +0.025)
+**CelticChristianity traits**: pagan syncretism (happiness ×1.03), render unto caesar (legitimacy +0.025)
 
 **NorsePagan traits**: valhalla (strategy ×1.1)
 
@@ -921,6 +924,7 @@ Used in `hud.js` for Play/Pause/Next Day buttons.
 - Subscribes to `treasury` and `gameClock`
 - Uses `ThemeContext` (`HUD.contextType = ThemeContext`)
 - Shows: `TimerComponent` (translated time text, 18px bold serif), harvest quality with tooltip (**18px bold**, opacity 0.9 — increased from 14px for visibility)
+- Under the harvest: when the next season begins and how much coal it needs, "Winter in 3 days (coal ×1.5)" (`seasonCountdownText()`; the factor is a `VariableComponent` of `coalNeedFactors`). Open question 38: three testers ran out of coal in their first winter
 - Treasury: 🪙 prefix, 22px bold serif, `CumulatorComponent` showing current value and expected change
 - **Play**, **Pause** and **Next Day** buttons: filled with the `accent` colour when they are allowed (see `playerActions.js`), else disabled. While the clock is force-stopped, the tooltip says why
 - **Start day 1 again**: only shown before the first day has passed, and when `GameUI` got `replaceGame` from `App.js`
@@ -936,8 +940,8 @@ Pure React component (no Variable subscriptions). Accessed via 📖 How to Play 
 
 **Sections:**
 1. **UI & Principles** — tooltips (with interactive nested tooltip demo), circular variable connections (diagram), trending variables (live animated demo with target buttons)
-2. **Gameplay** — character creation, job assignment, buildings, research, trading, rationing
-3. **Starter tips** — noble privileges, 0.6 rations, wooden huts, other early-game advice
+2. **Gameplay** — character creation, job assignment, buildings, research, trading, rationing; a year is 12 days, a season 3, and the coal of winter and summer (from `seasons.js`)
+3. **Starter tips** — noble privileges, 0.6 rations and then check that popular support is still positive (open question 69), wooden huts, other early-game advice
 
 **Interactive demos:**
 - `TooltipDemo` — React class component; hover the outer value to see a breakdown tooltip, hover inner values to see their breakdowns (3 levels deep). Simulates the real in-game tooltip nesting behaviour.
