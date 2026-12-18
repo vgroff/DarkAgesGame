@@ -387,6 +387,8 @@ const BATTLE_MOVES = {
     skirmish: ['skirmish', 'move_in', 'flee'],
     clash: ['clash', 'manoeuvre', 'flee'],
 };
+/** Every move of a battle, in any phase */
+export const ALL_BATTLE_MOVES = [...new Set(Object.values(BATTLE_MOVES).flat())];
 /** Which moves are possible now in the battle of this event */
 export function getBattleMoves(event) {
     const battle = getBattle(event);
@@ -411,8 +413,9 @@ const battleMove = action({
     evenDuringBattle: true,
     refuse: (game, { event, move }) => {
         const moves = getBattleMoves(event);
+        const phase = Object.keys(BATTLE_MOVES).find(phase => BATTLE_MOVES[phase].includes(move));
         return (moves.length === 0 && 'There is no battle going on')
-            || (!moves.includes(move) && `Choose one of: ${moves.join(', ')}`);
+            || (!moves.includes(move) && (phase ? `Only in the ${phase} phase. Now: ${moves.join(', ')}` : `Choose one of: ${moves.join(', ')}`));
     },
     apply: (game, { event, move }) => event.advanceBattle(move),
 });

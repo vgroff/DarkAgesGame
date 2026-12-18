@@ -584,6 +584,7 @@ describe('events', () => {
         expect(getBattleMoves(event)).toContain('flee');
         expectRefused('build', { settlement: player, building: getBuilding(Farm) }, /in a battle/);
         expectRefused('battleMove', { event, move: 'dance' }, /^Choose one of/);
+        expectRefused('battleMove', { event, move: 'clash' }, /^Only in the clash phase. Now: skirmish, move_in, flee$/);
         expectRefused('closeBattleReport', { event }, /no battle report/);
         expectAllowed('battleMove', { event, move: 'flee' });
         expectRefused('battleMove', { event, move: 'flee' }, /no battle/);

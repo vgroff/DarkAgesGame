@@ -116,8 +116,8 @@ test('a defeat with only melee soldiers', () => {
     fight(event, ['skirmish', 'move_in', ...repeat('clash', 9)]);
     expect(readLog(event)).toEqual([
         'Skirmish round 1: The enemy took the better position. GA -45% (your bow 0 vs enemy 5.2). 0 of your archers fell, 0 enemy archers fell.',
-        'Your archers hold their fire as your infantry advances into the fray.',
-        'Melee round 2: The enemy is pressing hard. Your archers hold their fire as your infantry advances. GA -45%. Attack: yours 8.4 vs enemy 12.6. 3 of your fighters fell, 2 enemy fighters fell.',
+        'Your infantry advances into the fray.', // It has no archers
+        'Melee round 2: The enemy is pressing hard. Your infantry advances. GA -45%. Attack: yours 8.4 vs enemy 12.6. 3 of your fighters fell, 2 enemy fighters fell.',
         'Melee round 3: The enemy is pressing hard. GA -45%. Attack: yours 6.6 vs enemy 9.6. 2 of your fighters fell, 1 enemy fighters fell.',
         'Melee round 4: The enemy is pressing hard. GA -45%. Attack: yours 5.4 vs enemy 8.3. 2 of your fighters fell, 2 enemy fighters fell.',
         'Melee round 5: The enemy is pressing hard. GA -45%. Attack: yours 4.2 vs enemy 5.8. 2 of your fighters fell, 1 enemy fighters fell.',
@@ -136,8 +136,8 @@ test('only archers: nobody protects them in the melee', () => {
     const { event } = startBattle({ 'short bows': 12 }, 7);
     fight(event, ['move_in', ...repeat('clash', 5)]);
     expect(readLog(event)).toEqual([
-        'Your archers hold their fire as your infantry advances into the fray.',
-        'Melee round 1: The enemy is pressing hard. Your archers hold their fire as your infantry advances. Attack: yours 2.9 vs enemy 10.2. 0 of your fighters fell, 0 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',
+        'Your archers advance into the fray, with no infantry to protect them.',
+        'Melee round 1: The enemy is pressing hard. Your archers advance, with no infantry to protect them. Attack: yours 2.9 vs enemy 10.2. 0 of your fighters fell, 0 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',
         'Melee round 2: The enemy is pressing hard. Attack: yours 4.8 vs enemy 10. 0 of your fighters fell, 1 enemy fighters fell. Without fighters to protect them, 3 of your archers fell.',
         'Melee round 3: The enemy is pressing hard. Attack: yours 3.4 vs enemy 8.7. 0 of your fighters fell, 1 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',
         'Melee round 4: The enemy is pressing hard. Attack: yours 2.4 vs enemy 7.4. 0 of your fighters fell, 1 enemy fighters fell. Without fighters to protect them, 2 of your archers fell.',

@@ -62,6 +62,7 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
   Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
 - `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).
+- `battle <move>` takes the moves of both phases, so that the game can say why one of the other phase can't be done now; `options battle` lists them as well.
 
 ## Faithful to the web game
 

@@ -147,6 +147,7 @@ test('a battle is shown as text, without the frame of its pop-up', () => {
     expect(play('history').output).toMatch(/: choose 2\r?\nNow/);
     expect(battle).toMatch(/🏹 Bow [\d.]+ \(\d+ archers\)/);
     expect(battle).toMatch(/battle skirmish, battle move in, battle flee/);
+    expect(play('options battle').output).toMatch(/You can't:\n  battle clash: Only in the clash phase/);
     expect(battle).not.toMatch(/drag|resize/);
 }, 60000);
 

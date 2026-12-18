@@ -3,7 +3,7 @@
  * player can do becomes a move of playtest/moves.js, and so goes through game_logic/playerActions.js like a button.
  */
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
-import { canMake, getBattleMoves, getEventChoices } from '../game_logic/playerActions';
+import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { titleCase } from '../game_logic/utils';
@@ -226,7 +226,7 @@ export const ACTIONS = {
             if (words.length === 1 && simplify(words[0]) === 'close') return [{ type: 'closeBattleReport', event: event.name }];
             const moves = getBattleMoves(event);
             if (moves.length === 0) throw new CliError('The battle is over. Close the report with: battle close');
-            return [{ type: 'battleMove', event: event.name, move: findOption(words.join(' '), moves.map(move => ({ names: [move.replace('_', ' ')], value: move })), 'move') }];
+            return [{ type: 'battleMove', event: event.name, move: findOption(words.join(' '), ALL_BATTLE_MOVES.map(move => ({ names: [move.replace('_', ' ')], value: move })), 'move') }]; // The game says why one of the other phase can't be done now
         },
     },
     read: {
@@ -358,7 +358,7 @@ function listCandidates(game) {
     try { add('read', readMoves(game)[0]); } catch (error) { /* Nothing to read */ }
     getActiveEvents(game).forEach(event => {
         getEventChoices(event).forEach((choice, index) => add(`choose ${index + 1}  (${event.name}: ${choice.name})`, { type: 'chooseForEvent', event: event.name, index }));
-        getBattleMoves(event).forEach(move => add(`battle ${move.replace('_', ' ')}`, { type: 'battleMove', event: event.name, move }));
+        (getBattleMoves(event).length > 0 ? ALL_BATTLE_MOVES : []).forEach(move => add(`battle ${move.replace('_', ' ')}`, { type: 'battleMove', event: event.name, move }));
         if (event.occurrence.battle && event.occurrence.battle.ended) add('battle close', { type: 'closeBattleReport', event: event.name });
     });
     const traitsMissing = Object.values(game.playerCharacter.traitGroups).filter(({ trait }) => !trait).length;
@@ -407,7 +407,7 @@ function listOptions(session, filter) {
     return [
         ...(showAdvance ? [reason ? `advance: ${reason}` : 'advance: yes'] : []),
         `You can:\n${lines.yes.join('\n') || '  nothing'}`,
-        `You can't:\n${lines.no.join('\n') || '  -'}`,
+        `You can't:\n${lines.no.join('\n') || '  nothing'}`,
         'Trade agreements: see "neighbours" and "help trade". Names: "help rename".',
     ].join('\n');
 }
