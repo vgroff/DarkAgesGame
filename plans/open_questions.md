@@ -186,3 +186,36 @@ The retraining works on scenarios it never saw: `balanced` went from 0.03 to 0.2
     *Suggestion: fine.*
 56. **Rats** said they ate "0 units of food" when the stock was empty. They now only come when there are at least 5 food in store.
     *Suggestion: fine.*
+
+## New, from the second LLM play test (18 December, night)
+
+Summary: `plans/playtesting/round2/results.md`. Three testers (war and raids, market and trade, Woodlands to win); the clear bugs they found are being fixed.
+
+57. **Bandits copy the size of your army.** Above a minimum of about 10-15, the enemy is as strong as you: 23 soldiers (24.6) met 22, 70 soldiers (66) met 66.2 and lost 12 people instead of 3. So the best army is just above the minimum, and a bigger one only loses more people.
+    *Suggestion: bandits scale with your population or wealth (and maybe time), not your army, so an army pays off.*
+58. **Debt costs nothing.** Buying beyond the treasury (10 gold bought 117), paying a tribute you can't afford (30 with 27), and the rebels' "half your gold" (takes 0 and leaves the debt). Bankruptcy only stops market purchases, so a raid's tribute is free once you are broke. This goes with question 35.
+    *Suggestion: you can't pay what you don't have: tribute is refused without the gold (as `options` refuses other things), and buying stops at the treasury plus today's income (35).*
+59. **"Fight them off" with 0 soldiers** is allowed and lost at once.
+    *Suggestion: refuse it, with the reason "you have no soldiers".*
+60. **Weapons after a raid is announced.** While the raid waits for an answer, you can arm people and then fight. With "soldiers are free" (36), you never need an army until a raid comes.
+    *Suggestion: fine once soldiers cost something (36); otherwise, lock arming while a raid is waiting.*
+61. **Weapons survive the blacksmith upgrade.** The upgrade (and downgrade) destroys the stock of iron weaponry, but weapons in soldiers' hands come back when they disarm.
+    *Suggestion: the upgrade doesn't destroy the weapons stock at all (the building changes, not the store); or it takes them from soldiers too. I'd take the first, it's simpler.*
+62. **Deaths always come off the same jobs first** (library, then lumberjack): research quietly drops to 0 after a battle, with no message.
+    *Suggestion: deaths come from the unemployed first, then from every job in proportion, and the message says which buildings lost workers.*
+63. **Raids and battles hide their numbers.** The raid doesn't say how strong the bandits are or that "Do nothing" loses all stock (but no gold). The battle screen has no tooltips ("Attack: yours 20 vs enemy 16"), and "injured" soldiers have no effect at all.
+    *Suggestion: the raid text gives the enemy's size and what each choice costs; the battle's numbers become Variables with tooltips, like everything else; "injured" soldiers are out for some days, or the word goes.*
+64. **Diplomacy does nothing for trade.** The Merchant Prince "excels at market income and trade deals", but with Diplomacy 0.7 or 0 every price and the neighbour's valuations were the same. Diplomacy shows up only in popular support.
+    *Suggestion: diplomacy narrows the neighbour's spread (a Variable on `judgeTrade`'s buy and sell prices), and maybe the market's.*
+65. **A trade agreement is never better than the market.** The neighbour values your goods at its sell price and its own at its buy price, so it's the market's spread, fixed for a year. Only research, which the market doesn't sell, is worth trading. It also accepts deals clearly bad for you (100 coal for 1 research) without a word.
+    *Suggestion: the neighbour values both sides at the middle price, made better or worse by relations and diplomacy (64); the trade screen warns when you give much more than you get.*
+66. **The market lists only goods you can make**, so the starting stone bricks, iron and weapons can't be sold on day 1, though overflow sells them (54).
+    *Suggestion: the market lists every good you have in store.*
+67. **"sell X" while buying X stops at zero** instead of crossing over to selling (and the other way round).
+    *Suggestion: it crosses over, so one number goes from buying to selling.*
+68. **"Do nothing" is never the best choice**: wolves, "hunt them down" has 0% failure; court intrigue, "use the law" shows 0% success for every leader I tried but still costs less than doing nothing.
+    *Suggestion: look at the event chances again, so that each choice is sometimes right.*
+69. **The bandit scenario starts at full rations, in deficit** (food -50 a day on 750), while the tutorial says to start at 0.6. On Woodlands, the tutorial's 0.6 gave support -0.03 on day 1; 0.75 food and 0.8 coal were needed.
+    *Suggestion: the bandit scenario starts at the tutorial's rations, and the tutorial says to check support after setting rations.*
+70. **Happiness stops helping productivity at about 0.42**, and health hardly matters above 0.56, so low rations cost little (43) and the "rations → happiness → productivity" loop of the tutorial is weak.
+    *Suggestion: look at it with 39 and 43.*

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "newGame",
+    "changes": {
+      "startingTreasury": 10,
+      "researchRateMultiplier": null,
+      "generalProductivityBonus": null,
+      "legitimacyBonus": null,
+      "eventBanUntilDay": 12,
+      "skipTraitSelection": false,
+      "goodFirstYearHarvest": true,
+      "startingLabourTime": 500,
+      "battleCasualtyDeathRate": 0.4,
+      "playerTerrain": "Farmlands"
+    },
+    "extraResources": {},
+    "gameSeed": 606
+  },
+  "checks": true,
+  "day": 1,
+  "steps": [
+    {"day":0,"move":{"type":"choosePreset","preset":"The Merchant Prince"}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"research","name":"Brewing"}},
+    {"day":0,"move":{"type":"research","name":"Ageing"}},
+    {"day":0,"move":{"type":"research","name":"Tavern"}},
+    {"day":0,"move":{"type":"research","name":"Church Architecture"}},
+    {"day":0,"move":{"type":"research","name":"Apothecary"}},
+    {"day":0,"move":{"type":"research","name":"Wooden Huts"}},
+    {"day":0,"move":{"type":"research","name":"Brick Houses"}},
+    {"day":0,"move":{"type":"build","building":"brewery"}},
+    {"day":0,"move":{"type":"removeWorkers","building":"farm","amount":3}},
+    {"day":0,"move":{"type":"addWorkers","building":"brewery","amount":3}},
+    {"day":0,"move":{"type":"changeRation","resource":"food","change":-0.4}},
+    {"day":0,"move":{"type":"changeRation","resource":"coal","change":-0.4}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":1,"move":{"type":"build","building":"tavern"}},
+    {"day":1,"move":{"type":"build","building":"church"}},
+    {"day":1,"move":{"type":"removeWorkers","building":"farm","amount":4}},
+    {"day":1,"move":{"type":"addWorkers","building":"tavern","amount":4}},
+    {"day":1,"move":{"type":"addWorkers","building":"church","amount":4}},
+    {"day":1,"move":{"type":"changePrivilege","index":0,"change":-1}},
+    {"day":1,"move":{"type":"changePrivilege","index":2,"change":1}}
+  ],
+  "problems": []
+}

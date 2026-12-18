@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "banditRaid",
+    "changes": {
+      "playerTerrain": "Mountains"
+    },
+    "extraResources": {},
+    "gameSeed": 507
+  },
+  "checks": true,
+  "day": 1,
+  "steps": [
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"changeRation","resource":"food","change":-0.3}},
+    {"day":0,"move":{"type":"changeRation","resource":"coal","change":-0.4}},
+    {"day":0,"move":{"type":"changeRation","resource":"beer","change":-0.5}},
+    {"day":0,"move":{"type":"setAutoAssign","on":true}},
+    {"day":0,"move":{"type":"removeWorkers","building":"brewery","amount":6}},
+    {"day":0,"move":{"type":"addWorkers","building":"farm","amount":5}},
+    {"day":0,"move":{"type":"addWorkers","building":"lumberjack's hut","amount":1}},
+    {"day":0,"move":{"type":"build","building":"hunting cabin"},"refused":"You need 20 more labour time"},
+    {"day":0,"move":{"type":"removeWorkers","building":"construction site","amount":6}},
+    {"day":0,"move":{"type":"addWorkers","building":"hunting cabin","amount":3},"refused":"There are no empty jobs"},
+    {"day":0,"move":{"type":"addWorkers","building":"lumberjack's hut","amount":2}},
+    {"day":0,"move":{"type":"addWorkers","building":"library","amount":1},"refused":"There are no empty jobs"},
+    {"day":0,"move":{"type":"research","name":"Basic Administration"}},
+    {"day":0,"move":{"type":"research","name":"Selective Breeding"}},
+    {"day":0,"move":{"type":"research","name":"Larger Kilns"}},
+    {"day":0,"move":{"type":"research","name":"Larger Axes"}},
+    {"day":0,"move":{"type":"research","name":"Steel Weaponry"},"refused":"You need 50 more research"},
+    {"day":0,"move":{"type":"readMessage"}}
+  ],
+  "problems": []
+}

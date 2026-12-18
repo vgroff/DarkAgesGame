@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "newGame",
+    "changes": {
+      "startingTreasury": 10,
+      "researchRateMultiplier": null,
+      "generalProductivityBonus": null,
+      "legitimacyBonus": null,
+      "eventBanUntilDay": 12,
+      "skipTraitSelection": false,
+      "goodFirstYearHarvest": true,
+      "startingLabourTime": 500,
+      "battleCasualtyDeathRate": 0.4,
+      "playerTerrain": "Farmlands"
+    },
+    "extraResources": {},
+    "gameSeed": 7
+  },
+  "checks": true,
+  "day": 5,
+  "steps": [
+    {"day":0,"move":{"type":"choosePreset","preset":"The Merchant Prince"}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"changeRation","resource":"coal","change":-1}},
+    {"day":0,"move":{"type":"changeRation","resource":"food","change":-0.5}},
+    {"day":1,"move":{"type":"readMessage"}},
+    {"day":5,"move":{"type":"readMessage"}},
+    {"day":5,"move":{"type":"readMessage"}},
+    {"day":5,"move":{"type":"choosePreset","preset":"The Merchant Prince"},"refused":"The game is over"},
+    {"day":5,"move":{"type":"changeRation","resource":"coal","change":0.3},"refused":"The game is over"},
+    {"day":5,"move":{"type":"changeRation","resource":"food","change":0.1},"refused":"The game is over"},
+    {"day":5,"move":{"type":"removeWorkers","building":"farm","amount":3},"refused":"The game is over"},
+    {"day":5,"move":{"type":"addWorkers","building":"construction site","amount":3},"refused":"The game is over"},
+    {"day":5,"move":{"type":"build","building":"charcoal kiln"},"refused":"The game is over"},
+    {"day":5,"move":{"type":"build","building":"lumberjack's hut"},"refused":"The game is over"}
+  ],
+  "problems": [
+    {"check":"day change","severity":"warning","about":"resources/food/amount","actual":30.275999999999996,"expected":29.275999999999996,"explanation":"It already used numbers of the new day: food ration took 17.50 instead of 18.50. The evening before, it showed 33.14 changing to 29.28. The population changed first, from 37.65 to 36.72 and from 35.65 to 35.68.","day":2,"known":"population changes first","afterMoves":5,"command":"advance"},
+    {"check":"day change","severity":"warning","about":"resources/labour time/amount","actual":501.136,"expected":502.27200000000005,"explanation":"It already used numbers of the new day: buildings/construction site/total production gave 0.00 instead of 1.14. The evening before, it showed 501.14 changing to 502.27. The population changed first, from 37.65 to 36.72 and from 35.65 to 35.68.","day":2,"known":"population changes first","afterMoves":5,"command":"advance"},
+    {"check":"day change","severity":"warning","about":"population size internal","actual":36.7154,"expected":37.65,"explanation":"It already used numbers of the new day: population size change gave 0.98 instead of 1.00. The evening before, it showed 37.65 changing to 37.65. The population changed first, from 37.65 to 36.72 and from 35.65 to 35.68.","day":2,"known":"population changes first","afterMoves":5,"command":"advance"},
+    {"check":"day change","severity":"warning","about":"resources/wood/amount","actual":100.233,"expected":100.7884,"explanation":"It already used numbers of the new day: buildings/lumberjack's hut/total production gave 2.78 instead of 3.33, charcoal kiln: wood demand from charcoal kiln took 3.07 instead of 3.07. The evening before, it showed 100.53 changing to 100.79. The population changed first, from 36.72 to 35.80 and from 35.68 to 35.70.","day":3,"known":"population changes first","afterMoves":5,"command":"advance"}
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "newGame",
+    "changes": {
+      "startingTreasury": 10,
+      "researchRateMultiplier": null,
+      "generalProductivityBonus": null,
+      "legitimacyBonus": null,
+      "eventBanUntilDay": 12,
+      "skipTraitSelection": false,
+      "goodFirstYearHarvest": true,
+      "startingLabourTime": 500,
+      "battleCasualtyDeathRate": 0.4,
+      "playerTerrain": "Farmlands"
+    },
+    "extraResources": {},
+    "gameSeed": 606
+  },
+  "checks": true,
+  "day": 0,
+  "steps": [
+    {"day":0,"move":{"type":"choosePreset","preset":"The Merchant Prince"}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"proposeTrade","offer":"food","request":"wood","offerAmount":50,"requestAmount":95},"refused":"Village 2 won't accept: what you offer is worth 64.5 to it, and what you ask for 122.56"},
+    {"day":0,"move":{"type":"choosePreset","preset":"The Centurion"}},
+    {"day":0,"move":{"type":"proposeTrade","offer":"food","request":"wood","offerAmount":50,"requestAmount":95},"refused":"Village 2 won't accept: what you offer is worth 64.5 to it, and what you ask for 122.56"}
+  ],
+  "problems": []
+}

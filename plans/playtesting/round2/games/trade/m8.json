@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "newGame",
+    "changes": {
+      "startingTreasury": 10,
+      "researchRateMultiplier": null,
+      "generalProductivityBonus": null,
+      "legitimacyBonus": null,
+      "eventBanUntilDay": 12,
+      "skipTraitSelection": false,
+      "goodFirstYearHarvest": true,
+      "startingLabourTime": 500,
+      "battleCasualtyDeathRate": 0.4,
+      "playerTerrain": "Farmlands"
+    },
+    "extraResources": {},
+    "gameSeed": 606
+  },
+  "checks": true,
+  "day": 0,
+  "steps": [
+    {"day":0,"move":{"type":"choosePreset","preset":"The Merchant Prince"}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"research","name":"Larger Plough"}},
+    {"day":0,"move":{"type":"research","name":"Selective Breeding"}},
+    {"day":0,"move":{"type":"research","name":"Basic Administration"}},
+    {"day":0,"move":{"type":"research","name":"Productivity Incentives"}}
+  ],
+  "problems": []
+}

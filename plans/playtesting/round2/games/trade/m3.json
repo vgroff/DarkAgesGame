@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "newGame",
+    "changes": {
+      "startingTreasury": 10,
+      "researchRateMultiplier": null,
+      "generalProductivityBonus": null,
+      "legitimacyBonus": null,
+      "eventBanUntilDay": 12,
+      "skipTraitSelection": false,
+      "goodFirstYearHarvest": true,
+      "startingLabourTime": 500,
+      "battleCasualtyDeathRate": 0.4,
+      "playerTerrain": "Farmlands"
+    },
+    "extraResources": {},
+    "gameSeed": 606
+  },
+  "checks": true,
+  "day": 1,
+  "steps": [
+    {"day":0,"move":{"type":"choosePreset","preset":"The Merchant Prince"}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"research","name":"Stone Weaponry"}},
+    {"day":0,"move":{"type":"sell","resource":"stone weaponry","amount":0.5}},
+    {"day":0,"move":{"type":"sell","resource":"food","amount":0.5}},
+    {"day":1,"move":{"type":"buy","resource":"coal","amount":0.1}},
+    {"day":1,"move":{"type":"buy","resource":"coal","amount":0.1}},
+    {"day":1,"move":{"type":"sell","resource":"coal","amount":0.05}},
+    {"day":1,"move":{"type":"sell","resource":"coal","amount":0.3}},
+    {"day":1,"move":{"type":"buy","resource":"coal","amount":0.3}}
+  ],
+  "problems": []
+}

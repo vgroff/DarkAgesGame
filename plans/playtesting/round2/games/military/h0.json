@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "banditRaid",
+    "changes": {
+      "playerTerrain": "Marshlands"
+    },
+    "extraResources": {},
+    "gameSeed": 505
+  },
+  "checks": true,
+  "day": 1,
+  "steps": [
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"arm","unit":"stone spears","amount":5}},
+    {"day":1,"move":{"type":"arm","unit":"stone spears","amount":25}},
+    {"day":1,"move":{"type":"arm","unit":"iron spears","amount":15}},
+    {"day":1,"move":{"type":"arm","unit":"short bows","amount":7}},
+    {"day":1,"move":{"type":"arm","unit":"iron spears","amount":1},"refused":"You need 1 more iron weaponry"},
+    {"day":1,"move":{"type":"readEvent","event":"bandit raid"}},
+    {"day":1,"move":{"type":"chooseForEvent","event":"bandit raid","index":1}}
+  ],
+  "problems": []
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "banditRaid",
+    "changes": {
+      "playerTerrain": "Marshlands"
+    },
+    "extraResources": {},
+    "gameSeed": 505
+  },
+  "checks": true,
+  "day": 1,
+  "steps": [
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"arm","unit":"stone spears","amount":5}},
+    {"day":1,"move":{"type":"readEvent","event":"bandit raid"}},
+    {"day":1,"move":{"type":"chooseForEvent","event":"bandit raid","index":1}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"skirmish"}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"skirmish"}}
+  ],
+  "problems": []
+}

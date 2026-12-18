@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "banditRaid",
+    "changes": {
+      "playerTerrain": "Marshlands"
+    },
+    "extraResources": {},
+    "gameSeed": 505
+  },
+  "checks": true,
+  "day": 2,
+  "steps": [
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"arm","unit":"stone spears","amount":5}},
+    {"day":1,"move":{"type":"readEvent","event":"bandit raid"}},
+    {"day":1,"move":{"type":"chooseForEvent","event":"bandit raid","index":1}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"skirmish"}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"skirmish"}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"clash"}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"clash"}},
+    {"day":1,"move":{"type":"closeBattleReport","event":"bandit raid"}},
+    {"day":1,"move":{"type":"arm","unit":"iron swords","amount":2}},
+    {"day":1,"move":{"type":"arm","unit":"war bows","amount":1}},
+    {"day":1,"move":{"type":"arm","unit":"long bows","amount":1},"refused":"You need 1 more bows"},
+    {"day":1,"move":{"type":"disarm","unit":"iron swords","amount":1}},
+    {"day":1,"move":{"type":"addWorkers","building":"library","amount":2},"refused":"Nobody is unemployed"},
+    {"day":1,"move":{"type":"addWorkers","building":"lumberjack's hut","amount":1},"refused":"Nobody is unemployed"},
+    {"day":2,"move":{"type":"readEvent","event":"wolf attack"}},
+    {"day":2,"move":{"type":"chooseForEvent","event":"wolf attack","index":0}}
+  ],
+  "problems": []
+}

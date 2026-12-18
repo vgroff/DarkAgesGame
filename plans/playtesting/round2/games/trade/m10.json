@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "newGame",
+    "changes": {
+      "startingTreasury": 10,
+      "researchRateMultiplier": null,
+      "generalProductivityBonus": null,
+      "legitimacyBonus": null,
+      "eventBanUntilDay": 12,
+      "skipTraitSelection": false,
+      "goodFirstYearHarvest": true,
+      "startingLabourTime": 500,
+      "battleCasualtyDeathRate": 0.4,
+      "playerTerrain": "Farmlands"
+    },
+    "extraResources": {},
+    "gameSeed": 606
+  },
+  "checks": true,
+  "day": 1,
+  "steps": [
+    {"day":0,"move":{"type":"choosePreset","preset":"The Merchant Prince"}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"research","name":"Gravel Paths"}},
+    {"day":0,"move":{"type":"research","name":"Brick Roads"}},
+    {"day":0,"move":{"type":"research","name":"Stone Tools"}},
+    {"day":0,"move":{"type":"research","name":"Iron Tools"}},
+    {"day":0,"move":{"type":"upgrade","building":"Roads"}},
+    {"day":0,"move":{"type":"upgrade","building":"Roads"}},
+    {"day":0,"move":{"type":"build","building":"toolmaker"}},
+    {"day":0,"move":{"type":"removeWorkers","building":"farm","amount":3}},
+    {"day":0,"move":{"type":"addWorkers","building":"toolmaker","amount":3}},
+    {"day":0,"move":{"type":"changeRation","resource":"food","change":-0.4}},
+    {"day":0,"move":{"type":"changeRation","resource":"coal","change":-0.4}},
+    {"day":0,"move":{"type":"readMessage"}}
+  ],
+  "problems": []
+}

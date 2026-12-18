@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "newGame",
+    "changes": {
+      "startingTreasury": 10,
+      "researchRateMultiplier": null,
+      "generalProductivityBonus": null,
+      "legitimacyBonus": null,
+      "eventBanUntilDay": 12,
+      "skipTraitSelection": false,
+      "goodFirstYearHarvest": true,
+      "startingLabourTime": 500,
+      "battleCasualtyDeathRate": 0.4,
+      "playerTerrain": "Farmlands"
+    },
+    "extraResources": {},
+    "gameSeed": 606
+  },
+  "checks": true,
+  "day": 9,
+  "steps": [
+    {"day":0,"move":{"type":"choosePreset","preset":"The Merchant Prince"}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"changeRation","resource":"coal","change":-0.4}},
+    {"day":0,"move":{"type":"changeRation","resource":"food","change":-0.4}},
+    {"day":0,"move":{"type":"research","name":"Stone Weaponry"}},
+    {"day":0,"move":{"type":"build","building":"Stone Weapon Maker"}},
+    {"day":0,"move":{"type":"build","building":"Stone Weapon Maker"}},
+    {"day":0,"move":{"type":"build","building":"Stone Weapon Maker"}},
+    {"day":0,"move":{"type":"removeWorkers","building":"farm","amount":8}},
+    {"day":0,"move":{"type":"removeWorkers","building":"construction site","amount":2}},
+    {"day":0,"move":{"type":"addWorkers","building":"Stone Weapon Maker","amount":10}},
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":6,"move":{"type":"readMessage"}},
+    {"day":9,"move":{"type":"sell","resource":"stone weaponry","amount":0.45}},
+    {"day":9,"move":{"type":"buy","resource":"stone weaponry","amount":0.45}},
+    {"day":9,"move":{"type":"buy","resource":"stone weaponry","amount":0.3}}
+  ],
+  "problems": []
+}

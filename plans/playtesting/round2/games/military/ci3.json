@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "banditRaid",
+    "changes": {
+      "playerTerrain": "Marshlands"
+    },
+    "extraResources": {},
+    "gameSeed": 505
+  },
+  "checks": true,
+  "day": 14,
+  "steps": [
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"arm","unit":"stone spears","amount":5}},
+    {"day":1,"move":{"type":"readEvent","event":"bandit raid"}},
+    {"day":1,"move":{"type":"chooseForEvent","event":"bandit raid","index":1}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"skirmish"}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"skirmish"}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"clash"}},
+    {"day":1,"move":{"type":"battleMove","event":"bandit raid","move":"clash"}},
+    {"day":1,"move":{"type":"closeBattleReport","event":"bandit raid"}},
+    {"day":1,"move":{"type":"arm","unit":"iron swords","amount":2}},
+    {"day":1,"move":{"type":"arm","unit":"war bows","amount":1}},
+    {"day":1,"move":{"type":"arm","unit":"long bows","amount":1},"refused":"You need 1 more bows"},
+    {"day":1,"move":{"type":"disarm","unit":"iron swords","amount":1}},
+    {"day":1,"move":{"type":"addWorkers","building":"library","amount":2},"refused":"Nobody is unemployed"},
+    {"day":1,"move":{"type":"addWorkers","building":"lumberjack's hut","amount":1},"refused":"Nobody is unemployed"},
+    {"day":2,"move":{"type":"readEvent","event":"wolf attack"}},
+    {"day":2,"move":{"type":"chooseForEvent","event":"wolf attack","index":1}},
+    {"day":2,"move":{"type":"removeWorkers","building":"brewery","amount":3}},
+    {"day":2,"move":{"type":"removeWorkers","building":"toolmaker","amount":2}},
+    {"day":2,"move":{"type":"addWorkers","building":"lumberjack's hut","amount":3}},
+    {"day":2,"move":{"type":"addWorkers","building":"library","amount":2}},
+    {"day":2,"move":{"type":"changeRation","resource":"food","change":-0.2}},
+    {"day":2,"move":{"type":"setAutoAssign","on":true}},
+    {"day":2,"move":{"type":"readMessage"}},
+    {"day":7,"move":{"type":"readEvent","event":"dry hunting lands"}},
+    {"day":12,"move":{"type":"readMessage"}},
+    {"day":12,"move":{"type":"research","name":"Steel Weaponry"}},
+    {"day":12,"move":{"type":"research","name":"Larger Kilns"}},
+    {"day":12,"move":{"type":"research","name":"Larger Axes"}},
+    {"day":12,"move":{"type":"research","name":"Basic Administration"}},
+    {"day":12,"move":{"type":"buy","resource":"coal","amount":0.3}},
+    {"day":12,"move":{"type":"build","building":"charcoal kiln"}},
+    {"day":12,"move":{"type":"build","building":"lumberjack's hut"}},
+    {"day":14,"move":{"type":"readEvent","event":"court intrigue"}},
+    {"day":14,"move":{"type":"chooseForEvent","event":"court intrigue","index":2}}
+  ],
+  "problems": [
+    {"check":"day change","severity":"warning","about":"resources/labour time/amount","actual":78.09,"expected":77.415,"explanation":"It already used numbers of the new day: buildings/construction site/total production gave 13.19 instead of 12.51. The evening before, it showed 64.91 changing to 77.42. The population changed first, from 72.89 to 72.94 and from 35.75 to 35.78.","day":6,"known":"population changes first","afterMoves":24,"command":"advance"},
+    {"check":"day change","severity":"warning","about":"resources/wood/amount","actual":457.56109999999995,"expected":459.03069999999997,"explanation":"It already used numbers of the new day: toolmaker: wood demand from toolmaker took 3.30 instead of 2.09, charcoal kiln: wood demand from charcoal kiln took 8.90 instead of 8.45, buildings/lumberjack's hut/total production gave 3.79 instead of 3.60. The evening before, it showed 465.97 changing to 459.03. The population changed first, from 72.89 to 72.94 and from 35.75 to 35.78.","day":6,"known":"population changes first","afterMoves":24,"command":"advance"},
+    {"check":"day change","severity":"warning","about":"resources/iron/amount","actual":81.435,"expected":82.646,"explanation":"It already used numbers of the new day: toolmaker: iron demand from toolmaker took 3.30 instead of 2.09. The evening before, it showed 84.73 changing to 82.65. The population changed first, from 72.89 to 72.94 and from 35.75 to 35.78.","day":6,"known":"population changes first","afterMoves":24,"command":"advance"}
+  ]
+}

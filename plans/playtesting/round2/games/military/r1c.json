@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "gameVersion": "42896b3",
+  "setup": {
+    "scenario": "banditRaid",
+    "changes": {
+      "playerTerrain": "Marshlands"
+    },
+    "extraResources": {},
+    "gameSeed": 505
+  },
+  "checks": true,
+  "day": 5,
+  "steps": [
+    {"day":0,"move":{"type":"readMessage"}},
+    {"day":0,"move":{"type":"arm","unit":"stone spears","amount":5}},
+    {"day":1,"move":{"type":"readEvent","event":"bandit raid"}},
+    {"day":1,"move":{"type":"chooseForEvent","event":"bandit raid","index":2}},
+    {"day":1,"move":{"type":"readMessage"}},
+    {"day":1,"move":{"type":"readMessage"}},
+    {"day":1,"move":{"type":"readMessage"}},
+    {"day":5,"move":{"type":"readMessage"}},
+    {"day":5,"move":{"type":"readMessage"}}
+  ],
+  "problems": [
+    {"check":"day change","severity":"warning","about":"population size internal","actual":69.5924,"expected":75.65,"explanation":"It already used numbers of the new day: population size change gave 0.92 instead of 1.00. The evening before, it showed 75.65 changing to 75.65. The population changed first, from 75.65 to 69.59 and from 35.65 to 35.68.","day":2,"known":"population changes first","afterMoves":7,"command":"advance"},
+    {"check":"day change","severity":"warning","about":"resources/labour time/amount","actual":18.195,"expected":19.155,"explanation":"It already used numbers of the new day: buildings/construction site/total production gave 1.95 instead of 2.91. The evening before, it showed 16.25 changing to 19.16. The population changed first, from 69.59 to 63.97 and from 35.68 to 35.70.","day":3,"known":"population changes first","afterMoves":7,"command":"advance"}
+  ]
+}
