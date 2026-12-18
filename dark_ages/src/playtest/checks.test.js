@@ -112,6 +112,23 @@ describe('the state of the game', () => {
         farm.totalProduction.currentValue = 5e-15;
         expect(getFound(checker.checkNow())).not.toContain('building: output of farm');
     });
+    test('a building cost paid from what is made today, which then becomes less, is owed and not "goods from nothing"', () => {
+        // Build with today's labour, then move the builders away: the part that isn't made any more is owed the next day
+        const { checker, settlement, getStorage, getBuilding } = start();
+        const labour = getStorage('labour time');
+        const builders = getBuilding('construction site');
+        labour.amount.setNewBaseValue(0, 'test');
+        expect(labour.amount.currentValue).toBeGreaterThan(1); // Made today
+        const found = checker.act({ name: 'build', isAllowed: true, changes: { 'labour time': null } }, () => {
+            labour.payToday(labour.amount.currentValue, 'build something');
+            settlement.addWorkersToBuilding(builders, -builders.filledJobs.currentValue);
+        });
+        expect(labour.owedToday.currentValue).toBeGreaterThan(labour.supply.variable.currentValue);
+        expect(getFound(found)).not.toContain('goods from nothing: labour time');
+        const owed = labour.owedToday.currentValue - labour.supply.variable.currentValue;
+        expect(getFound(checker.nextDay()).filter(found => found.includes('labour time'))).toEqual([]);
+        expect(labour.owedToday.currentValue).toBeCloseTo(owed);
+    });
     test('reports a broken screen', () => {
         const { checker, game } = start({ checkScreens: true });
         game.playerCharacter.culture = null;

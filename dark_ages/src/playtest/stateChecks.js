@@ -198,7 +198,9 @@ export function checkStorages(game, found, report) {
             }
             const supply = storage.supply.variable.currentValue;
             const available = (cumulates ? amount.baseValue : 0) + supply;
-            const used = storage.demand.variable.currentValue;
+            // A building cost that what is there today can't pay is owed the next day (ResourceStorage.unpaidAtTheEnd), not used
+            const demand = storage.demand.variable.currentValue;
+            const used = demand - Math.min(storage.owedToday.currentValue, Math.max(0, demand - available));
             if (used > available && !isClose(used, available, 1e-3, 0.01)) {
                 report({ check: 'goods from nothing', severity: 'error', about, actual: used, expected: `at most ${available}`, explanation: 'More is used today than there is.' });
             }

@@ -21,7 +21,7 @@ Severities: `error` should never happen, `warning` probably shouldn't, `text` me
 - `stateChecks.js`: the game as it is now
   - numbers: NaN or infinite, outside their limits, different from their own base value and modifiers
   - people, workers, jobs, homes, soldiers, army strength
-  - stock: negative, more than fits, used without being there, not shared out as `settlement/allocation.js` says (in rounds, the same part for everyone in a round, nothing left if someone gets less)
+  - stock: negative, more than fits, used without being there (a building cost that what is there today no longer covers is owed the next day, not used: `ResourceStorage.unpaidAtTheEnd`), not shared out as `settlement/allocation.js` says (in rounds, the same part for everyone in a round, nothing left if someone gets less)
   - buildings: where the output goes, inputs that don't match the output
   - prices, tooltips with old lines, a clock that is stopped by nothing
 - `changeChecks.js`: what a day or an action changed. A building cost that the stock at the start of the day can't pay is owed and paid from what is added today (`ResourceStorage.owedToday`, open question 37): the goods conservation counts what of it was paid that day as used (the rest, `unpaidAtTheEnd`, is owed the next day), and the promised cost of an action as part of the change of the stock
