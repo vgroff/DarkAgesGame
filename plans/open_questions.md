@@ -151,3 +151,12 @@ Summary of the play test: `plans/playtesting/round1/results.md`.
     *Suggestion: look at it again after 39, with the AI and testers.*
 44. **Hidden inputs**: the tavern needs beer and food, the brewery food, and nothing says so before you build.
     *Suggestion: the build and research texts list the inputs per worker. (A text change: I'll do it unless you say no.)*
+
+## New, from building answers 18, 19 and 21 (18 December, night)
+
+45. **The -8% legitimacy trait gave -2%** because of the difficulty bonus: legitimacy = (0.1 + 0.6 privileges) × 0.95 elected kings + 2 difficulty. The +2 comes after all multiplications, like the other difficulty bonuses, so -8% only shrinks the 0.665 below it. Texts of added effects now say "(before multipliers)", and the bonus is called "difficulty bonus (after all other effects)".
+    *Suggestion: keep the difficulty bonus after the multipliers, as now.*
+46. **Demolishing a storage**: goods that no longer fit are sold up to the trade limit, and the rest is lost. The button now says how much.
+    *Suggestion: keep it, now that it is said.*
+47. **Typos in trait names**: "Succesful merchant", "Pesant upbringing" (also "instantanousely" and others in the tutorial). The names are also used to find traits, e.g. in scenarios.
+    *Suggestion: fix the spelling everywhere. (A fix: I'll do it unless you say no.)*
