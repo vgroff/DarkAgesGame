@@ -106,11 +106,15 @@ export class Session {
      * Does a move, see playtest/moves.js, and saves it, also if it isn't allowed. Returns { allowed, reason }.
      * @param {string} command what was typed, to go with what the checks find
      * @param {string} [asTyped] the command without its options, as `history` shows it
+     * @param {boolean} [continues] whether this is not the first move of the command (`choose` reads the event first), which `history` leaves out
      */
-    act(move, command, asTyped) {
+    act(move, command, asTyped, continues = false) {
         const prepared = prepareMove(this.game, move);
         if (!prepared) throw new CliError(`That isn't there (any more): ${Object.values(move).join(' ')}`);
-        this.file.steps.push({ day: this.game.gameClock.currentValue, move, ...(asTyped && { command: asTyped }), ...(!prepared.isAllowed && { refused: prepared.reason }) });
+        this.file.steps.push({
+            day: this.game.gameClock.currentValue, move, ...(asTyped && { command: asTyped }), ...(continues && { continues }),
+            ...(!prepared.isAllowed && { refused: prepared.reason }),
+        });
         let answer;
         const run = () => { answer = this.inGame(prepared.run); };
         if (this.checker) this.addProblems(this.checker.act(prepared, run), command);

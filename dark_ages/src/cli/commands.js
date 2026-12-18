@@ -355,8 +355,19 @@ function inspectEvent(game, text) {
 /** The commands as they were typed, by day as the game shows it. Older game files have only the moves. */
 function showHistory({ game, file }) {
     const dayText = day => game.gameClock.timeTranslator(day).text;
-    const lines = file.steps.map(({ day, move, command, refused }) =>
-        `${dayText(day)}: ${command || describeMove(game, move)}${refused ? ` (refused: ${refused})` : ''}`);
+    // One line per command, with its moves (`choose` reads the event first). Older files don't mark the moves that continue a command
+    const continues = (step, previous) => step.continues || (previous && step.command && step.move.type === 'chooseForEvent' && previous.move.type === 'readEvent'
+        && previous.move.event === step.move.event && previous.day === step.day && previous.command === step.command);
+    const commands = [];
+    file.steps.forEach((step, i) => {
+        if (commands.length > 0 && continues(step, file.steps[i - 1])) commands[commands.length - 1].push(step);
+        else commands.push([step]);
+    });
+    const lines = commands.map(steps => {
+        const [{ day, move, command }] = steps;
+        const refused = steps.find(step => step.refused)?.refused;
+        return `${dayText(day)}: ${command || describeMove(game, move)}${refused ? ` (refused: ${refused})` : ''}`;
+    });
     return [...lines, `Now: ${dayText(file.day)}`].join('\n');
 }
 /** A move of playtest/moves.js in words: choices counted from 1 as `choose` does, buildings by the name the player sees now */

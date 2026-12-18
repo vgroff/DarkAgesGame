@@ -17,10 +17,10 @@ The command line lets testers (mostly LLM agents) play the game. See README.md f
 ## The game file
 
 `{version, gameVersion, setup, checks, day, steps, problems}`. `setup` is what `playtest/randomPlayer` `createGame`
-takes (scenario, changes, seed). `steps` are `{day, move, command?, refused?}` with moves in the `moves.js` format (names, not
+takes (scenario, changes, seed). `steps` are `{day, move, command?, continues?, refused?}` with moves in the `moves.js` format (names, not
 objects), the same as the random player's, so `ReplayPlayer` and `shortenSteps` work on them. Refused moves are kept
 so that the history shows them; replay skips them. `command` is what was typed, without the options: `history`
-shows it, as the move can say something else (`sell stone 0` is a `buy` move of what is sold). Older files have no
+shows it, as the move can say something else (`sell stone 0` is a `buy` move of what is sold). `continues` marks the moves after the first of one command (`choose` reads the event first, `read` closes several things): `history` shows one line per command, so a choice isn't listed twice (play test round 3; the replay always did each move once). Older files don't have it: there `history` takes a `readEvent` followed by a `chooseForEvent` of the same event, day and command as one. Older files have no
 `command`; `history` then describes the move, with choices counted from 1 and buildings by the name the player sees now. `problems` are what the checks found, kept apart from the game.
 
 Replay: the game is built from the seed, then for each step the clock is ticked up to its day and the move done.
