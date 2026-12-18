@@ -17,6 +17,7 @@ import { roundNumber, titleCase } from '../utils';
 import { ChangePopulationBonus } from '../settlement/bonus';
 import { getProbabilities, successToQualityText } from '../rolling';
 import { HarvestEvent } from './settlementEvents';
+import { ProbabilisticEventChoice, TemporaryEventDisabled } from './event';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -609,7 +610,8 @@ describe('what a choice does', () => {
         ['wolf attack', 'Hunt the wolves down', 0.65, ['Rolled major failure', 'Decrease population of the settlement by 1'], ['population -1'], 1],
         ['court intrigue', 'Do nothing', NO_ROLL, ['Decrease productivity by 2% for up to 240 days'],
             ['productivity: nobles acquired more power during court intrigue = 0.98'], 1],
-        ['court intrigue', 'Negotiate with them', 0.05, ['Rolled major success', 'Increase local legitimacy by 0.1 (before multipliers) for up to 180 days'],
+        ['court intrigue', 'Negotiate with them', 0.05,
+            ['Rolled major success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.1 (before multipliers) for up to 180 days'],
             ['legitimacy: consolidated power during court intrigue = 0.1'], 1],
         ['court intrigue', 'Negotiate with them', 0.25,
             ['Rolled success', 'This event cannot fire for another 84 days', 'Increase local legitimacy by 0.05 (before multipliers) for up to 180 days'],
@@ -666,6 +668,22 @@ describe('what a choice does', () => {
         // ...but not if it was already banned for longer
         event.setEventBan(1);
         expect(event.bannedUntil).toBe(days);
+    });
+
+    test('a major success keeps an event away at least as long as a success', () => {
+        // Seen in a play test: a major success of "Negotiate" in the court intrigue had no ban, a success one of 84 days
+        const game = makeFixedGame(0.1);
+        game.settlements[0].armyStrength.setNewBaseValue(100, 'test');
+        const getBan = effects => Math.max(0, ...effects.filter(effect => effect instanceof TemporaryEventDisabled).map(effect => effect.amount));
+        const choices = game.settlements[0].settlementEvents.flatMap(event => {
+            fireEvent(game, event.name);
+            return event.getEventChoices().filter(choice => choice instanceof ProbabilisticEventChoice).map(choice => [event.name, choice]);
+        });
+        expect(choices.length).toBeGreaterThanOrEqual(3); // The wolves, and two in the court intrigue
+        choices.forEach(([name, choice]) => {
+            const majorSuccessBan = getBan(choice.majorSuccessEffects || choice.successEffects);
+            expect([name, choice.name, majorSuccessBan]).toEqual([name, choice.name, Math.max(majorSuccessBan, getBan(choice.successEffects))]);
+        });
     });
 });
 

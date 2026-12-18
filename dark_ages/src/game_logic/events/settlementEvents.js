@@ -206,7 +206,10 @@ export class CourtIntrigue extends Event {
                 new ProbabilisticEventChoice({
                     name: "Negotiate with them",
                     successChance: getSkillChance(0.15, settlement.leader.diplomacy),
-                    majorSuccessEffects: [changeLegitimacy("consolidated power", 0.1)],
+                    majorSuccessEffects: [
+                        new TemporaryEventDisabled({ amount: 2*this.checkEveryAvg }), // As long as for a success
+                        changeLegitimacy("consolidated power", 0.1),
+                    ],
                     successEffects: [
                         new TemporaryEventDisabled({ amount: 2*this.checkEveryAvg }),
                         changeLegitimacy("negotiated with nobles", 0.05),
