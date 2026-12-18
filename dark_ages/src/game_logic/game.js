@@ -95,7 +95,7 @@ class Game {
         this.battleCasualtyDeathRate = scenario?.battleCasualtyDeathRate ?? 0.4;
 
         this.settlements = [
-            new Settlement({name: 'Village 1', gameClock: this.gameClock, leader: this.playerCharacter, startingPopulation: startingPop, terrain: new TerrainClass(), handleRebellion: this.handleRebellion.bind(this), addGameMessage: this.addGameMessage.bind(this), battleCasualtyDeathRate: this.battleCasualtyDeathRate}),
+            new Settlement({name: 'Village 1', gameClock: this.gameClock, leader: this.playerCharacter, startingPopulation: startingPop, terrain: new TerrainClass(), handleRebellion: this.handleRebellion.bind(this), addGameMessage: this.addGameMessage.bind(this), logMessage: this.logMessage.bind(this), battleCasualtyDeathRate: this.battleCasualtyDeathRate}),
             new Settlement({name: 'Village 2', gameClock: this.gameClock, leader: this.npcCharacter, startingPopulation: 35, terrain: new Farmlands(), handleRebellion: () => {}})
         ];
         const startingTreasury = scenario?.startingTreasury ?? 10;

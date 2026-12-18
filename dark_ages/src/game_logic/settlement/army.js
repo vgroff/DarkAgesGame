@@ -68,12 +68,19 @@ export class Army {
         let surplus = this.soldiers.currentValue - this.settlement.populationSizeExternal.currentValue;
         const attackValue = unitStorage => MilitaryUnits.attackValues[unitStorage.resource.name];
         const weakestFirst = this.getUnitStorages().sort((a, b) => attackValue(a) - attackValue(b));
+        const disarmed = [];
         for (const { resource, amount } of weakestFirst) {
             const count = Math.min(surplus, amount.baseValue);
             if (count > 0) {
                 this.disarm(resource, count);
                 surplus -= count;
+                disarmed.push({ resource, count });
             }
+        }
+        if (disarmed.length > 0) { // Whatever made the people fewer (an event, homes lost, rations) doesn't say this itself
+            const total = disarmed.reduce((sum, { count }) => sum + count, 0);
+            const units = disarmed.map(({ resource, count }) => `${count} ${resource.name}`).join(', ');
+            this.settlement.logMessage(`${total} soldiers of ${this.settlement.name} handed in their weapons (${units}), as there were more soldiers than people.`);
         }
     }
     /**

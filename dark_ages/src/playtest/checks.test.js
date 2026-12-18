@@ -3,7 +3,7 @@ import { Logger } from '../game_logic/logger';
 import { HappinessBonus, GeneralProductivityBonus, TemporaryHappinessBonus, UnlockBuildingBonus } from '../game_logic/settlement/bonus';
 import { EventChoice, TemporaryEventDisabled } from '../game_logic/events/event';
 import { Variable, VariableModifier, addition, min, max } from '../game_logic/UIUtils';
-import { readPromisedChanges } from './changeChecks';
+import { addDisarmed, readPromisedChanges } from './changeChecks';
 import { GameChecker } from './gameChecker';
 import { createGame } from './randomPlayer';
 import { withSeededRandom } from './seededRandom';
@@ -256,6 +256,11 @@ describe('an action', () => {
         expect(readPromisedChanges(['Rob them (gain ~10 gold, reduces future nomad visits)'])).toEqual({ gold: 10 });
         expect(readPromisedChanges(['Take them in', 'Increase population of the settlement by 3'])).toEqual({ population: 3 });
         expect(readPromisedChanges(['Decrease population of the settlement by 2'])).toEqual({ population: -2 });
+    });
+    test('reads soldiers that hand in their weapons from the message log', () => {
+        const message = { text: '4 soldiers of Village 1 handed in their weapons (3 stone spears, 1 iron swords), as there were more soldiers than people.' };
+        expect(addDisarmed({ wood: -5 }, [{ text: 'Harvest' }, message])).toEqual(
+            { wood: -5, 'stone spears': -3, 'stone weaponry': 3, 'iron swords': -1, 'iron weaponry': 2 });
     });
 });
 

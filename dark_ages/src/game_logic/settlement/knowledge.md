@@ -179,7 +179,7 @@ All of this is in the `Army` class in `army.js` (`settlement.army`). `Settlement
 
 - `this.armyStrength` — `Variable` summing unit count × attack value over the storages of all unit types (so it always matches the units), modified by leader strategy via invLogit (bias=0.8, scale=0.45, speed=3, priority exponentiation+1)
 - `this.armyStrengthStrategyModifier` — the strategy `VariableModifier`, replaced by `setLeader()`
-- `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `Army.disarmSurplus()` disarms the weakest
+- `soldiers` — Variable, the total number of armed soldiers. Never more than the population: `armSoldiers()` refuses, and when the population drops `Army.disarmSurplus()` disarms the weakest, and says so in the message log (`settlement.logMessage`, only given to the player's settlement): what made the people fewer (an event, lost homes, rations) doesn't say it. `src/playtest/` reads that message as part of the cost of an action
 - `armSoldiers(unitResource, count)` — converts weapons → armed soldiers
 - `disarmSoldiers(unitResource, count)` — reverses conversion, returns weapons
 - `killSoldiers(unitNames, count)` — soldiers who died in battle: removes them from the units and from the population. Returns the unit name of each of them

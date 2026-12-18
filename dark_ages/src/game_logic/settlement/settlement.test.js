@@ -622,6 +622,19 @@ describe('Settlement — army system', () => {
         expect(iron.amount.baseValue).toBe(8);
     });
 
+    test('the message log says which soldiers had to hand in their weapons', () => {
+        // Known bug: when an event killed people and soldiers had to be disarmed, no text said so
+        const game = freshGame({ startingPopulation: 30, skipTraitSelection: true });
+        const s = playerSettlement(game);
+        [Resources.stoneWeaponry, Resources.ironWeaponry].forEach(resource => getStorage(s, resource).amount.setNewBaseValue(15, 'test'));
+        s.armSoldiers(Resources.stoneSpears, 15);
+        s.armSoldiers(Resources.ironSpears, 10);
+        const messages = game.messageLog.length;
+        s.populationSizeInternal.setNewBaseValue(7, 'test');
+        expect(game.messageLog.slice(messages).map(({ text }) => text)).toEqual(
+            [`18 soldiers of ${s.name} handed in their weapons (15 stone spears, 3 iron spears), as there were more soldiers than people.`]);
+    });
+
     test('armSoldiers and disarmSoldiers are inverse operations', () => {
         const game = freshGame(SETTLEMENT_TEST_SCENARIO);
         const s = playerSettlement(game);
