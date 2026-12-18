@@ -135,7 +135,17 @@ test('actions say what really happened, and the market can be stopped', () => {
 test('a name means a building on screen first: the coal mine of the Mountains, not the locked plain one', () => {
     expectOk('new --seed 1 --terrain Mountains');
     expectOk('assign farm -1');
-    expectOk('assign coal mine +1', /^Done\. Coal mine has 1\/\d+ workers now\./);
+    expectOk('assign coal mine +1', /^Done\. Mountain coal mine has 1\/\d+ workers now\./);
+}, 60000);
+
+test('advance stops at a new season, and the top bar says when it comes (open question 38)', () => {
+    expect(expectOk('new --seed 5 --terrain Farmlands')).toMatch(/Day 1, Spring, Year 1 · .* · Summer in 3 days \(coal ×0\.5\)/);
+    expectOk('read');
+    expectOk('preset chieftain');
+    expect(expectOk('advance 10')).toMatch(/^3 days passed\. Stopped: summer began \(coal ×0\.5\)\.\n.*Autumn in 3 days \(coal ×1\)/);
+    expect(expectOk('advance 2')).toMatch(/^2 days passed\.\n.*Autumn tomorrow/);
+    // On the last day asked for, it is said, but advance didn't stop early
+    expect(expectOk('advance')).toMatch(/^1 day passed\. Autumn began \(coal ×1\)\.\n/);
 }, 60000);
 
 test('a battle is shown as text, without the frame of its pop-up', () => {

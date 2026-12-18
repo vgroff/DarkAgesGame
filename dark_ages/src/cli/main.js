@@ -12,6 +12,8 @@ import {
 import { readNumber } from './names';
 import { getActiveEvents, getPlayerSettlement, showStatus, showTutorial } from './screens';
 import { CliError, Session, createGameFile } from './session';
+import { coalNeedFactors } from '../game_logic/seasons';
+import { roundNumber, titleCase } from '../game_logic/utils';
 
 const OPTIONS_WITH_VALUE = ['game', 'seed', 'scenario', 'terrain', 'difficulty', 'depth'];
 
@@ -84,6 +86,7 @@ function advance(session, words, options) {
     const maxDays = options['until-event'] ? MAX_DAYS_UNTIL_EVENT : (words[0] ? readNumber(words[0], 'The number of days').value : 1);
     const startDay = game.gameClock.currentValue;
     let stop = null;
+    let newSeason = null;
     for (let day = 0; day < maxDays && !stop; day++) {
         const reason = session.whyNotAdvance();
         if (reason) {
@@ -91,13 +94,20 @@ function advance(session, words, options) {
             stop = reason;
             break;
         }
+        const seasonBefore = game.gameClock.translatedTime.season;
         session.nextDay('advance');
+        const { season } = game.gameClock.translatedTime;
+        // A new season stops advance too, as its coal need changes (open question 38)
+        newSeason = season !== seasonBefore ? `${titleCase(season)} began (coal ×${roundNumber(coalNeedFactors[season].currentValue, 2)})` : null;
         if (game.isGameOver) stop = 'The game is over';
         else if (game.gameMessages.length > 0 || session.getUnreadEvents().length > 0) stop = describeWhatHappened(session);
+        if (newSeason && !stop && day + 1 < maxDays) stop = newSeason.charAt(0).toLowerCase() + newSeason.slice(1);
+        else if (newSeason && stop) stop = `${stop}, and ${newSeason.charAt(0).toLowerCase() + newSeason.slice(1)}`;
     }
     const passed = game.gameClock.currentValue - startDay;
+    const lastDayNews = newSeason && !stop ? ` ${newSeason}.` : '';
     return [
-        `${passed} day${passed === 1 ? '' : 's'} passed.${stop ? ` Stopped: ${stop}.` : ''}`,
+        `${passed} day${passed === 1 ? '' : 's'} passed.${stop ? ` Stopped: ${stop}.` : ''}${lastDayNews}`,
         showTopBar(game),
         showSettlementHeader(getPlayerSettlement(game)),
     ].join('\n') + showAfterwards(session);

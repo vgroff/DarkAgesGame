@@ -380,7 +380,7 @@ Trait groups (each holds one trait at a time):
 - `childhoodTrait`: NobleUpbringing, MilitaryUpbringing, MerchantUpbringing, PeasantUpbringing
 - `abilityTrait`: SmoothTalker, Intelligent, Strategic
 - `personalityTrait`: Witty, Careful, Brave
-- `fameTrait`: JoustingChampion, Orator, Officer, PoliticalVeteran, SuccesfulMerchant
+- `fameTrait`: JoustingChampion, Orator, Officer, PoliticalVeteran, SuccessfulMerchant
 - `trinketTrait`: Regalia, Ledger, Sword
 
 `TraitScaler = 0.1` — base unit for skill bonuses from traits.
@@ -419,7 +419,7 @@ Subclasses: `CelticPagan`, `GermanPagan`, `Christianity`, `RomanPagan`, `CelticC
 
 **RomanPagan traits**: state religion (legitimacy +0.05), elite religion (happiness ×0.95)
 
-**CelticChristianity traits**: pagan syncreticism (happiness ×1.03), render unto caesar (legitimacy +0.025)
+**CelticChristianity traits**: pagan syncretism (happiness ×1.03), render unto caesar (legitimacy +0.025)
 
 **NorsePagan traits**: valhalla (strategy ×1.1)
 

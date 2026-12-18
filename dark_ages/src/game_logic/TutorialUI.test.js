@@ -25,3 +25,15 @@ test('the example with nested tooltips can be followed to the innermost number',
     await waitFor(() => expect(screen.getAllByRole('tooltip')[1]).toHaveTextContent(/Health: 0.58/));
     error.mockRestore();
 });
+
+test('it says how long a year and a season are, and to check support after setting rations (open questions 38 and 69)', () => {
+    render(<TutorialUI />);
+    expect(screen.getByText(/A year is 12 days: 4 seasons \(spring, summer, autumn, winter\) of 3 days each\. People need 1\.5 times the coal in winter, and 0\.5 times in summer/)).toBeInTheDocument();
+    expect(screen.getByText(/After setting the rations, check that popular support/)).toBeInTheDocument();
+});
+
+test('no typos that testers found (open question 47)', () => {
+    const { container } = render(<TutorialUI />);
+    expect(container.textContent).not.toMatch(/instantanousely|variables they drift/);
+    expect(container.textContent).toMatch(/Some variables drift toward a target rather than changing instantaneously/);
+});

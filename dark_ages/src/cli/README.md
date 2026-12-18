@@ -30,7 +30,9 @@ That takes about 3 seconds. Use `--game <file>` to keep more than one game.
   change of the whole stock of its good, which is the same for every building that makes that good, and then the
   building's own production.
 - **Time** only passes with `advance` (one day), `advance 5`, or `advance --until-event`.
-  It stops when a message or event comes up. Close messages with `read`, answer events with `choose <n>`.
+  It stops when a message or event comes up, or a new season begins. Close messages with `read`, answer events with `choose <n>`.
+- **Seasons**: a year is 12 days, each season 3 (spring, summer, autumn, winter). People need 1.5 times the coal in
+  winter and half of it in summer. The top bar says when the next season begins and how much coal it needs.
   Battles: `battle <move>`, then `battle close`.
 - Names can be shortened as long as only one thing fits: `build lumber` is "build Lumberjack's hut".
 
@@ -44,10 +46,13 @@ $ play read
 $ play preset chieftain
 $ play build farm
 Done.
-Day 1, Spring, Year 1 · Harvest this year: Good · 🪙 Treasury: 10(0)
+Day 1, Spring, Year 1 · Harvest this year: Good · Summer in 3 days (coal ×0.5) · 🪙 Treasury: 10(0)
 ...
 $ play advance --until-event
-4 days passed. Stopped: the event "court intrigue" came up.
+3 days passed. Stopped: summer began (coal ×0.5).
+...
+$ play advance --until-event
+1 day passed. Stopped: the event "court intrigue" came up.
 ...
 Event: court intrigue (new)
   Choice 1: Do nothing
@@ -56,7 +61,7 @@ Event: court intrigue (new)
   Choose with: choose <1-3>
 $ play choose 3
 ...
-  You chose to: Use the law to outmaneouver them; Rolled success; ...
+  You chose to: Use the law to outmanoeuvre them; Rolled success; ...
 ```
 
 ## Automatic checks

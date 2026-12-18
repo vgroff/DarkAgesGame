@@ -10,7 +10,7 @@ import { getBasePopDemands, applyRationingModifiers } from './rationing.js';
 import { createResearchTree } from './research.js';
 import { ActiveBonuses, SettlementBonus } from './bonus.js';
 import { Market } from './market.js';
-import { seasonToTempFactor } from '../seasons.js';
+import { seasonToTempFactor, coalNeedFactors } from '../seasons.js';
 import { createSettlementEvents } from '../events';
 import { getDefaultBuildings } from './default_buildings.js';
 import { Character, copyCulture, copyReligion, getRandomCharacterName } from '../character.js';
@@ -401,9 +401,11 @@ export class Settlement {
         this.support = new Variable({startingValue: 0, name: "popular support"})
     }
     adjustCoalDemand() {
-        let tempFactor = seasonToTempFactor(this.gameClock.translatedTime.season);
+        const { season } = this.gameClock.translatedTime;
+        let tempFactor = seasonToTempFactor(season);
         if (tempFactor !== this.tempFactor) {
-            this.popDemands.coal.idealAmount.setNewBaseValue(1 - 0.5*tempFactor, 'determined by season');
+            const factor = coalNeedFactors[season];
+            this.popDemands.coal.idealAmount.setNewBaseValue(factor.currentValue, [{ text: 'determined by season', variable: factor, textPriority: true }]);
             this.tempFactor = tempFactor;
         }
     }

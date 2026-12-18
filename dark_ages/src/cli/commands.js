@@ -438,7 +438,7 @@ function listOptions(session, filter) {
 export const TUTORIAL_INTRO = `This is the tutorial of the game. On the command line:
 - Hovering over a number to see its tooltip is: inspect <name>. Opening the tooltips inside it is: inspect <name> --depth 2
 - Buttons are commands; "options" lists what you can do now, and why the rest isn't possible.
-- Time only passes with "advance". It stops for messages and events, which you close with "read".
+- Time only passes with "advance". It stops for messages and events, which you close with "read", and at a new season.
 - "help" lists all commands.
 
 `;
@@ -477,7 +477,7 @@ export const GAME_COMMANDS = {
     },
     advance: {
         usage: 'advance [N] | advance --until-event',
-        help: 'Let N days pass (default 1). Stops early when a message or event comes up. --until-event goes on until something happens (at most 120 days).',
+        help: 'Let N days pass (default 1). Stops early when a message or event comes up, or a new season begins (a year is 12 days, each season 3; coal need changes with the season). --until-event goes on until something happens (at most 120 days).',
     },
     help: { usage: 'help [command]', help: 'All commands, or more about one' },
 };
