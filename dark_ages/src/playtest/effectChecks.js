@@ -3,9 +3,9 @@
  * whether everything is mentioned.
  */
 import { Variable } from '../game_logic/UIUtils';
-import { ActiveBonuses } from '../game_logic/settlement/bonus';
+import { ActiveBonuses, BEFORE_MULTIPLIERS } from '../game_logic/settlement/bonus';
 import { describeGrowth } from './changeChecks';
-import { valueFromModifiers } from './gameObjects';
+import { applyModifier, valueFromModifiers } from './gameObjects';
 import { isClose } from './problem';
 import { describeVariable } from './variablePaths';
 
@@ -29,6 +29,17 @@ function readPromise(text) {
     const match = text.match(/ by (-?[\d.]+)(%?)/);
     const sign = /Decrease [^.]* by /.test(text) ? -1 : 1;
     return match && { number: sign * Number(match[1]), isPercentage: match[2] === '%' };
+}
+
+/** The value just before and just after the modifier, in the order in which the Variable applies its modifiers. */
+function valuesAround(variable, modifier) {
+    let value = variable.baseValue;
+    for (const other of variable.modifiers) {
+        const next = applyModifier(other, value, variable.displayRound).result;
+        if (other === modifier) return [value, next];
+        value = next;
+    }
+    throw Error(`${modifier.name} is not a modifier of ${variable.name}`);
 }
 
 function readDuration(text) {
@@ -79,7 +90,8 @@ export class EffectTracker {
         const modifiersBefore = new Map(getTargets(owner).map(variable => [variable, variable.modifiers]));
         const population = owner.populationSizeInternal;
         const [populationBefore, growth] = population ? [population.baseValue, population.currentValue - population.baseValue] : [];
-        const buildingBefore = bonus.buildingName && owner.getBuildingByName(bonus.buildingName);
+        // A change of size is for one building, by its id. For the others, the first of the kind has the kind as its id
+        const buildingBefore = bonus.buildingName && owner.getBuildingById(bonus.buildingName);
         const sizeBefore = buildingBefore && buildingBefore.size.currentValue;
 
         ActiveBonuses.prototype.activate.call(owner.activeBonuses, bonus);
@@ -107,13 +119,17 @@ export class EffectTracker {
             this.report({ check: 'effect size', severity: 'text', about, actual, expected, explanation: `It says "${text.trim()}".${describeGrowth(actual - expected, growth)}` });
         }
     }
-    /** What the modifier really does to the Variable (the value it trends to), compared with the text. */
+    /**
+     * What the modifier really does to the Variable (the value it trends to), compared with the text. An amount "before
+     * multipliers" is compared with what it adds at its own place among the modifiers, which the multipliers then scale.
+     */
     _checkSize(text, bonus, variable, modifier) {
         const promise = readPromise(text);
         if (!promise) return;
-        const withEffect = valueFromModifiers(variable);
-        const without = valueFromModifiers(variable, modifier);
         const limits = [variable.min, variable.max].filter(limit => limit).map(limit => limit.currentValue);
+        if (limits.includes(valueFromModifiers(variable))) return;
+        const [without, withEffect] = text.includes(BEFORE_MULTIPLIERS) ? valuesAround(variable, modifier)
+            : [valueFromModifiers(variable, modifier), valueFromModifiers(variable)];
         if (without === 0 || limits.includes(withEffect) || limits.includes(without)) return;
         const actual = promise.isPercentage ? (withEffect / without - 1) * 100 : withEffect - without;
         if (!isClose(actual, promise.number, 0.02, promise.isPercentage ? 0.5 : 0.01)) {

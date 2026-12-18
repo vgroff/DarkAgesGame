@@ -2,7 +2,7 @@
 import { Logger } from '../game_logic/logger';
 import { HappinessBonus, GeneralProductivityBonus, TemporaryHappinessBonus, UnlockBuildingBonus } from '../game_logic/settlement/bonus';
 import { EventChoice, TemporaryEventDisabled } from '../game_logic/events/event';
-import { Variable, VariableModifier, addition } from '../game_logic/UIUtils';
+import { Variable, VariableModifier, addition, min, max } from '../game_logic/UIUtils';
 import { readPromisedChanges } from './changeChecks';
 import { GameChecker } from './gameChecker';
 import { createGame } from './randomPlayer';
@@ -87,6 +87,23 @@ describe('the state of the game', () => {
         expect(getFound(game.checker.checkNow())).toContain(expected);
     });
 
+    test('a tooltip is right when two modifiers have the same Variable and only the second does something', () => {
+        // Like the freeze of the population on day 1: at most 1, and at least 1
+        const { checker, settlement } = start();
+        const limit = new Variable({ name: 'limit', startingValue: 100 });
+        settlement.generalProductivity.addModifier(new VariableModifier({ variable: limit, type: min, customPriority: 500 }));
+        settlement.generalProductivity.addModifier(new VariableModifier({ variable: limit, type: max, customPriority: 500 }));
+        expect(settlement.generalProductivity.currentValue).toBe(100);
+        expect(getFound(checker.checkNow())).not.toContain('outdated tooltip: general productivity');
+    });
+    test('production that is too small for Variable to notice is not reported', () => {
+        // E.g. 5e-15 left over before the last worker left: Variable ignores changes below 1e-8, so it doesn't go to 0
+        const { checker, getBuilding } = start();
+        const farm = getBuilding('farm');
+        farm.setNewFilledJobs(0);
+        farm.totalProduction.currentValue = 5e-15;
+        expect(getFound(checker.checkNow())).not.toContain('building: output of farm');
+    });
     test('reports a broken screen', () => {
         const { checker, game } = start({ checkScreens: true });
         game.playerCharacter.culture = null;

@@ -144,13 +144,24 @@ const upgrade = action({
             || (!building.canUpgrade(settlement.resourceStorages)
                 && tooExpensive(settlement, next.newBuildCost.map(([resource, amount]) => [resource, amount * building.size.currentValue])));
     },
-    apply: (game, { settlement, building }) => settlement.upgradeBuilding(building, 1),
+    apply: (game, { settlement, building }) => changeUpgrade(game, settlement, building, 1),
 });
 const downgrade = action({
     refuse: (game, { settlement, building }) => notYours(settlement)
         || (!building.canDowngrade(settlement.resourceStorages) && 'It has not been upgraded'),
-    apply: (game, { settlement, building }) => settlement.upgradeBuilding(building, -1),
+    apply: (game, { settlement, building }) => changeUpgrade(game, settlement, building, -1),
 });
+/** Upgrades (1) or downgrades (-1), and says in the message log how much of the old goods that destroyed */
+function changeUpgrade(game, settlement, building, direction) {
+    const destroyed = building.getStockDestroyed(settlement.resourceStorages, direction);
+    const before = destroyed && destroyed.storage.amount.baseValue;
+    const oldName = building.displayName;
+    settlement.upgradeBuilding(building, direction);
+    const lost = destroyed ? before - destroyed.storage.amount.baseValue : 0;
+    if (lost > 0) {
+        game.logMessage(`${direction > 0 ? 'Upgrading' : 'Downgrading'} the ${oldName} of ${settlement.name} destroyed ${roundNumber(lost, 1)} ${destroyed.storage.resource.name}.`);
+    }
+}
 /** { settlement, building, amount = 1 }. If there are fewer jobs or unemployed people than `amount`, it adds as many as it can. */
 const addWorkers = action({
     refuse: (game, { settlement, building, amount = 1 }) => notYours(settlement) || notUnlocked(building) || badAmount(amount)
@@ -401,6 +412,12 @@ const battleMove = action({
     },
     apply: (game, { event, move }) => event.advanceBattle(move),
 });
+/** { event }: the player has seen what happened. In the UI that is opening its pop-up, which happens by itself. */
+const readEvent = action({
+    evenDuringBattle: true,
+    refuse: (game, { event }) => (!event.isActive() && `${event.name} is not going on`) || (event.read && `${event.name} has already been read`),
+    apply: (game, { event }) => { event.read = true; },
+});
 /** { event }: the clock stays stopped until this is done */
 const closeBattleReport = action({
     evenDuringBattle: true,
@@ -416,5 +433,5 @@ export const playerActions = {
     research,
     chooseTrait, choosePreset, chooseCulture, chooseReligion, changePrivilege, confirmPrivileges,
     renameSettlement, renameCharacter, renameFaction,
-    chooseForEvent, battleMove, closeBattleReport,
+    readEvent, chooseForEvent, battleMove, closeBattleReport,
 };

@@ -91,6 +91,9 @@ export class VariableModifier extends AbstractModifier {
         if (!(this.variable instanceof Variable)) {
             throw Error("variable should be a variable, is it a modifier? pass modifier.variable instead")
         }
+        if (this.type === roundTo && !props.variable && !props.name) {
+            this.variable.name = 'decimals'; // So that the tooltip says "Rounded to decimals: 3"
+        }
         if (this.name === 'unnamed modifier') {
             this.name = `${this.variable.name} based modifier`
         }
@@ -159,6 +162,15 @@ export class VariableModifier extends AbstractModifier {
         }
         return {value: scaledValue, text:`${scaleText}${biasText}${expText}`}
     }
+    /** The formula of scaleValue() as text, e.g. "1 + 0.75 × health^1.5" */
+    describeScaling(what) {
+        const round = number => roundNumber(number, this.variable.displayRound);
+        let text = this.offset ? `max(${what} - ${round(this.offset)}, 0)` : what;
+        if (this.exponent !== 1) text = `${text}^${round(this.exponent)}`;
+        if (Math.abs(this.scale) !== 1) text = `${round(Math.abs(this.scale))} × ${text}`;
+        if (this.bias) return `${round(this.bias)} ${this.scale < 0 ? '-' : '+'} ${text}`;
+        return this.scale < 0 ? `-${text}` : text;
+    }
     modify(value, indent=0, displayRound = 3) {
         let ownerText = this.variable.owner ? `${this.variable.owner.name}'s ` : '';
         if (this.type === addition) {
@@ -173,7 +185,7 @@ export class VariableModifier extends AbstractModifier {
             return {
                 result: result,
                 textPriority: true,
-                text: `Added ${ownerText}${this.variable.name} scaled by ${scaledValue.text} ${roundNumber(value, displayRound)}+${roundNumber(scaledValue.value, this.displayRound)} -> ${roundNumber(result, displayRound + 1)}`,
+                text: `Added ${this.describeScaling(ownerText + this.variable.name)}: ${roundNumber(value, displayRound)} + ${roundNumber(scaledValue.value, displayRound)} -> ${roundNumber(result, displayRound + 1)}`,
                 variable: this.variable
             };
         } else if (this.type === subtraction) {
@@ -194,7 +206,7 @@ export class VariableModifier extends AbstractModifier {
             return {
                 result: result,
                 textPriority: true,
-                text: `Multiplied by ${ownerText}${this.variable.name} scaled by ${scaledValue.text} ${roundNumber(value, this.displayRound)}x${roundNumber(scaledValue.value, this.displayRound)} -> ${roundNumber(result, displayRound + 1)}`,
+                text: `Multiplied by ${this.describeScaling(ownerText + this.variable.name)}: ${roundNumber(value, displayRound)} × ${roundNumber(scaledValue.value, displayRound)} -> ${roundNumber(result, displayRound + 1)}`,
                 variable: this.variable
             };
         }  else if (this.type === division) {
@@ -230,7 +242,7 @@ export class VariableModifier extends AbstractModifier {
             return {
                 result: sCurveResult.value,
                 textPriority: true,
-                text: `S curve with speed ${this.invLogitSpeed} and midpoint ${this.variable.name} and ${sCurveResult.text}: ${roundNumber(this.variable.currentValue, this.variable.displayRound)} -> ${roundNumber(sCurveResult.value, this.variable.displayRound)}`,
+                text: `S curve with speed ${this.invLogitSpeed} and midpoint ${this.variable.name}${sCurveResult.text}: ${roundNumber(this.variable.currentValue, this.variable.displayRound)} -> ${roundNumber(sCurveResult.value, this.variable.displayRound)}`,
                 variable: this.variable
             };
         }    else if (this.type === max) {

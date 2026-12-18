@@ -1,5 +1,6 @@
 import {VariableModifier, multiplication, subtraction, division, makeTextFile, priority, roundTo, scaledAddition, UnaryModifier, scaledMultiplication, invLogit, min, Variable, castInt, addition, TrendingVariable, Cumulator} from '../UIUtils.js';
 import { Logger } from '../logger.js';
+import { roundNumber } from '../utils.js';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
 import { bankingOrder, ResourceAllocator, usePriority } from './allocation.js';
 import { Resources, ResourceStorage } from './resource.js';
@@ -31,6 +32,7 @@ export class Settlement {
         this._nameIsDefault = props._nameIsDefault !== undefined ? props._nameIsDefault : true;
         this.autoManageUnemployed = false;
         this.hiresLeft = null; // Only used while adjustJobs() is running
+        this.peopleChangesHeld = false; // True while a building changes what it makes, see upgradeBuilding()
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
 
@@ -92,9 +94,9 @@ export class Settlement {
         this.populationSizeChange = new Variable({owner:this, name:"population rate of change", startingValue: 0,
             displayRound: 5,
             modifiers: [
-                // Formula: immigrationFactor * (1 + growth) - decline
-                // immigrationFactor scales inflow (baseline + births) but not deaths
-                new VariableModifier({startingValue: 1, type: addition}),
+                // (1 + growth - decline) * immigrationFactor: subtractions come before multiplications
+                // so immigrationFactor scales the deaths too
+                new VariableModifier({name: "everyone who is already here", startingValue: 1, type: addition}),
                 new VariableModifier({variable: this.populationSizeGrowth, type: addition}),
                 new VariableModifier({variable: this.immigrationFactor, type: multiplication}),
                 new VariableModifier({variable: this.populationSizeDecline, type: subtraction}),
@@ -117,6 +119,7 @@ export class Settlement {
     }
     setupBuildings() {
         this.otherBuildings = [];
+        this.resourceBuildings = []; // Kept separately for jobsTaken
         const [[StorageType, storageSize], ...resourceBuildings] = startingBuildings;
         let storageBuilding = new StorageType({startingSize: storageSize});
         this.addBuilding(storageBuilding);
@@ -125,7 +128,6 @@ export class Settlement {
         this.resourceStorages = Object.entries(Resources).map(([resourceName, resource]) => {
             return new ResourceStorage({resource: resource, size: this.storageSize, startingAmount: 0, gameClock: this.gameClock, allocator})
         });
-        this.resourceBuildings = [] // Keep resource buildings separate for jobsTaken
         this.totalJobs = new SumAggModifier(
             {
                 name: "Total Jobs",
@@ -269,13 +271,13 @@ export class Settlement {
     }
     /** Without auto-assignment, jobs are only changed if there are more workers than people */
     setupJobAssignment() {
-        const adjustIfNeeded = () => {
-            if (this.autoManageUnemployed || this.unemployed.currentValue < 0) {
-                this.adjustJobs();
-            }
-        };
-        this.populationSizeExternal.subscribe(adjustIfNeeded);
-        this.totalJobs.subscribe(adjustIfNeeded);
+        this.populationSizeExternal.subscribe(() => this.adjustJobsIfNeeded());
+        this.totalJobs.subscribe(() => this.adjustJobsIfNeeded());
+    }
+    adjustJobsIfNeeded() {
+        if (!this.peopleChangesHeld && (this.autoManageUnemployed || this.unemployed.currentValue < 0)) {
+            this.adjustJobs();
+        }
     }
     setupLogFile() {
         this.logHref = makeTextFile(Variable.logText);
@@ -299,6 +301,9 @@ export class Settlement {
         this.market = new Market({population: this.populationSizeExternal, idealPrices: this.idealPrices, resourceStorages: this.resourceStorages, tradeFactor: this.tradeFactor, bankrupt: this.bankrupt});
     }
     addBuilding(building) {
+        if (this.getBuildingById(building.id)) {
+            throw Error(`${this.name} already has a building with the id ${building.id}`);
+        }
         if (building instanceof ResourceBuilding) {
             this.resourceBuildings.push(building);
             building.productivity.addModifier(this.generalProductivityModifier);
@@ -330,7 +335,7 @@ export class Settlement {
         ]});
         this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", min: new Variable({startingValue: 0}), modifiers: [
             new VariableModifier({variable: this.support, type: addition}),
-            new VariableModifier({startingValue: -1, type: multiplication})
+            new VariableModifier({name: "negation", startingValue: -1, type: multiplication}) // Negative support is rebellion support
         ]});
         let zero = new Variable({startingValue: 0});
         this.totalRebellionSupport = new Cumulator({startingValue: 0, name: "total rebellion support",
@@ -474,7 +479,8 @@ export class Settlement {
         return false;
     }
     addToDesiredRation(ration, amount) {
-        ration.setNewBaseValue(ration.currentValue + amount, "user set new ration", 0);
+        // Rounded to the smallest step (0.01), as steps of 0.1 add up to 0.9999999999999999 instead of a full ration
+        ration.setNewBaseValue(roundNumber(ration.currentValue + amount, 2), "user set new ration", 0);
     }
     addToBuildingSize(building, direction) {
         if (direction === 1) {
@@ -486,13 +492,20 @@ export class Settlement {
         }
     }
     upgradeBuilding(building, direction) {
-        if (direction === 1) {
-            building.upgrade(this.resourceStorages);
-        } else if (direction === -1 ) {
-            building.downgrade(this.resourceStorages);
-        } else {
+        if (direction !== 1 && direction !== -1) {
             throw Error("dont know what do");
         }
+        // A building that makes something else stops making the old goods a moment before it makes the new ones. Without
+        // homes for that moment the population drops, which would send workers away and disarm soldiers for good. So
+        // those only react to the population once the change is done.
+        this.peopleChangesHeld = true;
+        try {
+            direction === 1 ? building.upgrade(this.resourceStorages) : building.downgrade(this.resourceStorages);
+        } finally {
+            this.peopleChangesHeld = false;
+        }
+        this.adjustJobsIfNeeded();
+        this.army.disarmSurplus();
     }
     activateTerrain(terrain) {
         for (const bonus of terrain.bonuses) {
@@ -534,6 +547,7 @@ export class Settlement {
     getBuildings() {
         return this.otherBuildings.concat(this.resourceBuildings);
     }
+    /** The first building of this kind. A settlement can have two of a kind (the Mountains add a coal mine), see getBuildingById() */
     getBuildingByName(name) {
         for (const building of this.resourceBuildings) {
             if (building.name === name) {
@@ -546,6 +560,10 @@ export class Settlement {
             }
         }
         return null;
+    }
+    /** One building. Its id is its name, unless it is a second one of its kind */
+    getBuildingById(id) {
+        return this.getBuildings().find(building => building.id === id) || null;
     }
 
     // The army, see army.js

@@ -7,6 +7,8 @@
 import { TERRAIN_OPTIONS } from '../scenarios';
 import { Apothecary, BogIronPit, CoalMine, CoalPit, ConstructionSite, Farm, HuntingCabin, IronMine, LumberjacksHut, PeatBog } from './building';
 import { makeVillage, setUpEnvironment } from './resourceTestHelpers';
+import { Mountains } from './terrain';
+import { SpecificBuildingChangeSizeBonus, UnlockBuildingBonus } from './bonus';
 
 setUpEnvironment();
 
@@ -68,5 +70,40 @@ test('a mine that comes with the terrain can be worked in from the first day', (
     [coalMine, peatBog].forEach(building => {
         building.setNewFilledJobs(1);
         expect(building.totalProduction.currentValue).toBeGreaterThan(0);
+    });
+});
+
+describe('the two coal mines of the Mountains', () => {
+    // Every settlement has a coal mine, and the Mountains add another. Both stay (decided 2026-12-17), each with its own id
+    const getMines = settlement => settlement.getBuildings().filter(building => building.name === CoalMine.name);
+
+    test('each has its own id, by which it can be found', () => {
+        const settlement = makeSettlement('Mountains');
+        const mines = getMines(settlement);
+        expect(mines.map(({ id }) => id)).toEqual([CoalMine.name, Mountains.coalMineId]);
+        expect(mines.map(({ size }) => size.currentValue)).toEqual([0, 1]);
+        mines.forEach(mine => expect(settlement.getBuildingById(mine.id)).toBe(mine));
+    });
+    test('a building whose id is already there is refused', () => {
+        const settlement = makeSettlement('Mountains');
+        expect(() => settlement.addBuilding(new CoalMine({ resourceStorages: settlement.resourceStorages, productivityModifiers: [] }))).toThrow(/already/);
+    });
+    test('a change of size changes only the one it is for', () => {
+        const settlement = makeSettlement('Mountains');
+        settlement.activateBonus(new SpecificBuildingChangeSizeBonus({ building: Mountains.coalMineId, amount: 2 }));
+        expect(getMines(settlement).map(({ size }) => size.currentValue)).toEqual([0, 3]);
+    });
+    test('effects on coal mines are on both', () => {
+        const settlement = makeSettlement('Mountains');
+        const [normal, ofTheTerrain] = getMines(settlement);
+        settlement.activateBonus(new UnlockBuildingBonus({ building: CoalMine.name }));
+        expect([normal.unlocked, ofTheTerrain.unlocked]).toEqual([true, true]);
+        expect(normal.size.max.currentValue).toBe(ofTheTerrain.size.max.currentValue);
+        expect(normal.productivity.modifiers.map(({ name }) => name)).toEqual(ofTheTerrain.productivity.modifiers.map(({ name }) => name));
+    });
+    test('a scenario can set the size of each, and their workers', () => {
+        const { settlement } = makeVillage({ terrain: 'Mountains', sizes: { [CoalMine.name]: 2, [Mountains.coalMineId]: 4 }, workers: { [Mountains.coalMineId]: 3 } });
+        expect(getMines(settlement).map(({ size }) => size.currentValue)).toEqual([2, 4]);
+        expect(getMines(settlement).map(({ filledJobs }) => filledJobs.currentValue)).toEqual([0, 3]);
     });
 });

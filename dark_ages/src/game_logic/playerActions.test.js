@@ -252,6 +252,17 @@ describe('rations and the market', () => {
         expectRefused('changeRation', { ...args, settlement: npc, change: -0.1 }, /not yours/);
     });
 
+    test('steps of a ration add up exactly, so that a full ration is full', () => {
+        const args = { settlement: player, resource: Resources.coal };
+        const ration = player.rationsDemanded[player.rationResources.indexOf(Resources.coal)];
+        expectAllowed('changeRation', { ...args, change: -1 });
+        for (let i = 0; i < 10; i++) expectAllowed('changeRation', { ...args, change: 0.1 }); // 0.1 ten times is 0.9999999999999999
+        expect(ration.currentValue).toBe(1);
+        expectRefused('changeRation', { ...args, change: 0.1 }, /full ration/);
+        for (let i = 0; i < 3; i++) expectAllowed('changeRation', { ...args, change: -0.05 });
+        expect(ration.currentValue).toBe(0.85);
+    });
+
     test('buying and selling', () => {
         const args = { settlement: player, resource: Resources.food };
         const { buyProp, desiredSellProp } = player.market.find(Resources.food);
@@ -514,6 +525,15 @@ describe('events', () => {
         expectAllowed('chooseForEvent', { event, choice: 'Send them away' });
         expect(event.appliedChoice.name).toBe('Send them away');
         expectRefused('chooseForEvent', { event, choice: 'Send them away' }, /nothing to choose/);
+    });
+
+    test('read', () => {
+        const event = getEvent(NomadsArrive);
+        expectRefused('readEvent', { event }, /not going on/);
+        event.fire();
+        expectAllowed('readEvent', { event });
+        expect(event.read).toBe(true);
+        expectRefused('readEvent', { event }, /already been read/);
     });
 
     test('a battle has to be finished first', () => {

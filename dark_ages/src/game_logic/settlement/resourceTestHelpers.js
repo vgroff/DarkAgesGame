@@ -158,7 +158,7 @@ export function makeVillage({ terrain = 'NoTerrain', population = 40, sizes = {}
             ));
         }
         if (workers) {
-            settlement.resourceBuildings.forEach(b => b.setNewFilledJobs(workers[b.name] || 0));
+            settlement.resourceBuildings.forEach(b => b.setNewFilledJobs(workers[b.id] || 0));
         }
         return {
             game, settlement, building, storage,

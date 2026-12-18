@@ -7,6 +7,10 @@ import { createGame, createSetup, playGame, RandomPlayer, ReplayPlayer, shortenS
 import { withSeededRandom } from './seededRandom';
 import { inspectVariable, readTooltip } from './tooltip';
 import { findVariable, listVariables, listVisibleVariables, searchPaths } from './variablePaths';
+import { listMoves, prepareMove } from './moves';
+import { GameChecker } from './gameChecker';
+import { CoalMine } from '../game_logic/settlement/building';
+import { Mountains } from '../game_logic/settlement/terrain';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -24,6 +28,22 @@ const makeGame = () => withSeededRandom(1, () => {
 });
 
 describe('paths', () => {
+    test('each of the two coal mines of the Mountains has its own moves and paths', () => withSeededRandom(1, () => {
+        const game = createGame({ scenario: 'testScenario', changes: { playerTerrain: 'Mountains', eventBanUntilDay: 1e6 }, extraResources: {} });
+        const [settlement] = game.settlements;
+        const [normal, ofTheTerrain] = settlement.getBuildings().filter(({ name }) => name === CoalMine.name);
+        normal.unlocked = true;
+        expect(listMoves(game, 'build').map(({ building }) => building)).toEqual(expect.arrayContaining([CoalMine.name, Mountains.coalMineId]));
+        const sizes = () => [normal, ofTheTerrain].map(({ size }) => size.currentValue);
+        const before = sizes();
+        prepareMove(game, { type: 'demolish', building: Mountains.coalMineId }).run();
+        expect(sizes()).toEqual([before[0], before[1] - 1]);
+        expect(findVariable(game, `buildings/${Mountains.coalMineId}/size`).variable).toBe(ofTheTerrain.size);
+        expect(findVariable(game, 'buildings/coal mine/size').variable).toBe(normal.size);
+        const checker = new GameChecker(game, { checkScreens: false });
+        expect(checker.checkNow().filter(({ check }) => check === 'building')).toEqual([]);
+        checker.detach();
+    }));
     test('find Variables, whatever the capitals', () => {
         const game = makeGame();
         const [settlement] = game.settlements;
@@ -70,6 +90,17 @@ describe('text', () => {
         expect(lines[1].join()).toMatch(/Happiness from food/);
         expect(lines[2].length).toBeGreaterThan(lines[1].length);
         expect(lines[2].some(line => line.startsWith('        '))).toBe(true);
+    });
+    test('no tooltip that the player can reach has a line without a name, or the old "scaled by  with" text', () => {
+        const game = makeGame();
+        const bad = [];
+        for (const { path, variable } of listVisibleVariables(game)) {
+            const texts = variable.abridgedExplanations.map(explanation => (typeof explanation === 'string' ? explanation : explanation.text) || '');
+            const unnamed = variable.abridgedExplanations.filter(({ variable: inner }) => inner && inner.name === 'unnamed variable');
+            if (unnamed.length > 0 || texts.some(text => /unnamed|scaled by|\s{2}/.test(text))) bad.push([path, texts]);
+        }
+        expect(bad).toEqual([]);
+        expect(inspectVariable(findVariable(game, 'population size growth').variable)).toMatch(/Multiplied by 1 \+ 0\.75 × health\^1\.5: 0\.00035 × [\d.]+ -> /);
     });
 });
 

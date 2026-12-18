@@ -229,8 +229,9 @@ export class ResourceAllocator {
         }
         this.isSharing = true;
         try {
-            if (!this.rounds) this.makeRounds();
-            for (let pass = 0; pass < maxPasses && this.readInputs(pass >= cautiousAfter); pass++) {
+            for (let pass = 0; pass < maxPasses; pass++) {
+                if (!this.rounds) this.makeRounds(); // Also again if a user was added or removed while sharing out
+                if (!this.readInputs(pass >= cautiousAfter)) break;
                 this.writeShares(shareOut(this.available, this.rounds), indent);
             }
         } finally {

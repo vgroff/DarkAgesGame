@@ -29,7 +29,7 @@ function readSettlement(prefix, settlement) {
     return [
         ...readVariables(prefix, settlement),
         ...settlement.getBuildings().flatMap(building => {
-            const entries = readVariables(`${prefix}buildings/${building.name}/`.toLowerCase(), building);
+            const entries = readVariables(`${prefix}buildings/${building.id}/`.toLowerCase(), building); // The id is the name, unless there are two of a kind
             const otherEntries = readVariables(`${prefix}buildings/${building.displayName}/`, building); // After an upgrade
             return entries.map((entry, i) => ({ ...entry, aliases: [...entry.aliases, otherEntries[i].path, ...otherEntries[i].aliases] }));
         }),

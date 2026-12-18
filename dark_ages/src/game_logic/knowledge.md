@@ -80,6 +80,7 @@ Arguments are the game's own objects, not their names. All actions:
 | `renameSettlement`, `renameCharacter`, `renameFaction` | `settlement`, `character` or `faction`, and `name` |
 | `chooseForEvent` | `event, choice` (the name of one of `getEventChoices(event)`) |
 | `battleMove`, `closeBattleReport` | `event`, and `move` (one of `getBattleMoves(event)`) for the first |
+| `readEvent` | `event` (in the UI, opening its pop-up does this by itself; EventComponent still sets `event.read` directly) |
 
 - After the game is over, and during a battle until its report is closed, only reading messages and the battle actions are allowed
 - Unread messages don't block anything here, though in the UI they cover the screen
@@ -94,7 +95,8 @@ Arguments are the game's own objects, not their names. All actions:
 
 ### Key Properties
 - `this._scenario` — the scenario config object passed to the constructor (or `null`)
-- `this.npcCharacter` — NPC character stored on game instance (for auto-research subscription)
+- `this.npcCharacter` — the first leader of the NPC settlement. After a rebellion there it no longer leads anything
+- NPC auto-research: once a year, the faction of whoever leads the NPC settlement (`settlements[1]`) now buys the cheapest research it can. Not when the player leads it
 - `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`)
 - `this.isGameOver` — boolean; set to `true` when player loses all settlements
 - `this.tradeAgreements` — array of active `TradeAgreement` instances (max 2)
@@ -134,7 +136,7 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 ### `_applyScenario(scenario)`
 Called at the end of the constructor when a scenario is provided. All game systems are fully wired before this runs. Steps (in order):
 
-1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes`; also sets `building.unlocked = true` if size > 0
+1. **Building sizes** — calls `building.forceNewSize(targetSize)` for each entry in `scenario.startingBuildingSizes` (by building id, see `settlement/knowledge.md`); also sets `building.unlocked = true` if size > 0
 2. **Building upgrades** — calls `building.upgrade(resourceStorages, force=true)` sequentially up to the specified upgrade index for each entry in `scenario.startingBuildingUpgrades`
 3. **Starting resources** — sets the amount of each resource in `scenario.startingResources` (not on top of the default). After the upgrades, as those can destroy the old output resource
 4. **Pre-research** — for each name in `scenario.preResearched`, sets `item.researched = true` on the faction tree item and calls `faction.shareResearch()` for its settlements
@@ -165,7 +167,7 @@ Called after `loadGame()`. Order matters:
 Called every tick. Calls `triggerChecks()` of the `globalEvents`.
 
 ### `addGameMessage(message)`
-Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method.
+Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method. `logMessage(message)` only adds it to the log, without a pop-up: for what the player just did, such as goods destroyed by an upgrade.
 
 
 
@@ -449,7 +451,7 @@ Maps culture key → `{ allowed: Religion[], default: Religion }`:
 - `changePrivilegeTentatively(index, change)`: pauses game clock via `forceStopTimer`
 - `confirmPrivilegeChanges()`: applies `TemporaryLegitimacyBonus(-0.05, 5 years)`, unpauses
 - `updatePrivileges()`: calls `member.updateFactionTraits()` for all members
-- `Character.setFaction(faction)`: leaves the old faction (`leaveFaction`), joins the new one (`joinFaction`) with all its settlements, whose income and bankruptcy then belong to the new faction (`Settlement.followFaction()`), and swaps the faction traits. The research of the settlements stays as it was. Nothing in the game changes faction yet
+- `Character.setFaction(faction)`: leaves the old faction (`leaveFaction`), joins the new one (`joinFaction`) with all its settlements, whose income and bankruptcy then belong to the new faction (`Settlement.followFaction()`), and swaps the faction traits. The settlements keep their research, and the new faction learns what only they had (`learnResearchOf`). Nothing in the game changes faction yet
 
 ### `checkTraitsComplete()`
 - Called after every `addTrait` and `removeTrait` on the player character
@@ -474,8 +476,8 @@ Tested in `faction.test.js`.
 - `canResearch(research)`: checks `research.researched`, sequential unlock (previous item in category must be researched), and `getTotalResearch() >= researchCost`
 - `activateResearch(research)`: drains cost proportionally from each settlement's research storage via `oneOffDemand`; marks faction item `researched = true`; then `shareResearch()` for each member settlement
 - `shareResearch(settlement)`: applies the bonuses of everything that the faction has researched and the settlement's own `research` tree doesn't have yet. Used by `activateResearch`, pre-research of scenarios, `Character.addSettlement` (a settlement that joins gets everything) and `joinFaction`
+- `learnResearchOf(settlement)`: the faction learns, for free, the research that only a settlement that joins has (decided 2026-12-18, question 21). `addSettlement` and `joinFaction` call it, and then `shareResearch` for all settlements of the faction, so the others get it too. Nothing is applied twice, as each settlement's own tree remembers what it has
 - After a rebellion the rebels' new faction starts with a copy of the research of the old one (`copyResearchOf`), so the settlement keeps exactly the bonuses it had
-- Research that a settlement has and its new faction doesn't: the settlement keeps the bonuses, and the faction doesn't get it (question for the developer). If the faction researches it later, the settlement doesn't get it twice
 
 ### `FactionResearchComponent`
 - `UIBase` component subscribing to `props.internalTimer` (re-renders each tick)
@@ -547,6 +549,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 ```
 
 - **How long effects last**: a normal bonus ends with the event, or with the event it was chosen in. A `Temporary*Bonus` fades over its own `duration`, also after the event. Population and building size changes are permanent.
+- **Deaths**: use `ChangePopulationBonus.countDeaths(settlement, number)` for how many die, so that the text never says more than there are. A part of a person is always left: the population is never 0, as homelessness is divided by it. (Soldiers killed in battle leave at least 1, see `Army.kill()`.)
 - **Something that isn't a bonus**: for a choice use `onChosen`. For the event itself just do it in `occur()` (see `RatsInStorage`), but prefer a bonus, as that also gives the text for the player.
 - **Only sometimes possible**: override `canFire(settlement)` (see `Blizzard`).
 - **A choice with a chance of success**: `ProbabilisticEventChoice` with `getSkillChance(baseChance, skill)` (see `WolfAttack`).
@@ -611,7 +614,7 @@ Rolls a severity of 1-3 and a success roll, and calculates the damage with Varia
 - `occurrence.harvestSuccess = rollSuccess(0.7)`, shown in the HUD
 - Farm productivity is `0.95 + 0.05 * successToNumber(result, 3)`: 1.15 / 1.0 / 0.9 / 0.75 for major success / success / failure / major failure. The food price changes by the inverse
 - `forceGoodNextHarvest`: the next harvest is a success, but not a major one. For the `goodFirstYearHarvest` scenario field
-- Tells the player about it with `addGameMessage`
+- Tells the player about it with `addGameMessage`, with the same words as the top bar (`successToQualityText()`: Great, Good, Poor, Very poor)
 
 ### Bandit raid and battles (§4.4+4.5)
 
@@ -883,7 +886,7 @@ Used in `hud.js` for Play/Pause/Next Day buttons.
 - Uses `props.game` passed from `App.js` (no longer creates its own `Game` instance)
 - 3-column MUI Grid: SidePanel (xs=2) | HUD+MainUI (xs=8) | Logger (xs=2)
 - **Main content column** (`xs=8`) has `height: 100vh; overflow-y: auto` — its own scroll container so that `position: sticky` children work correctly within it. Has `paddingBottom` to reserve space for the fixed message log + bottom toolbar.
-- **Sticky header block**: a single `position: sticky; top: 0; zIndex: 100` div (with `ref={this._stickyHeaderRef}`) contains the HUD, `WarningBanner`, and back/forward nav buttons — all three stick together at the top when scrolling. `_stickyHeaderRef.current.offsetHeight` is measured on each render and passed as `stickyHeaderHeight` prop to `MainUI` → `SettlementComponent`, so the settlement sticky header always clears the block exactly.
+- **Sticky header block**: a single `position: sticky; top: 0; zIndex: 100` div (with `ref={this._stickyHeaderRef}`) contains the HUD, `WarningBanner` (its warnings and their first-time messages come from `updateWarnings(game)` in `warnings.js`, which the command line calls too), and back/forward nav buttons — all three stick together at the top when scrolling. `_stickyHeaderRef.current.offsetHeight` is measured on each render and passed as `stickyHeaderHeight` prop to `MainUI` → `SettlementComponent`, so the settlement sticky header always clears the block exactly.
 - **`MessageLogPanel` (updated)**: rendered outside the main grid as `position: fixed; bottom: 40px; left: 0; right: 0; zIndex: 190` — always visible just above the App.js bottom toolbar. Shown by default (`showMessageLog` defaults to `true`). Now receives a `logger` prop (the singleton `Logger`) instead of `messageLog`. Subscribes to the logger in `componentDidMount` and reads from `logger.inGameLog` — so the log level selector in `LoggerComponent` directly controls what appears here. Entry format: `{ ts, level, levelName, message, context }`. Day is shown from `entry.context?.day` when present. Entries are colour-coded by level (DEBUG=grey, INFO=default, WARN=dark yellow, ERROR=red).
 - `setSelected(selected)`: pushes to `_navHistory`, truncates forward history, updates `this.state.selected`; also clears `showResearch` state
 - Shows `GameMessage` modal when `game.gameMessages.length > 0`

@@ -180,7 +180,7 @@ describe('trading tab', () => {
         openTab('Trading');
         expect(button('Buy').disabled).toBe(true);
         expect(button('Sell').disabled).toBe(false);
-        expect(screen.getAllByText(/buying % of/i).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/purchases of .* per inhabitant per day/i).length).toBeGreaterThan(0);
         fireEvent.mouseOver(button('Buy').parentElement);
         expect(await screen.findByText(/You can't buy while you are bankrupt/)).toBeInTheDocument();
     });

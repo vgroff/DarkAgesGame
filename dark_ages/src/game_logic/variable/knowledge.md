@@ -288,6 +288,8 @@ if offset: x = x - offset
 scaledValue = bias + scale × x^exponent
 ```
 
+**Tooltip text** of `scaledAddition` and `scaledMultiplication` is the formula (`describeScaling()`), e.g. "Multiplied by 1 + 0.75 × health^1.5: 0.00035 × 1.863 -> 0.000652", rounded to the `displayRound` of the Variable that it modifies. A `roundTo` modifier without a Variable or name gets the name "decimals". Give every other modifier whose Variable is created inline a `name`, or its tooltip line says "unnamed variable" (`inspect.test.js` checks the tooltips that the player can reach).
+
 **`invLogit` formula** (S-curve, domain 0..1 → range 0..1):
 ```
 r = -ln(2) / ln(variable.currentValue)   // variable is the midpoint

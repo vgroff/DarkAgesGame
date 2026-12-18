@@ -158,11 +158,13 @@ export class SettlementComponent extends UIBase {
                 <Grid container spacing={3} justifyContent="center" alignItems="center" style={{textAlign:"center"}}>
                     {s.getBuildings().filter(b => b.unlocked).map((building, i) => {
                         const isResourceBuilding = building instanceof ResourceBuilding;
-                        return <Grid item xs={4} key={building.name} style={{alignItems:"center", justifyContent:"center"}}>
+                        return <Grid item xs={4} key={building.id} style={{alignItems:"center", justifyContent:"center"}}>
                             <BuildingComponent building={building}
                                 isPlayerOwned={isPlayer}
                                 buildText={building.getBuildText(s.resourceStorages)}
                                 upgradeText={building.getUpgradeText(s.resourceStorages)}
+                                downgradeText={building.getDowngradeText(s.resourceStorages)}
+                                demolishText={building.getDemolishText(s.resourceStorages)}
                                 canBuild={this.can('build', { building })}
                                 canDemolish={this.can('demolish', { building })}
                                 addToBuildingSize={(e, direction) => this.do(direction > 0 ? 'build' : 'demolish', { building })}

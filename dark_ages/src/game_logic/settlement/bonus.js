@@ -1,6 +1,17 @@
 import { VariableModifier, Variable, multiplication, addition, division, subtraction } from "../UIUtils";
 import { describeChange } from "../utils";
 
+/**
+ * Within a Variable all additions come before all multiplications (see variable/modifier.js). So an amount that is added
+ * is then scaled by every multiplier of that Variable, and the text of the effect says so.
+ */
+export const BEFORE_MULTIPLIERS = "(before multipliers)";
+
+/** The text of a modifier: a percentage for a multiplication, else an amount that the multipliers still scale */
+function describeModifier(what, amount, type) {
+    return type === multiplication ? describeChange(what, amount) : `${describeChange(what, amount, false)} ${BEFORE_MULTIPLIERS}`;
+}
+
 /** Add a new modifier to a variable. Returns a function that removes it again. */
 export function addModifier(variable, modifierProps) {
     const modifier = new VariableModifier(modifierProps);
@@ -137,7 +148,7 @@ export class SimpleSettlementModifier extends SettlementBonus {
     }
     getEffectText() {
         const amount = this.amount instanceof Variable ? this.amount.currentValue : this.amount;
-        return describeChange(this.variableHumanReadable || this.variableAccessor, amount, this.type === multiplication);
+        return describeModifier(this.variableHumanReadable || this.variableAccessor, amount, this.type);
     }
 };
 
@@ -231,7 +242,7 @@ export class SpecificBuildingMaxSizeBonus extends SettlementBonus {
     }
 };
 
-/** Permanent change */
+/** Permanent change of one building: `building` is its id, which is its name unless the settlement has two of the kind */
 export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
     constructor(props) {
         super(props);
@@ -240,7 +251,7 @@ export class SpecificBuildingChangeSizeBonus extends SettlementBonus {
         this.amount = props.amount;
     }
     apply(settlement) {
-        let building = settlement.getBuildingByName(this.buildingName);
+        let building = settlement.getBuildingById(this.buildingName); // One building, not all of its kind
         building.forceNewSize(Math.max(0, building.size.currentValue + this.amount));
     }
     getEffectText() {
@@ -281,9 +292,9 @@ export class UnlockBuildingUpgradeBonus extends SettlementBonus {
         this.name = props.name || `${props.upgrade}`;
     }
     apply(settlement) {
-        let building = settlement.resourceBuildings.find(building => building.name === this.buildingName)
-        let upgrade = building.upgrades.find(upgrade => upgrade.name === this.upgradeName)
-        upgrade.unlocked = true;
+        for (const building of settlement.resourceBuildings.filter(building => building.name === this.buildingName)) {
+            building.upgrades.find(upgrade => upgrade.name === this.upgradeName).unlocked = true;
+        }
     }
     getEffectText() {
         return `Unlock building upgrade ${this.upgradeName}`;
@@ -313,11 +324,12 @@ export class AddNewBuildingBonus extends SettlementBonus {
         super(props);
         this.buildingType = props.buildingType;
         this.name = props.name || `Add ${this.buildingType.name} to the settlement`;
+        this.id = props.id; // Needed if the settlement already has one of this kind
         this.size = props.size || 0;
         this.unlocked = props.unlocked || false;
     }
     apply(settlement) {
-        settlement.addBuilding(new this.buildingType({startingSize: this.size, unlocked: this.unlocked, productivityModifiers: [], resourceStorages: settlement.resourceStorages}));
+        settlement.addBuilding(new this.buildingType({id: this.id, startingSize: this.size, unlocked: this.unlocked, productivityModifiers: [], resourceStorages: settlement.resourceStorages}));
     }
     getEffectText() {
         return `Add ${this.buildingType.name} size ${this.size} to the settlement`;
@@ -345,7 +357,7 @@ export class TemporaryModifierBonus extends SettlementBonus {
     }
     getEffectText() {
         const name = this.variableHumanReadable || this.variableAccessor;
-        return `${describeChange(name, this.amount, this.type === multiplication)} for up to ${this.duration} days`;
+        return `${describeModifier(name, this.amount, this.type)} for up to ${this.duration} days`;
     }
 };
 
@@ -384,7 +396,16 @@ export class ChangePopulationBonus extends SettlementBonus {
     apply(settlement) {
         // To the base value: the current value already has the growth of today, which would then be counted twice
         const population = settlement.populationSizeInternal;
-        population.setNewBaseValue(population.baseValue + this.amount, this.name);
+        const change = Math.max(this.amount, -ChangePopulationBonus.countDeaths(settlement, -this.amount));
+        population.setNewBaseValue(population.baseValue + change, this.name);
+    }
+    /**
+     * How many of `number` people can die: never more than there are. A part of a person is always left, so the
+     * population never gets to 0, which homelessness is divided by. `alreadyDead` died earlier in the same event.
+     */
+    static countDeaths(settlement, number, alreadyDead = 0) {
+        const canDie = Math.ceil(settlement.populationSizeInternal.baseValue) - 1;
+        return Math.max(0, Math.min(number, canDie - alreadyDead));
     }
     getEffectText() {
         return describeChange('population of the settlement', this.amount, false);
@@ -415,7 +436,7 @@ export class SimpleCharacterModifier extends CharacterBonus {
         return addModifier(character[this.variableAccessor], {startingValue: this.amount, name: this.name, type: this.type});
     }
     getEffectText() {
-        return describeChange(this.variableHumanReadable || this.variableAccessor, this.amount, this.type === multiplication);
+        return describeModifier(this.variableHumanReadable || this.variableAccessor, this.amount, this.type);
     }
 };
 
@@ -461,7 +482,7 @@ export class TemporaryCharacterBonus extends CharacterBonus {
         // No undo function, it removes itself after the full duration
     }
     getEffectText() {
-        return `${describeChange(this.variableAccessor, this.amount, this.type === multiplication)} for up to ${this.duration} days`;
+        return `${describeModifier(this.variableAccessor, this.amount, this.type)} for up to ${this.duration} days`;
     }
 };
 

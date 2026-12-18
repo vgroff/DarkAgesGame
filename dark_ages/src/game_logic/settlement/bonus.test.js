@@ -154,7 +154,8 @@ const PERMANENT_BONUSES = [
     ['ChangePopulationBonus', { amount: -3 }, s => s.populationSizeInternal.currentValue, -3],
     ['UnlockBuildingBonus', { building: CoalMine.name }, s => Number(building(s, CoalMine).unlocked), 1],
     ['UnlockBuildingUpgradeBonus', { building: Housing.name, upgrade: Housing.woodenHuts }, s => Number(building(s, Housing).upgrades[0].unlocked), 1],
-    ['AddNewBuildingBonus', { buildingType: BogIronPit, size: 1 }, s => s.resourceBuildings.filter(b => b.name === BogIronPit.name).length, 1],
+    // An id, as the terrain may have one already
+    ['AddNewBuildingBonus', { buildingType: BogIronPit, id: 'second bog iron pit', size: 1 }, s => s.resourceBuildings.filter(b => b.name === BogIronPit.name).length, 1],
 ];
 
 test.each(PERMANENT_BONUSES)('%s is permanent, on both settlements', (className, props, getNumber, change) => {
@@ -179,12 +180,12 @@ test('ChangePopulationBonus changes the population without counting the growth o
 test('every bonus class is tested above', () => {
     const tested = [REVERSIBLE_SETTLEMENT_BONUSES, CHARACTER_BONUSES, TEMPORARY_SETTLEMENT_BONUSES, TEMPORARY_CHARACTER_BONUSES, PERMANENT_BONUSES]
         .flat().map(([className]) => className).concat('ChangePriceBonus');
-    const notEffects = ['addModifier', 'Bonus', 'SettlementBonus', 'CharacterBonus', 'ActiveBonuses'];
+    const notEffects = ['addModifier', 'Bonus', 'SettlementBonus', 'CharacterBonus', 'ActiveBonuses', 'BEFORE_MULTIPLIERS'];
     expect(tested.concat(notEffects).sort()).toEqual(Object.keys(bonuses).sort());
 });
 
 test('one bonus affects every building with that name', () => {
-    settlements[0].activateBonus(new bonuses.AddNewBuildingBonus({ buildingType: CoalMine }));
+    settlements[0].activateBonus(new bonuses.AddNewBuildingBonus({ buildingType: CoalMine, id: 'second coal mine' }));
     const mines = settlements[0].resourceBuildings.filter(b => b.name === CoalMine.name);
     expect(mines).toHaveLength(2);
     const before = mines.map(mine => mine.size.max.currentValue);

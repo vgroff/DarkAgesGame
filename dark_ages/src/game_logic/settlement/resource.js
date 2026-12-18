@@ -35,7 +35,7 @@ export class ResourceStorage {
         let zero = new Variable({name: 'zero', startingValue: 0});
         this.totalStorage = new Variable({name: `${this.resource.name} storage`, startingValue: 0, type:addition,
             modifiers: [
-                new VariableModifier({startingValue: this.resource.storageMultiplier, type: addition, modifiers: [
+                new VariableModifier({name: "space in the storage buildings", startingValue: this.resource.storageMultiplier, type: addition, modifiers: [
                 new VariableModifier({type: multiplication, variable: this.size})
             ]})
         ]});

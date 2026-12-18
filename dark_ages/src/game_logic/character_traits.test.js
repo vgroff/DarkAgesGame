@@ -62,7 +62,8 @@ function checkEffects(leader, effects) {
         const text = effect.getEffectText();
         // [text] is only there to see which one failed
         expect([text, Math.sign(variable.currentValue - before)]).toEqual([text, isImprovement ? 1 : -1]);
-        const [, word, size] = text.match(/^(Increase|Decrease) .* by ([\d.]+)%?$/);
+        const [, word, size] = text.match(/^(Increase|Decrease) .* by ([\d.]+)%?( \(before multipliers\))?$/);
+        expect([text, text.includes('before multipliers')]).toEqual([text, type !== multiplication]);
         expect([text, word]).toEqual([text, isImprovement ? 'Increase' : 'Decrease']);
         const number = (word === 'Decrease' ? -1 : 1) * size;
         const change = type === addition ? variable.currentValue - before : (variable.currentValue / before - 1) * 100;
