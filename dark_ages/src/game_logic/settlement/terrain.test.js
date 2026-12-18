@@ -84,6 +84,12 @@ describe('the two coal mines of the Mountains', () => {
         expect(mines.map(({ size }) => size.currentValue)).toEqual([0, 1]);
         mines.forEach(mine => expect(settlement.getBuildingById(mine.id)).toBe(mine));
     });
+    test('the terrain\'s one is called "Mountain coal mine" on the screen, also its production (open question 33)', () => {
+        const [normal, ofTheTerrain] = getMines(makeSettlement('Mountains'));
+        expect([normal.displayName, ofTheTerrain.displayName]).toEqual([CoalMine.name, 'Mountain coal mine']);
+        expect(ofTheTerrain.totalProduction.name).toBe('Mountain coal mine production');
+        expect(new Mountains().bonuses[0].getEffectText()).toBe('Add Mountain coal mine size 1 to the settlement');
+    });
     test('a building whose id is already there is refused', () => {
         const settlement = makeSettlement('Mountains');
         expect(() => settlement.addBuilding(new CoalMine({ resourceStorages: settlement.resourceStorages, productivityModifiers: [] }))).toThrow(/already/);

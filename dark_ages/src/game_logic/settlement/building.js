@@ -489,6 +489,7 @@ export class BuildingComponent extends UIBase {
             // Coal / fire
             'Charcoal kiln': '🔥',
             'Coal mine': '🔥',
+            'Mountain coal mine': '🔥',
             'Coal pit': '🔥',
             'Peat bog': '🔥',
             // Drinks

@@ -327,14 +327,15 @@ export class AddNewBuildingBonus extends SettlementBonus {
         this.buildingType = props.buildingType;
         this.name = props.name || `Add ${this.buildingType.name} to the settlement`;
         this.id = props.id; // Needed if the settlement already has one of this kind
+        this.displayName = props.displayName; // What the player sees, if not the name of the kind
         this.size = props.size || 0;
         this.unlocked = props.unlocked || false;
     }
     apply(settlement) {
-        settlement.addBuilding(new this.buildingType({id: this.id, startingSize: this.size, unlocked: this.unlocked, productivityModifiers: [], resourceStorages: settlement.resourceStorages}));
+        settlement.addBuilding(new this.buildingType({id: this.id, ...(this.displayName ? {displayName: this.displayName} : {}), startingSize: this.size, unlocked: this.unlocked, productivityModifiers: [], resourceStorages: settlement.resourceStorages}));
     }
     getEffectText() {
-        return `Add ${this.buildingType.name} size ${this.size} to the settlement`;
+        return `Add ${this.displayName || this.buildingType.name} size ${this.size} to the settlement`;
     }
 };
 
