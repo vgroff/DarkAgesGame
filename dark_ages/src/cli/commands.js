@@ -11,7 +11,7 @@ import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
 import { elementToText, inspectVariable } from '../playtest/tooltip';
 import { findVariable, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
-import { findOption, readNumber, simplify, splitNumber } from './names';
+import { findOption, readListNumber, readNumber, simplify, splitNumber } from './names';
 import {
     getActiveEvents, getPlayerSettlement, showArmy, showBuildings, showCharacter, showEvent, showMarket, showMessageLog,
     showNeighbours, showResearch, showSettlementHeader, showStatus, showTopBar, showTutorial, showUnread,
@@ -66,6 +66,21 @@ export const ACTIONS = {
             if (change === 0) throw new CliError('That is already the number of workers');
             return [{ type: change > 0 ? 'addWorkers' : 'removeWorkers', building, amount: Math.abs(change) }];
         },
+        // The game moves as many people as it can, which can be fewer than asked: say how many it were
+        report: (game, [{ type, building: id, amount }]) => {
+            const settlement = settlementOf(game);
+            const building = settlement.getBuildingById(id);
+            const before = building.filledJobs.currentValue;
+            return () => {
+                const after = building.filledJobs.currentValue;
+                const now = `${titleCase(building.displayName)} has ${after}/${building.totalJobs.currentValue} workers now.`;
+                const moved = Math.abs(after - before);
+                if (moved === amount) return `Done. ${now}`;
+                const why = type === 'removeWorkers' ? `only ${before} worked there`
+                    : settlement.unemployed.currentValue <= 0 ? 'nobody else was unemployed' : 'there were no more empty jobs';
+                return `Only ${moved} of the ${amount} people could be ${type === 'addWorkers' ? 'put to work' : 'taken away'}, as ${why}. ${now}`;
+            };
+        },
     },
     'auto-assign': {
         usage: 'auto-assign on|off',
@@ -90,13 +105,24 @@ export const ACTIONS = {
         },
     },
     ...Object.fromEntries(['buy', 'sell'].map(type => [type, {
-        usage: `${type} <good> <amount>`,
+        usage: `${type} <good> <amount>, or: ${type} <good> 0`,
         help: `${titleCase(type)} more on the market each day, per inhabitant (one click of the ${titleCase(type)} button is 0.01). `
-            + (type === 'buy' ? 'Buying more first sells less, if you sell this.' : 'Selling more first buys less, if you buy this.'),
+            + (type === 'buy' ? 'Buying more first sells less, if you sell this. ' : 'Selling more first buys less, if you buy this. ')
+            + `"${type} <good> 0" stops ${type === 'buy' ? 'buying' : 'selling'} it.`,
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words);
-            const resource = findOption(name, resourceOptions(settlementOf(game).market.marketResources.map(({ resource }) => resource)), 'good on the market');
-            return [{ type, resource, amount: readNumber(number, 'The amount').value }];
+            const { market } = settlementOf(game);
+            const resource = findOption(name, resourceOptions(market.marketResources.map(({ resource }) => resource)), 'good on the market');
+            const { value } = readNumber(number, 'The amount');
+            const verb = type === 'buy' ? 'buying' : 'selling';
+            if (value < 0) throw new CliError(`The amount has to be above 0. To stop ${verb}, type: ${type} ${resource} 0`);
+            if (value > 0) return [{ type, resource, amount: value }];
+            // 0: the other button takes it down to 0, as buying first sells less and the other way round. The base value
+            // counts, as the game's market does: while you are bankrupt what you buy is 0, but it comes back later.
+            const marketResource = market.marketResources.find(({ resource: { name } }) => name === resource);
+            const current = (type === 'buy' ? marketResource.buyProp : marketResource.desiredSellProp).baseValue;
+            if (current === 0) throw new CliError(`You aren't ${verb} ${resource}`);
+            return [{ type: type === 'buy' ? 'sell' : 'buy', resource, amount: current }];
         },
     }])),
     trade: {
@@ -113,7 +139,10 @@ export const ACTIONS = {
     'cancel-trade': {
         usage: 'cancel-trade <number>',
         help: 'End one of your trade agreements, by its number in "neighbours"',
-        toMoves: (game, [number]) => [{ type: 'cancelTrade', index: readNumber(number, 'The number of the agreement').value - 1 }],
+        toMoves: (game, [number]) => {
+            if (game.tradeAgreements.length === 0) throw new CliError('You have no trade agreements');
+            return [{ type: 'cancelTrade', index: readListNumber(number, 'The number of the agreement', game.tradeAgreements.length) }];
+        },
     },
     ...Object.fromEntries([['arm', 'Make people soldiers, with weapons from the stock'], ['disarm', 'Make soldiers civilians again, and put their weapons back']].map(([type, help]) => [type, {
         usage: `${type} <kind of soldier> [N]`, help,
@@ -179,7 +208,7 @@ export const ACTIONS = {
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words);
             const event = pickEvent(game, name ? [name] : [], other => getEventChoices(other).length > 0);
-            const index = readNumber(number, 'The number of the choice').value - 1;
+            const index = readListNumber(number, 'The number of the choice', getEventChoices(event).length);
             return [...(event.read ? [] : [{ type: 'readEvent', event: event.name }]), { type: 'chooseForEvent', event: event.name, index }];
         },
     },
@@ -248,10 +277,10 @@ function inspect(game, text, { depth = 1, list = false }) {
     if (list || !text) {
         return `What is on screen, and in the tooltips (anything else can be found as well, try a word):\n${listVisibleVariables(game).map(({ path }) => `  ${path}`).join('\n')}`;
     }
-    let found = findVariable(game, text);
+    // Your own settlement first: the others start with their name
+    const others = game.settlements.slice(1).map(({ name }) => `${name.toLowerCase()}/`);
+    let found = findVariable(game, text) || findByShownName(game, text, others);
     if (!found) {
-        // Your own settlement first: the others start with their name
-        const others = game.settlements.slice(1).map(({ name }) => `${name.toLowerCase()}/`);
         const allPaths = searchPaths(game, text);
         const ownPaths = allPaths.filter(path => !others.some(prefix => path.startsWith(prefix)));
         const preferred = ownPaths.length > 0 ? ownPaths : allPaths;
@@ -266,6 +295,20 @@ function inspect(game, text, { depth = 1, list = false }) {
         found = findVariable(game, paths.find(path => simplify(path.split('/').pop()) === simplify(text)) || paths[0]);
     }
     return `${found.path}\n${inspectVariable(found.variable, { depth: Number(depth) })}`;
+}
+
+/**
+ * The number on screen (or in a tooltip) of your settlement whose name is what was typed, or starts with it if only one
+ * does: "food ration" is "Food ration (% of ideal)", not "Actual food ration".
+ */
+function findByShownName(game, text, others) {
+    const typed = simplify(text);
+    const own = listVisibleVariables(game).filter(({ path }) => !others.some(prefix => path.startsWith(prefix)));
+    for (const test of [name => name === typed, name => name.startsWith(typed)]) {
+        const found = own.filter(({ variable }) => test(simplify(variable.name)));
+        if (found.length === 1) return found[0];
+    }
+    return null;
 }
 
 /** Events aren't Variables, but some have a tooltip on screen, like "Harvest this year" in the top bar */
@@ -349,8 +392,9 @@ function listOptions(session, filter) {
         else lines.no.push(`  ${command}: ${prepared.reason}`);
     }
     const reason = session.whyNotAdvance();
+    const showAdvance = !filter || 'advance'.includes(simplify(filter));
     return [
-        reason ? `advance: ${reason}` : 'advance: yes',
+        ...(showAdvance ? [reason ? `advance: ${reason}` : 'advance: yes'] : []),
         `You can:\n${lines.yes.join('\n') || '  nothing'}`,
         `You can't:\n${lines.no.join('\n') || '  -'}`,
         'Trade agreements: see "neighbours" and "help trade". Names: "help rename".',

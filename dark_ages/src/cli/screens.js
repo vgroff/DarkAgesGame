@@ -8,7 +8,7 @@ import { RaidReport, TributeReport } from '../game_logic/events/RaidReport';
 import { LEADER_PRESETS } from '../game_logic/character';
 import { CharacterComponent } from '../game_logic/characterUI';
 import HUD from '../game_logic/hud';
-import { canMake, getEventChoices, getTradeGoods, playerActions } from '../game_logic/playerActions';
+import { canMake, getBattleMoves, getEventChoices, getTradeGoods, playerActions } from '../game_logic/playerActions';
 import { BuildingComponent, ResourceBuilding, Roads } from '../game_logic/settlement/building';
 import { MarketResourceComponent } from '../game_logic/settlement/market';
 import { MilitaryComponent } from '../game_logic/settlement/militaryUI';
@@ -25,9 +25,14 @@ import { elementToText, showVariable } from '../playtest/tooltip';
  * @returns {{ text: string, tooltips: string[], buttons: { label: string, disabled: boolean }[] }}
  */
 export function readScreen(Component, props) {
+    return readElement(React.createElement(Component, props));
+}
+
+/** The same as readScreen, for elements that are made already */
+export function readElement(element) {
     const tooltips = [];
     const buttons = [];
-    const text = elementToText(React.createElement(Component, props), {
+    const text = elementToText(element, {
         onTooltip: content => tooltips.push(elementToText(content).trim()),
         onButton: (label, { disabled }) => buttons.push({ label, disabled: Boolean(disabled) }),
         blocksOnOwnLines: true,
@@ -91,18 +96,26 @@ function getBuildingProps(game, settlement, building) {
     };
 }
 
-/** One line per building: what its card shows, and its size */
+/**
+ * One line per building: what its card shows, then its own production and its size, which are in the card's tooltip.
+ * The card shows the daily change of the whole stock of its good, the same for all buildings that make it.
+ */
 function showBuildingLine(game, settlement, building) {
     const { text } = readScreen(BuildingComponent, getBuildingProps(game, settlement, building));
     const card = inLine(text, ' · ').replace(/^\W+/u, ''); // Without the icon
-    return `${card} · ${showVariable(building.size)}`;
+    // Without the Variable's name, which is that of the first kind of building: "Mud Huts production" for Wooden Huts
+    const production = building instanceof ResourceBuilding ? [`own production: ${showVariable(building.totalProduction, { showName: false })}`] : [];
+    return [card, ...production, showVariable(building.size)].join(' · ');
 }
+
+/** The name to type for a building, where it isn't its name: the Mountains have a second coal mine */
+const typedName = building => (building.id !== building.name ? ` (type: ${building.id})` : '');
 
 export function showBuildings(game, settlement, { details = false } = {}) {
     return settlement.getBuildings().filter(building => building.unlocked).map(building => {
         if (!details) return showBuildingLine(game, settlement, building);
         const { tooltips } = readScreen(BuildingComponent, getBuildingProps(game, settlement, building));
-        const lines = [`${titleCase(building.displayName)} (${building.id})`, indent(tidy(tooltips[0] || ''))];
+        const lines = [`${titleCase(building.displayName)}${typedName(building)}`, indent(tidy(tooltips[0] || ''))];
         lines.push(`  Build: ${inLine(building.getBuildText(settlement.resourceStorages).join('\n'), ', ')}`);
         const upgradeText = building.getUpgradeText(settlement.resourceStorages);
         lines.push(`  Upgrade: ${upgradeText.length > 0 ? inLine(upgradeText.join('\n'), ', ') : 'no further upgrade'}`);
@@ -211,8 +224,11 @@ export function showResearch(game) {
 export function showEvent(game, event) {
     const { battle, tributePaid, raidSummary } = event.occurrence;
     if (battle) {
-        return `Battle: ${event.name}\n${tidy(readScreen(BattleUI, { game, event, onChange: () => {} }).text)}\n`
-            + (battle.ended ? 'The battle is over. Close the report with: battle close' : 'Your move: battle <move>');
+        // The title and contents of the pop-up, without its frame, which also says "drag · resize from corner"
+        const { title, children } = BattleUI({ game, event, onChange: () => {} }).props;
+        return `${title}\n${readElement(children).text}\n`
+            + (battle.ended ? 'The battle is over. Close the report with: battle close'
+                : `Your move (the buttons of the pop-up): ${getBattleMoves(event).map(move => `battle ${move.replace('_', ' ')}`).join(', ')}`);
     }
     const lines = [`Event: ${event.name}${event.read ? '' : ' (new)'}`, ...event.getText().map(line => indent(String(line)))];
     const choices = getEventChoices(event);
@@ -250,7 +266,7 @@ export function showStatus(game) {
         showTopBar(game),
         showSettlementHeader(settlement),
         showPopulation(settlement),
-        section('Buildings (workers/jobs, what they add to the stock each day, size):', showBuildings(game, settlement)),
+        section('Buildings (workers/jobs, the daily change of the whole stock of their good, their own production, size):', showBuildings(game, settlement)),
         section('Rations:', showRations(game, settlement) || 'none'),
         section('Stock:', showStock(settlement)),
         section('Market:', showMarket(game, settlement)),
