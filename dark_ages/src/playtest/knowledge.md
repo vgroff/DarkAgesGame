@@ -28,7 +28,7 @@ Severities: `error` should never happen, `warning` probably shouldn't, `text` me
   - the new day starts with what the evening before promised
   - goods and money only change by what is produced, used, traded, or one-off; overflow is sold up to the trade limit and the rest is lost
   - an action costs what its text says. If refused it changes nothing, if allowed it changes something.
-- `effectChecks.js`: effects of traits, research and events are as big and last as long as their text says, and are mentioned at all
+- `effectChecks.js`: effects of traits, research and events are as big and last as long as their text says, and are mentioned at all. An amount "(before multipliers)" is measured at its own place among the modifiers of the Variable, a percentage on the total
 - The check that an allowed action changes something (`changeChecks.js` `readOtherState`) also looks at unread messages, which events are read, and names, for the read and rename actions.
 - `textChecks.js`: every screen, tooltip and event text, for `undefined`, `NaN`, `[object Object]` and impossible chances
 - `knownProblems.js`: **problems that were looked at already**. They are still found, but marked. Remove an entry once it is fixed. Don't add one to get a test to pass without working out what it is.

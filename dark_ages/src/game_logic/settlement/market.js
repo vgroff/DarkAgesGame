@@ -49,8 +49,8 @@ export class Market {
             if (!(resource.name in this.idealPrices)) {
                 throw Error("need all resources")
             }
-            let desiredSellProp = new Variable({name: `desired selling % of ${resource.name}`, startingValue: 0, min: zero, max: this.marketAmountFactor});
-            let buyProp = new Variable({name: `buying % of ${resource.name}`, startingValue: 0, min: zero,  max: this.marketAmountFactor,
+            let desiredSellProp = new Variable({name: `wanted sales of ${resource.name} per inhabitant per day`, startingValue: 0, min: zero, max: this.marketAmountFactor});
+            let buyProp = new Variable({name: `purchases of ${resource.name} per inhabitant per day`, startingValue: 0, min: zero,  max: this.marketAmountFactor,
                 modifiers: [new VariableModifier({variable: props.bankrupt, type:scaledMultiplication, bias:1,scale:-1})]
             });
             let desiredSellAmount = new Variable({name: `total selling of ${resource.name}`, startingValue: 0, modifiers: [
@@ -76,7 +76,7 @@ export class Market {
             ]});
             let actualSellPropProp = resourceStorage.addDemand(`market`, desiredSellAmount, usePriority.market).proportion;
             resourceStorage.addSupply(buyAmount, true);
-            let actualSellProp = new Variable({name: `actual selling % amount of ${resource.name}`, startingValue: 0, modifiers: [
+            let actualSellProp = new Variable({name: `actual sales of ${resource.name} per inhabitant per day`, startingValue: 0, modifiers: [
                 new VariableModifier({variable: desiredSellProp, type: addition}),
                 new VariableModifier({variable: actualSellPropProp, type: multiplication}),
             ]});
@@ -173,7 +173,10 @@ export class Market {
     /** @param amount per inhabitant per day */
     changeTrade(marketResource, direction, amount) {
         const { variable, sign } = this.getTradeVariable(marketResource, direction);
-        variable.setNewBaseValue(variable.baseValue + sign * amount, 'set by player');
+        const wanted = variable.baseValue + sign * amount;
+        // The Variable keeps it within its maximum by itself, but only the tooltip can tell the player
+        const isTooMuch = wanted > variable.max.currentValue;
+        variable.setNewBaseValue(wanted, isTooMuch ? ['set by player', { text: 'but at most the', variable: variable.max, textPriority: true }] : 'set by player');
     }
     /** Whether you can't buy (direction 1) or sell (direction -1) any more of it */
     isAtLimit(marketResource, direction) {
@@ -222,12 +225,12 @@ export class MarketResourceComponent extends UIBase {
                 </span>
             )}
             {selling && <span>
-                <VariableComponent variable={mr.desiredSellProp} description="Proportion of population output you want to sell each day." /><br/>
-                <VariableComponent variable={mr.actualSellProp} description="Actual proportion sold (may be less if storage is low)." /><br/>
+                <VariableComponent variable={mr.desiredSellProp} description="How much you want to sell each day, per inhabitant. At most the market amount factor." /><br/>
+                <VariableComponent variable={mr.actualSellProp} description="How much is really sold each day, per inhabitant (less if there is not enough in storage)." /><br/>
                 <VariableComponent variable={mr.actualSellAmount} description="Actual units sold per day." /><br/>
             </span>}
             {buying && <span>
-                <VariableComponent variable={mr.buyProp} showMax={true} description="Proportion of population output you want to buy each day. Nothing is bought while you are bankrupt." /><br/>
+                <VariableComponent variable={mr.buyProp} showMax={true} description="How much you want to buy each day, per inhabitant. At most the market amount factor. Nothing is bought while you are bankrupt." /><br/>
                 <VariableComponent variable={mr.buyAmount} description="Units bought per day: only what fits in the storage." /><br/>
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}

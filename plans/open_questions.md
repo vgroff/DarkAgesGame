@@ -70,9 +70,11 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
     *Suggestion: keep the maths, and change the texts to say what they really do, e.g. "-0.08 before other effects". Or should additions always come before multiplications, whatever their order?*
     - I'm confused, I thought there was a priority system? If the maths is right then yeah, just adjust in tooltip
     **→ There is a priority system, and it is what does this: within a Variable, all additions come first, then all multiplications. So a fire's -0.08 happiness is added, and then multiplied by everything that multiplies happiness, which made it -0.065. The maths is right in that sense. I'll find out exactly why the legitimacy trait's -8% gives -2% before changing any text, as that one is a multiplication itself; if it turns out to be a bug, I'll fix that instead. The texts will then say how big the effect is after the rest, or that it is scaled by the rest.**
+    **→ Done. The -2% was not a bug: the legitimacy bonus of the difficulty (+2 in the random games, +0.05 on Easy) is added after all other effects, on purpose (`customPriority` 50, like the other difficulty bonuses), so that the multipliers of traits don't scale it. Legitimacy was (0.1 + 0.6 privileges) × 0.95 elected kings = 0.665, + 2 = 2.665. With the peasant upbringing: 0.665 × 0.92 = 0.612, + 2 = 2.612, which is 2.0% less. Texts of amounts that are added now end in "(before multipliers)", e.g. "Decrease happiness by 0.08 (before multipliers) for up to 18 days"; percentages are unchanged. The difficulty bonus is called "difficulty bonus (after all other effects)" in the tooltip.**
 19. **Goods lost without a word.** A downgrade destroyed 281 iron tools, and disarming soldiers into full storage lost their bows (that last one is now sold, question 12). Neither text says so.
     *Suggestion: say it in the text of the button and in the message log, with the amount.* - sure
     **→ Will do.**
+    **→ Done. Upgrade and Downgrade say "Destroys the stock of iron tools: 281, less what is used today" (the exact amount is only known afterwards), and the message log then says "Downgrading the Blacksmith (Iron) of Village 1 destroyed 279.5 iron tools", without a pop-up. Demolishing a storage says which goods no longer fit, and that they are sold as overflow up to the trade limit at the end of the day and the rest is lost. I found no other goods that disappear without a text: overflow is shown in red, rats and bandits have their own texts.**
 20. **Research can unlock a building that your terrain doesn't have**, such as the coal pit.
     *Suggestion: the same as question 5: the text says so.* - sure
     **→ Already done with question 5: research that does nothing for your settlements says so in its text.**
@@ -82,6 +84,7 @@ To go through together at the end. Each has a suggestion, so "yes" is enough of 
 21. **Research that only a settlement has, when it joins a faction** (question 6). It now stays on the settlement: the faction doesn't learn it, and if the faction researches it later, it isn't applied twice.
     *Suggestion: the faction learns it for free.* - sure
     **→ Will do.**
+    **→ Done: the faction learns it for free, and its other settlements get it too. Each settlement remembers what it has, so nothing is applied twice.**
 22. **Research has no market price, so how much is it worth in a trade?** For now, like other goods: the ideal price of the library's output, times the market's buy or sell factor.
     *Suggestion: fine as it is.* - agreed
     **→ OK.**
@@ -148,3 +151,25 @@ Summary of the play test: `plans/playtesting/round1/results.md`.
     *Suggestion: look at it again after 39, with the AI and testers.*
 44. **Hidden inputs**: the tavern needs beer and food, the brewery food, and nothing says so before you build.
     *Suggestion: the build and research texts list the inputs per worker. (A text change: I'll do it unless you say no.)*
+
+## New, from building answers 18, 19 and 21 (18 December, night)
+
+45. **The -8% legitimacy trait gave -2%** because of the difficulty bonus: legitimacy = (0.1 + 0.6 privileges) × 0.95 elected kings + 2 difficulty. The +2 comes after all multiplications, like the other difficulty bonuses, so -8% only shrinks the 0.665 below it. Texts of added effects now say "(before multipliers)", and the bonus is called "difficulty bonus (after all other effects)".
+    *Suggestion: keep the difficulty bonus after the multipliers, as now.*
+46. **Demolishing a storage**: goods that no longer fit are sold up to the trade limit, and the rest is lost. The button now says how much.
+    *Suggestion: keep it, now that it is said.*
+47. **Typos in trait names**: "Succesful merchant", "Pesant upbringing" (also "instantanousely" and others in the tutorial). The names are also used to find traits, e.g. in scenarios.
+    *Suggestion: fix the spelling everywhere. (A fix: I'll do it unless you say no.)*
+
+## New, from the AI work on 24-28 (18 December, night)
+
+The retraining works on scenarios it never saw: `balanced` went from 0.03 to 0.20 on day 0 there, and lost games from 6 of 36 to 3. Details in `plans/AI_planning/ceiling_results.md`.
+
+48. **The trained AI puts nobody on the construction site**, as no reward values labour time, so in a real game nothing would get built.
+    *Suggestion: give labour time a small value in the rewards, so the AI learns how much to keep.*
+49. **The "advanced" training preset has iron tools and weapons but no mining research**, so there is no iron.
+    *Suggestion: add Surface Mining and Deep Mining to it.*
+50. **The dead zone (question 28).** Gating on the gain doesn't work: the AI's own rating of a plan disagrees with its plans on 28% of days, and every such gate lost 8 more villages of 72. Most moves (88%) happen on the first day of a season, which a dead zone shouldn't block. A smooth rule works: make all planned moves but 1% of the people (in villages under 50, that leaves nothing out). It cuts back-and-forth moves from 12.6% to 2.1% of all changes, for a loss of 0.001 in score.
+    *Suggestion: use that rule when the AI is hooked into the game.*
+51. **Separate parameters per reward barely differ yet** (at most 0.04 apart): all rewards want the same healthy village for now.
+    *Suggestion: keep them, as decided; styles will show once the AI can arm soldiers and the rewards differ more.*

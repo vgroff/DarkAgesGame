@@ -32,6 +32,7 @@ export class Settlement {
         this._nameIsDefault = props._nameIsDefault !== undefined ? props._nameIsDefault : true;
         this.autoManageUnemployed = false;
         this.hiresLeft = null; // Only used while adjustJobs() is running
+        this.peopleChangesHeld = false; // True while a building changes what it makes, see upgradeBuilding()
         this.gameClock = props.gameClock;
         this.handleRebellion = props.handleRebellion;
 
@@ -93,9 +94,9 @@ export class Settlement {
         this.populationSizeChange = new Variable({owner:this, name:"population rate of change", startingValue: 0,
             displayRound: 5,
             modifiers: [
-                // Formula: immigrationFactor * (1 + growth) - decline
-                // immigrationFactor scales inflow (baseline + births) but not deaths
-                new VariableModifier({startingValue: 1, type: addition}),
+                // (1 + growth - decline) * immigrationFactor: subtractions come before multiplications
+                // so immigrationFactor scales the deaths too
+                new VariableModifier({name: "everyone who is already here", startingValue: 1, type: addition}),
                 new VariableModifier({variable: this.populationSizeGrowth, type: addition}),
                 new VariableModifier({variable: this.immigrationFactor, type: multiplication}),
                 new VariableModifier({variable: this.populationSizeDecline, type: subtraction}),
@@ -270,13 +271,13 @@ export class Settlement {
     }
     /** Without auto-assignment, jobs are only changed if there are more workers than people */
     setupJobAssignment() {
-        const adjustIfNeeded = () => {
-            if (this.autoManageUnemployed || this.unemployed.currentValue < 0) {
-                this.adjustJobs();
-            }
-        };
-        this.populationSizeExternal.subscribe(adjustIfNeeded);
-        this.totalJobs.subscribe(adjustIfNeeded);
+        this.populationSizeExternal.subscribe(() => this.adjustJobsIfNeeded());
+        this.totalJobs.subscribe(() => this.adjustJobsIfNeeded());
+    }
+    adjustJobsIfNeeded() {
+        if (!this.peopleChangesHeld && (this.autoManageUnemployed || this.unemployed.currentValue < 0)) {
+            this.adjustJobs();
+        }
     }
     setupLogFile() {
         this.logHref = makeTextFile(Variable.logText);
@@ -334,7 +335,7 @@ export class Settlement {
         ]});
         this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", min: new Variable({startingValue: 0}), modifiers: [
             new VariableModifier({variable: this.support, type: addition}),
-            new VariableModifier({startingValue: -1, type: multiplication})
+            new VariableModifier({name: "negation", startingValue: -1, type: multiplication}) // Negative support is rebellion support
         ]});
         let zero = new Variable({startingValue: 0});
         this.totalRebellionSupport = new Cumulator({startingValue: 0, name: "total rebellion support",
@@ -491,13 +492,20 @@ export class Settlement {
         }
     }
     upgradeBuilding(building, direction) {
-        if (direction === 1) {
-            building.upgrade(this.resourceStorages);
-        } else if (direction === -1 ) {
-            building.downgrade(this.resourceStorages);
-        } else {
+        if (direction !== 1 && direction !== -1) {
             throw Error("dont know what do");
         }
+        // A building that makes something else stops making the old goods a moment before it makes the new ones. Without
+        // homes for that moment the population drops, which would send workers away and disarm soldiers for good. So
+        // those only react to the population once the change is done.
+        this.peopleChangesHeld = true;
+        try {
+            direction === 1 ? building.upgrade(this.resourceStorages) : building.downgrade(this.resourceStorages);
+        } finally {
+            this.peopleChangesHeld = false;
+        }
+        this.adjustJobsIfNeeded();
+        this.army.disarmSurplus();
     }
     activateTerrain(terrain) {
         for (const bonus of terrain.bonuses) {

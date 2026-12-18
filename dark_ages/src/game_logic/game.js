@@ -548,10 +548,11 @@ class Game {
         }
 
         // ── 11. Legitimacy bonus ───────────────────────────────────────────────
-        // Adds an addition modifier to the player character's legitimacy Variable.
+        // Adds an addition modifier to the player character's legitimacy Variable. After all other effects, so that the
+        // multipliers of traits don't scale it, and those then change the total by a bit less than their percentage.
         if (scenario.legitimacyBonus != null) {
             this.playerCharacter.legitimacy.addModifier(new VariableModifier({
-                name: 'scenario difficulty bonus',
+                name: 'difficulty bonus (after all other effects)',
                 startingValue: scenario.legitimacyBonus,
                 type: addition,
                 customPriority: 50
@@ -689,6 +690,10 @@ class Game {
      */
     addGameMessage(message) {
         this.gameMessages.push(message);
+        this.logMessage(message);
+    }
+    /** Only in the message log, without a pop-up: for what the player just did, such as goods destroyed by a downgrade */
+    logMessage(message) {
         const day = this.gameClock ? this.gameClock.currentValue : 0;
         this.messageLog.push({ text: message, day });
         // Log at GAME_MSG level so the "GAME" filter in the message log shows only these

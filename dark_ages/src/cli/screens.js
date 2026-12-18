@@ -89,6 +89,8 @@ function getBuildingProps(game, settlement, building) {
         isPlayerOwned: settlement.leader.isPlayer,
         buildText: building.getBuildText(settlement.resourceStorages),
         upgradeText: building.getUpgradeText(settlement.resourceStorages),
+        downgradeText: building.getDowngradeText(settlement.resourceStorages),
+        demolishText: building.getDemolishText(settlement.resourceStorages),
         canBuild: can('build'), canDemolish: can('demolish'), canUpgrade: can('upgrade'), canDowngrade: can('downgrade'),
         canAddWorkers: can('addWorkers'), canRemoveWorkers: can('removeWorkers'),
         addWorkers: building instanceof ResourceBuilding ? () => {} : null,
@@ -119,6 +121,10 @@ export function showBuildings(game, settlement, { details = false } = {}) {
         lines.push(`  Build: ${inLine(building.getBuildText(settlement.resourceStorages).join('\n'), ', ')}`);
         const upgradeText = building.getUpgradeText(settlement.resourceStorages);
         lines.push(`  Upgrade: ${upgradeText.length > 0 ? inLine(upgradeText.join('\n'), ', ') : 'no further upgrade'}`);
+        const downgradeText = building.getDowngradeText(settlement.resourceStorages);
+        if (downgradeText.length > 0) lines.push(`  Downgrade: ${inLine(downgradeText.join('\n'), ', ')}`);
+        const demolishText = building.getDemolishText(settlement.resourceStorages);
+        if (demolishText.length > 1) lines.push(`  Demolish: ${inLine(demolishText.join('\n'), ', ')}`); // Only when it loses goods
         return lines.join('\n');
     }).join('\n');
 }

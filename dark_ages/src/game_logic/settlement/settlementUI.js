@@ -163,6 +163,8 @@ export class SettlementComponent extends UIBase {
                                 isPlayerOwned={isPlayer}
                                 buildText={building.getBuildText(s.resourceStorages)}
                                 upgradeText={building.getUpgradeText(s.resourceStorages)}
+                                downgradeText={building.getDowngradeText(s.resourceStorages)}
+                                demolishText={building.getDemolishText(s.resourceStorages)}
                                 canBuild={this.can('build', { building })}
                                 canDemolish={this.can('demolish', { building })}
                                 addToBuildingSize={(e, direction) => this.do(direction > 0 ? 'build' : 'demolish', { building })}

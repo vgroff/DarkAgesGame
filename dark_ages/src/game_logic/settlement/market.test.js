@@ -151,6 +151,21 @@ describe('Buying and selling', () => {
         expect(iron.buyAmount.currentValue).toBe(bought); // Still wants the same
     });
 
+    test('asking for more than the limit gives the limit, and the tooltip says so', () => {
+        const { market, iron } = makeTrader();
+        const explain = variable => variable.abridgedExplanations.map(e => (typeof e === 'string' ? e : e.text)).join(' | ');
+        market.changeTrade(iron, -1, 1);
+        expect(iron.desiredSellProp.currentValue).toBe(market.marketAmountFactor.currentValue);
+        expect(explain(iron.desiredSellProp)).toBe("set by player | but at most the");
+        expect(iron.desiredSellProp.abridgedExplanations.some(e => e.variable === market.marketAmountFactor)).toBe(true);
+        market.changeTrade(iron, -1, -0.5);
+        market.changeTrade(iron, -1, 0.01); // Within the limit
+        expect(explain(iron.desiredSellProp)).toBe('set by player');
+        // The names say what they are: an amount per inhabitant per day
+        expect(iron.desiredSellProp.name).toBe('wanted sales of iron per inhabitant per day');
+        expect(iron.buyProp.name).toBe('purchases of iron per inhabitant per day');
+    });
+
     test('some trade is possible without any roads, also when trade is worse than nothing', () => {
         const { settlement, market } = makeTrader();
         changeTradeFactor(settlement, -5);

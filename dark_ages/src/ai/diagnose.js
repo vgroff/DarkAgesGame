@@ -1,6 +1,6 @@
 /** Shows what the AI does in each training scenario. See USAGE, or src/ai/knowledge.md. */
 
-import { DEFAULT_AI_PARAMS } from './aiParams.js';
+import { getAIParams, HAND_SET_AI_PARAMS } from './aiParams.js';
 import { formatTable, readOptions } from './commandLine.js';
 import { evaluateScenario } from './headlessRunner.js';
 import { getTimestamp, loadResults, saveResult } from './resultFiles.js';
@@ -8,7 +8,7 @@ import { TRAINING_SCENARIOS } from './trainingScenarios.js';
 
 const USAGE = `Show what the settlement AI does. From dark_ages/: npm run ai:diagnose -- [options]
 
-  --params default            default, latest (training result), or the name of a file in ga_results/
+  --params default            default (those of the reward), hand-set, latest (training result), or the name of a file in ga_results/
   --reward balanced           What to score it on, see rewardFunctions.js
   --scenario ""               Only scenarios with this in their id, e.g. Marshlands_basic
   --trace                     Save why each worker went where, as JSON in ga_results/`;
@@ -20,8 +20,8 @@ const options = readOptions(USAGE, {
     'trace': false,
 });
 
-const params = options.params === 'default'
-    ? DEFAULT_AI_PARAMS
+const params = options.params === 'default' ? getAIParams(options.reward)
+    : options.params === 'hand-set' ? HAND_SET_AI_PARAMS
     : loadResults(options.params, options.reward)[0].bestParams;
 
 const results = TRAINING_SCENARIOS

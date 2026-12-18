@@ -21,7 +21,9 @@ export class Army {
         this.soldiers = new Variable({ name: "soldiers", owner: settlement, startingValue: 0, modifiers: this.getUnitStorages().map(({ resource, amount }) =>
             new VariableModifier({ name: resource.name, variable: amount, type: addition })
         )});
-        settlement.populationSizeExternal.subscribe(() => this.disarmSurplus());
+        settlement.populationSizeExternal.subscribe(() => {
+            if (!settlement.peopleChangesHeld) this.disarmSurplus(); // See Settlement.upgradeBuilding()
+        });
     }
     /** The strategy of the leader makes the army stronger or weaker */
     setLeader(leader) {
