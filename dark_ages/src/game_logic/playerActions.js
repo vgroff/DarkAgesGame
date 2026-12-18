@@ -306,6 +306,8 @@ const research = action({
 const getTraitGroup = (character, trait) =>
     Object.values(character.traitGroups).find(({ choices }) => choices.some(choice => trait instanceof choice));
 
+const hasTrait = (character, TraitClass) => character.traits.some(trait => trait.constructor === TraitClass);
+
 function replaceTrait(character, trait) {
     const { trait: oldTrait } = getTraitGroup(character, trait);
     if (oldTrait) character.removeTrait(oldTrait);
@@ -315,12 +317,14 @@ function replaceTrait(character, trait) {
 /** { character, trait }: a new trait from the `choices` of one of the character's traitGroups. It replaces the old one. */
 const chooseTrait = action({
     refuse: (game, { character, trait }) => notYou(character) || afterDayOne(game)
-        || (!getTraitGroup(character, trait) && `${trait.name} is not a trait that you can choose`),
+        || (!getTraitGroup(character, trait) && `${trait.name} is not a trait that you can choose`)
+        || (hasTrait(character, trait.constructor) && `You already have ${trait.name}`),
     apply: (game, { character, trait }) => replaceTrait(character, trait),
 });
 /** { character, preset }: one of LEADER_PRESETS, replaces all five traits */
 const choosePreset = action({
-    refuse: (game, { character }) => notYou(character) || afterDayOne(game),
+    refuse: (game, { character, preset }) => notYou(character) || afterDayOne(game)
+        || (preset.traits.every(TraitClass => hasTrait(character, TraitClass)) && `You already have all traits of ${preset.name}`),
     apply: (game, { character, preset }) => preset.traits.forEach(TraitClass => replaceTrait(character, new TraitClass())),
 });
 /** { character, culture }: a new culture, e.g. new Cultures.Roman() */
