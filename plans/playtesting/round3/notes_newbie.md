@@ -1,0 +1,21 @@
+# Notes run 1 (seed 909 farmlands easy)
+- Day 1: tutorial doesn't actually suggest a character. The README example uses "preset chieftain"; the preset text says "Good all-rounder for early game" -> pick Chieftain.
+- Day 1: food stock 22.6 with -14.4/day and coal 15.8 with -21.2/day. As a newbie this looks like I'll starve/freeze in 1-2 days. Scary first screen.
+- Day 1: Noble privileges already 4/4 "extensive" (tutorial said start with extensive - already done, good).
+- Labour time 1001 and research 1000 at start: huge numbers vs other stocks, no idea what scale these are.
+- Day 1: Followed tutorial "upgrade housing" -> it ate all 100 wood. Now wood is 0.4 and wood grows +0.42/day, and EVERY build needs wood. The tutorial didn't warn that wood is the bottleneck. Felt stuck on day 4.
+- Day 1: before the clock starts, changing rations changed the current health/happiness at once (health 1.3 -> 0.96). And the food stock jumped 22.6->38 when I cut rations. Confusing what the "stock" shows on day 1.
+- Day 4: inspect "coal stock" doesn't work; the name on screen is "coal stock, daily change" but you need resources/coal/... Took a while to find via inspect --list.
+- inspect --list still says "buildings/mud huts/..." after upgrading to Wooden Huts.
+- Day 13 (Y2 D1): population growth is 0.0006/day -> ~1 person per 6 weeks?? With 37 people. Tooltip shows "S curve ... midpoint unnamed variable" (unnamed variable in a tooltip).
+- Research "Brick Houses" says "upgrade of the Mud Huts to Brick Houses" though I have Wooden Huts.
+- Apothecary: 1 worker makes 12.18 herbs but stock change stays 0 and ration 0.33 - where does the rest go? Confusing.
+- Status lists Brewery 0/0 size 0 and a Beer ration 1 (actual 0) as soon as Brewing is researched; beer ration 1 by default though rations of food/coal I set to 0.6.
+- Day 25: Library worker makes 1.04 research/day; techs cost 150-250. So the library looks almost useless to a newbie? The 1000 starting research is what matters.
+- Days 1-25: no event at all, nothing happens; pop 37->38. Very slow and a bit boring.
+- Selling stone bricks to buy wood worked ok as a way out of the wood hole.
+- Y4 D10 (day 46): "fire!" event without a choice burned my library (size 1->0) and killed 2 people. Message only says "1 worker lost their job at the farm", nothing about the library worker.
+- Y4 D11: blizzard: coal ideal 2.5 (x1.5 winter +1), coal stock to 0 immediately. Market line says "Purchases of wood 0.25/0.25 (0.3 chosen, paused while bankrupt)" although treasury is 27 gold, not bankrupt. Tooltip just says "Max value is 0.25" (the blizzard halves the trade factor). Misleading text.
+- I'm constantly out of wood. Coal kilns eat wood, every building eats wood.
+- Y5 D7: "sell iron 0.3" after "sell iron 0.1" gave 0.4 wanted: buy/sell ADD to the amount, but "ration food 0.6" SETS it. Help does say "sell more", but I only noticed after 2 seasons. Inconsistent with ration.
+- Y6 D11: "hunting game surplus" (+30%) and "dry hunting lands" (-50%) running at the same time. Odd combination.

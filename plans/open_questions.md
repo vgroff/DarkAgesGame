@@ -243,3 +243,28 @@ All the answers except the AI's (48-50, waiting for the training PC) are built a
 
 76. **Rebellion support and culture traits.** Byzantine "incessant infighting" (×1.5) and Germanic "barracks emperors" (×2) multiply rebellion support. Now that it can be negative (29), they also make the total fall 1.5 or 2 times faster in good times, which rewards those cultures.
     *Suggestion: they multiply only the rise: a separate decay line (−support while positive) that the traits don't touch.*
+
+## New, from the third LLM play test (18 December, day)
+
+Summary: `plans/playtesting/round3/results.md`. Two testers played the same game twice, one followed your advice. Second runs were clearly better managed, but no run grew.
+
+77. **The death spiral can't happen.** Productivity drops only at happiness 0.15 or health 0.2 (the midpoints of their S-curves), but support turns negative near happiness 0.33. At happiness 0.33 and health 0.53, productivity was still ×1.0.
+    *Suggestion: move the midpoints up (e.g. happiness 0.35, health 0.5), so productivity starts to suffer around where support does, as you described.*
+78. **Saving coal in summer is the expensive way round.** Happiness and health use coal ration ÷ the season's ideal coal, so a point of ration costs 0.5 coal per person in summer and 1.5 in winter: cutting in winter saves 3 times as much for the same happiness. The tester's plan was the opposite of your advice.
+    *Suggestion: the cold hurts more than linearly in winter, e.g. health (or deaths) suffers when the coal ratio in winter is low, so that winter cuts are risky and summer saving pays.*
+79. **The population doesn't grow** (all 5 runs): about +1 person every 45 days; better play changed nothing. Health, housing and the apothecary barely matter.
+    *Suggestion: for the discussion of 31/39; e.g. growth from free housing and a food surplus.*
+80. **The library is slow**: 1-1.5 research per worker per day against costs of 100-500; most progress came from the starting 1000 (tools, roads).
+    *Suggestion: for 39 as well.*
+81. **Iron tools are a sidegrade.** The upgrade turns the only toolmaker into a blacksmith, and a toolmaker can't be built again; but the formula adds stone and iron tools together. Iron can't be bought, and comes only from mines (or bog iron).
+    *Suggestion: tools don't stack (the better kind counts), so the upgrade is a clean replacement.*
+82. **`buy`/`sell` add, `ration` sets**: all three testers lost food or gold to it.
+    *Suggestion: in the CLI, `buy`/`sell` set the amount, like `ration` (the web game keeps its +/- buttons); they print the new amount.*
+83. **The first bandit raid** (day 63) undoes 60 days of play without gold or soldiers, and nothing hints at raids before.
+    *Suggestion: the tutorial says raids happen and a tribute costs about 0.8 gold per person. (Or leave it to be found: your call, as digging is part of the game.)*
+84. **The tutorial's first advice (Wooden Huts) uses all the wood**, and nothing says wood is the bottleneck or that kilns burn it. Both second runs started by selling bricks for wood.
+    *Suggestion: the tutorial says kilns burn wood, and to keep wood for a hunting cabin or toolmaker. (A text change: I'll do it unless you say no.)*
+85. **Opposite events at once**: "hunting game surplus" (+30%) and "dry hunting lands" (-50%) ran together.
+    *Suggestion: each blocks the other while it lasts.*
+86. **Battle moves aren't explained**: `help battle` lists only names; the chances and effects show only in the web game's button tooltips.
+    *Suggestion: `options battle` shows each move's chance and effect, as the buttons do. (A text change: I'll do it unless you say no.)*
