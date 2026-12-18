@@ -46,7 +46,7 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
 
 - `updateWarnings` (game_logic/warnings.js) sends first-time warning messages. The UI calls it when it draws the
   banner; the session calls it after every step, also on replay, so that messages come on the same day.
-- Unread messages and events stop `advance`, as pop-ups do in the UI (`Session.whyNotAdvance`).
+- Unread messages and events stop `advance`, as pop-ups do in the UI (`Session.whyNotAdvance`). It names them (`Stopped: the event "bandit raid" came up`). `read` shows the events that it reads, as it closes an event without choices.
   Reading an event is `playerActions.readEvent`; the UI's EventComponent still sets `event.read` itself.
 - There is no undo, on purpose: the game has none.
 - Buy/sell amounts can be larger than a click (0.01). The game clamps the setting to its maximum, so selling 1 when

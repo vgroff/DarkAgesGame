@@ -139,7 +139,7 @@ test('a name means a building on screen first: the coal mine of the Mountains, n
 test('a battle is shown as text, without the frame of its pop-up', () => {
     expectOk('new --seed 7 --scenario bandits');
     expectOk('read');
-    expectOk('advance', /Choose with: choose <1-3>/);
+    expect(expectOk('advance', /Choose with: choose <1-3>/)).toMatch(/Stopped: the event "bandit raid" came up./);
     for (const wrong of ['0', '1.5', '4']) {
         expect(play(`choose ${wrong}`).output).toBe(`The number of the choice has to be a whole number from 1 to 3, not "${wrong}"`);
     }

@@ -47,7 +47,7 @@ Done.
 Day 1, Spring, Year 1 · Harvest this year: Good · 🪙 Treasury: 10(0)
 ...
 $ play advance --until-event
-4 days passed. Stopped: Something happened.
+4 days passed. Stopped: the event "court intrigue" came up.
 ...
 Event: court intrigue (new)
   Choice 1: Do nothing

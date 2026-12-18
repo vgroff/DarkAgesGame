@@ -122,7 +122,7 @@ export class Session {
     whyNotAdvance() {
         const { game } = this;
         if (game.gameMessages.length > 0) return 'There are unread messages. Read them first with: read';
-        if (this.getUnreadEvents().length > 0) return 'Something happened. Read it first with: read';
+        if (this.getUnreadEvents().length > 0) return `Something happened (${this.getUnreadEvents().map(({ name }) => name).join(', ')}). Read it first with: read`;
         return playerActions.nextDay.can(game).reason;
     }
     nextDay(command) {
