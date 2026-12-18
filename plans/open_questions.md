@@ -173,3 +173,5 @@ The retraining works on scenarios it never saw: `balanced` went from 0.03 to 0.2
     *Suggestion: use that rule when the AI is hooked into the game.*
 51. **Separate parameters per reward barely differ yet** (at most 0.04 apart): all rewards want the same healthy village for now.
     *Suggestion: keep them, as decided; styles will show once the AI can arm soldiers and the rewards differ more.*
+52. **The building rows of the web game show the daily change of the whole stock of their good**, so the farm and the hunting cabin both show "-17.1". Three testers read it as the building's own output. The command line now shows both.
+    *Suggestion: the web game shows the building's own production on its row, and the stock's change only with the stock.*
