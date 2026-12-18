@@ -96,6 +96,14 @@ describe('the state of the game', () => {
         expect(settlement.generalProductivity.currentValue).toBe(100);
         expect(getFound(checker.checkNow())).not.toContain('outdated tooltip: general productivity');
     });
+    test('the tooltip of a Variable that has not settled is not reported, like its value', () => {
+        const { checker, getBuilding } = start();
+        const { productivity } = getBuilding('farm');
+        checker.isSettled = false;
+        productivity.currentValue *= 1.05;
+        productivity.abridgedExplanations = [];
+        expect(getFound(checker.checkNow())).not.toContain('outdated tooltip: buildings/farm/productivity');
+    });
     test('production that is too small for Variable to notice is not reported', () => {
         // E.g. 5e-15 left over before the last worker left: Variable ignores changes below 1e-8, so it doesn't go to 0
         const { checker, getBuilding } = start();

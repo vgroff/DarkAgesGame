@@ -51,7 +51,7 @@ The same seed always gives the same game, until the code of the game changes.
 
 ## Good to know
 
-- **Variables that don't settle are fine.** Food, happiness, productivity and population change each other in a circle, and the game stops calculating after 10 rounds. Values up to 10% off are accepted when that happens, until they match again. When the allocation gives up and plans for the worst (`cautiousAfter` in `allocation.js`), it may share out less than there is, so the shares are not checked then. Only an action or day of more than 2 seconds is reported.
+- **Variables that don't settle are fine.** Food, happiness, productivity and population change each other in a circle, and the game stops calculating after 10 rounds. Values up to 10% off are accepted when that happens, until they match again, and so are their tooltips, which belong to the old value. When the allocation gives up and plans for the worst (`cautiousAfter` in `allocation.js`), it may share out less than there is, so the shares are not checked then. Only an action or day of more than 2 seconds is reported.
 - The numbers that the checks compare have a small tolerance (usually 0.1%), because `Variable` ignores changes below 0.002%.
 - `GameChecker` wraps a few methods of the game's objects (`aggregate`, `oneOffDemand`, `activate`...) to see what happens in the middle of a day. `detach()` puts them back.
 - The population goes to the next day before the storages (quirk 4.1). So on most days the stock, the treasury and the rebellion support start the new day a little differently from what was shown the evening before. That is reported as known, with the population change in the explanation; the check `day change` only stands out on days when the population stays the same.
