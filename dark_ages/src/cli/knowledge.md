@@ -59,6 +59,8 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
   returns a function that says afterwards what really happened (the game moves as many workers as it can, so
   `assign X 2` with one free person moves one). Without it the answer is "Done." After it come the messages that the action wrote only in the
   message log (no pop-up), as "Message log: ...", e.g. weapons that didn't fit in the storage when disarming.
+- `trade` has a `report` that adds the warning of the trade screen after "Done." when you give much more than you get (`getTradeWarning()`, question 65). The command line has no preview: you can end the agreement with `cancel-trade`.
+- `market` lists `getMarketGoods()`, as the Trading tab: also goods you have but can't make (sell only), and without roads the goods whose overflow is sold.
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
   Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
 - `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).

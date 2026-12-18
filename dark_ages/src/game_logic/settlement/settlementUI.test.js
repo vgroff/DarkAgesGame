@@ -121,6 +121,21 @@ describe('production tab', () => {
         expect(screen.getByText(new RegExp(`worth ${shown[0]} to it, and what you ask for ${shown[1]}`))).toBeInTheDocument();
         expect(button('Confirm')).toBeDisabled();
     });
+
+    test('the trade window warns when you give much more than you get, but lets you propose it (question 65)', () => {
+        renderSettlement(npc);
+        fireEvent.click(button('Propose Trade'));
+        const [offer, request] = within(screen.getByRole('presentation')).getAllByRole('combobox');
+        fireEvent.change(offer, { target: { value: Resources.food.name } });
+        fireEvent.change(request, { target: { value: Resources.research.name } });
+        expect(screen.queryByText(/times as much as you get/)).toBeNull();
+        const [offerAmount, requestAmount] = within(screen.getByRole('presentation')).getAllByRole('spinbutton');
+        fireEvent.change(offerAmount, { target: { value: '100' } });
+        fireEvent.change(requestAmount, { target: { value: '1' } });
+        expect(screen.getByText(/You give [\d.]+ times as much as you get/)).toBeInTheDocument();
+        expect(screen.getByText(/Worth to you/)).toBeInTheDocument();
+        expect(button('Confirm')).not.toBeDisabled();
+    });
 });
 
 describe('choosing another settlement', () => {

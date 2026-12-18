@@ -6,11 +6,12 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from './character';
-import { judgeTrade } from './diplomacy';
+import { judgeTrade, TradeAgreement } from './diplomacy';
+import { Variable } from './UIUtils';
 import { BanditRaid, NomadsArrive } from './events';
 import Game from './game';
 import GameUI from './gameUI';
-import { MAX_TRADE_AMOUNT, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeGoods, playerActions } from './playerActions';
+import { MAX_TRADE_AMOUNT, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeGoods, getTradeWarning, playerActions } from './playerActions';
 import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './settlement/building';
 import { Resources } from './settlement/resource';
 import { ThemeContext, getTheme } from './theme';
@@ -404,7 +405,7 @@ describe('trade agreements', () => {
 
     test('the NPC refuses what is worth less to it than what it gives, with the numbers it used', () => {
         const absurd = { ...offer, offerAmount: 1, requestAmount: 100 };
-        const { worth, cost } = judgeTrade(npc, absurd);
+        const { worth, cost } = judgeTrade(npc, { ...absurd, proposer: player });
         expect(worth.currentValue).toBeLessThan(cost.currentValue);
         expectRefused('proposeTrade', absurd,
             `${npc.name} won't accept: what you offer is worth ${roundNumber(worth.currentValue, 2)} to it, and what you ask for ${roundNumber(cost.currentValue, 2)}`, getAgreements);
@@ -414,7 +415,7 @@ describe('trade agreements', () => {
         const research = npc.resourceStorages.find(storage => storage.resource === Resources.research);
         research.amount.setNewBaseValue(0, 'test');
         const greedy = { ...offer, offerAmount: 100, requestAmount: 100 };
-        const { deliverable } = judgeTrade(npc, greedy);
+        const { deliverable } = judgeTrade(npc, { ...greedy, proposer: player });
         expect(deliverable.currentValue).toBeLessThan(100);
         expectRefused('proposeTrade', greedy, `can't give 100 research a year, only ${roundNumber(deliverable.currentValue)}`, getAgreements);
     });
@@ -425,6 +426,33 @@ describe('trade agreements', () => {
         [player, npc].forEach(settlement => expect(getTradeGoods(settlement).every(({ cumulates }) => cumulates)).toBe(true));
         [player, npc].forEach(settlement => expect(getTradeGoods(settlement)).toContain(Resources.research));
         [player, npc].forEach(settlement => expect(getTradeGoods(settlement)).not.toContain(Resources.labourTime));
+    });
+
+    test('the neighbour judges it again before each delivery, and cancels it with a message if it no longer wants it (question 42)', () => {
+        expectAllowed('proposeTrade', offer);
+        // It now uses all its research itself, so it can't give 3 a year any more
+        npc.resourceStorages.find(storage => storage.resource === Resources.research).addDemand('test', new Variable({ name: 'test use', startingValue: 1e6 }));
+        game.gameMessages = [];
+        for (let day = 0; day < 12; day++) game.gameClock.forceTick();
+        expect(getAgreements()).toBe(0);
+        expect(game.gameMessages.join('\n')).toMatch(new RegExp(`Trade agreement cancelled: ${npc.name} judged it again before the delivery, and no longer wants it. ${npc.name} can't give 3 research a year, only 0`));
+    });
+
+    test(`a message ${TradeAgreement.WARNING_DAYS} days before a delivery that you won't be able to make (question 42)`, () => {
+        expectAllowed('proposeTrade', offer);
+        const food = player.resourceStorages.find(storage => storage.resource === Resources.food);
+        food.addDemand('test', new Variable({ name: 'test use', startingValue: 1000 }));
+        game.gameMessages = [];
+        for (let day = 0; day < 12 - TradeAgreement.WARNING_DAYS - 1; day++) game.gameClock.forceTick();
+        expect(game.gameMessages.join('\n')).not.toMatch(/you have to deliver/);
+        game.gameClock.forceTick();
+        expect(game.gameMessages).toContain(`Trade agreement: in ${TradeAgreement.WARNING_DAYS} days you have to deliver 5 food to ${npc.name}, but you will have only about 0 (your stock and what it gains each day). If you can't deliver, the agreement is cancelled.`);
+    });
+
+    test('a warning, not a refusal, when you give much more than you get (question 65)', () => {
+        expect(getTradeWarning(game, { ...offer, offerAmount: 100, requestAmount: 1 })).toMatch(/^You give [\d.]+ times as much as you get: what you give is worth [\d.]+ at the middle prices of your market, and what you get [\d.]+$/);
+        expect(getTradeWarning(game, { ...offer, offerAmount: 1, requestAmount: 100 })).toBeNull();
+        expectAllowed('proposeTrade', { ...offer, offerAmount: 100, requestAmount: 1 });
     });
 
     test('goods that two buildings make are offered once', () => {

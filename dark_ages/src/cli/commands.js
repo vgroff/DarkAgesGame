@@ -3,7 +3,7 @@
  * player can do becomes a move of playtest/moves.js, and so goes through game_logic/playerActions.js like a button.
  */
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
-import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods } from '../game_logic/playerActions';
+import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { titleCase } from '../game_logic/utils';
@@ -140,6 +140,12 @@ export const ACTIONS = {
             if (!match) throw new CliError('Type it like: trade 20 wood for 10 iron');
             const [, offerAmount, offer, requestAmount, request] = match;
             return [{ type: 'proposeTrade', offer: findAnyResource(offer), request: findAnyResource(request), offerAmount: Number(offerAmount), requestAmount: Number(requestAmount) }];
+        },
+        // The warning of the trade screen, when you give much more than you get (question 65)
+        report: (game, [{ offer, request, offerAmount, requestAmount }]) => {
+            const resource = name => Object.values(Resources).find(({ name: other }) => other === name);
+            const warning = getTradeWarning(game, { offerResource: resource(offer), offerAmount, requestResource: resource(request), requestAmount });
+            return () => (warning ? `Done. Warning: ${warning}.` : 'Done.');
         },
     },
     'cancel-trade': {

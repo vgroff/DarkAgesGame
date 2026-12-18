@@ -153,6 +153,14 @@ test('a battle is shown as text, without the frame of its pop-up', () => {
     expect(battle).not.toMatch(/drag|resize/);
 }, 60000);
 
+test('a trade agreement that gives much more than it gets is made, with the warning of the trade screen (question 65)', () => {
+    expectOk('new --seed 5 --terrain Farmlands');
+    expectOk('read');
+    expectOk('preset chieftain');
+    expectOk('trade 100 food for 1 research', /^Done\. Warning: You give [\d.]+ times as much as you get: what you give is worth [\d.]+ at the middle prices of your market, and what you get [\d.]+\.\n/);
+    expectOk('trade 1 food for 1 research', /^Done\.\n/);
+}, 60000);
+
 test('names can be shortened while only one thing fits', () => {
     const options = [{ names: ["Lumberjack's hut"], value: 1 }, { names: ['Library'], value: 2 }, { names: ['Farm', 'farm'], value: 3 }];
     expect(findOption('lumberjack', options, 'building')).toBe(1);
