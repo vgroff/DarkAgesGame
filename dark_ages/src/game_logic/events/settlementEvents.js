@@ -328,10 +328,18 @@ export class RatsInStorage extends Event {
     static name = "RatsInStorage";
     constructor(props) {
         super({ name: "rats in storage", checkEvery: daysInYear*2, variance: 0.5, chance: 0.2, eventDuration: 1, forcePause: true, ...props });
+        this.smallestPartEaten = 0.1;
+    }
+    getFoodStorage(settlement) {
+        return settlement.resourceStorages.find(({ resource }) => resource === Resources.food);
+    }
+    /** Only if they eat at least one unit: "ate 0 units of food" would stop the clock for nothing */
+    canFire(settlement) {
+        return Math.round(this.getFoodStorage(settlement).amount.baseValue * this.smallestPartEaten) >= 1;
     }
     occur(settlement) {
-        const foodStorage = settlement.resourceStorages.find(({ resource }) => resource === Resources.food);
-        const foodLost = Math.round(foodStorage.amount.baseValue * (0.1 + 0.1*Math.random()));
+        const foodStorage = this.getFoodStorage(settlement);
+        const foodLost = Math.round(foodStorage.amount.baseValue * (this.smallestPartEaten + 0.1*Math.random()));
         foodStorage.oneOffDemand(foodLost, 'rats in storage');
         return {
             text: `Rats got into the food stores and ate ${foodLost} units of food.`,

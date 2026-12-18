@@ -155,8 +155,13 @@ export class Event {
     }
     getText() {
         const { text, effects } = this.occurrence;
-        const header = `Event ${this.name} will last for ${this.eventDuration.currentValue} days and has following effects:`;
-        return [...(text ? [text] : []), header, ...effects.map(effect => effect.getEffectText())];
+        return [...(text ? [text] : []), this.getHeader(effects.length > 0), ...effects.map(effect => effect.getEffectText())];
+    }
+    /** Counts down: the days until it ends, which a shorter duration can make a fraction (it ends on the day after it) */
+    getHeader(hasEffects) {
+        if (!this.isActive()) return `Event ${this.name} is over${hasEffects ? ' and had following effects:' : ''}`;
+        const days = Math.ceil(this.daysLeft());
+        return `Event ${this.name} will last for ${days} ${days === 1 ? 'day' : 'days'}${hasEffects ? ' and has following effects:' : ''}`;
     }
 }
 

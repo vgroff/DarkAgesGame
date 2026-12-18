@@ -479,7 +479,7 @@ function play(game, name, choiceName = null, choiceRoll = 0.5) {
     return result;
 }
 
-const header = (name, days) => `Event ${name} will last for ${days} days and has following effects:`;
+const header = (name, days, hasEffects) => `Event ${name} will last for ${days} ${days === 1 ? 'day' : 'days'}${hasEffects ? ' and has following effects:' : ''}`;
 
 describe('nobody dies who is not there', () => {
     test('a fire in a village of one kills one person at most, and says so', () => {
@@ -550,7 +550,7 @@ describe('what an event does', () => {
     ])('%s, rolling %d', (name, roll, days, text, effects, left) => {
         const game = makeFixedGame(roll);
         const result = play(game, name);
-        expect(result.text).toEqual([header(name, days), ...text]);
+        expect(result.text).toEqual([header(name, days, effects.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         if (name !== 'nomads arrive') expect(result.left).toEqual(left);
         expect(result.days).toBe(days);
@@ -579,9 +579,49 @@ describe('what an event does', () => {
     ])('%s, rolling %d', (name, roll, days, [flavour, ...text], effects) => {
         const game = makeFixedGame(roll);
         const result = play(game, name);
-        expect(result.text).toEqual([flavour, header(name, days), ...text]);
+        expect(result.text).toEqual([flavour, header(name, days, text.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         expect(result.days).toBe(days);
+    });
+
+    test('the text counts down the days that are left', () => {
+        // Seen in a play test: "lasts 6 days", three days later
+        const game = makeFixedGame(0.5);
+        const event = fireEvent(game, 'warm spell');
+        expect(event.getText()[0]).toBe(header('warm spell', 6, true));
+        tick(game, 3);
+        expect(event.getText()[0]).toBe(header('warm spell', 3, true));
+        tick(game, 2);
+        expect(event.getText()[0]).toBe(header('warm spell', 1, true));
+        tick(game, 1);
+        expect(event.isActive()).toBe(false);
+        expect(event.getText()[0]).toBe('Event warm spell is over and had following effects:');
+    });
+
+    test('a shorter duration that is not a whole number of days counts the days until it ends', () => {
+        const game = makeFixedGame(0.5);
+        const event = fireEvent(game, 'pestilence');
+        choose(event, 'Quarantine the sick'); // 6 days × 0.85 = 5.1, so it ends after 6 days
+        expect(event.getText()[1]).toBe(header('pestilence', 6, true));
+        tick(game, 5);
+        expect(event.getText()[1]).toBe(header('pestilence', 1, true));
+        tick(game, 1);
+        expect(event.isActive()).toBe(false);
+    });
+
+    test('rats only come when there is enough food that they eat some of it', () => {
+        // Seen in a play test: "ate 0 units of food", which stopped the clock for nothing
+        const game = makeFixedGame(0.5);
+        const [settlement] = game.settlements;
+        const rats = getEvent(game, 'rats in storage');
+        const food = getStorage(settlement, Resources.food).amount;
+        food.setNewBaseValue(4.9, 'test');
+        expect(rats.canFire(settlement)).toBe(false);
+        food.setNewBaseValue(5, 'test');
+        expect(rats.canFire(settlement)).toBe(true);
+        Math.random.mockReturnValue(0);
+        fireEvent(game, 'rats in storage');
+        expect(rats.getText()[0]).toBe('Rats got into the food stores and ate 1 units of food.');
     });
 });
 

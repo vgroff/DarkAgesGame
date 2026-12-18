@@ -565,6 +565,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 - `fire()`: undoes what is left of the last time, calls `occur()`, applies the effects, and stops the clock for `forcePause` or `pause` (the player can start the clock again after `pause`)
 - `applyChoice(choice)`: calls `onChosen()`, applies the effects, and lets the clock run again, unless the choice has `keepsPaused`
 - `end()`: undoes the effects. The occurrence can still be read
+- `getText()`: the text of the occurrence, a header and the effects. The header counts down ("will last for 3 days", rounded up, as a shorter duration can be a fraction), says "is over" once it has ended, and only mentions effects if there are any
 - `applyEffect(effect)`: every effect that should end with the event goes through this, which remembers how to undo it
 - `setEventBan(days)`: the event can't happen for a while. The harvest isn't affected by the bans in scenarios, as those are only for `settlement.settlementEvents`
 
@@ -590,7 +591,7 @@ Only settlements of the player have events, so that a `forcePause` of an NPC set
 | `HuntingGameSurplus` | 2 years | 40% | 30% | 6 days | no | |
 | `DryHuntingLands` | 2.5 years | 40% | 25% | 8 days | no | |
 | `Blizzard` | 1 year | 30% | 20% | 3 days | no | Only in winter. More coal demand |
-| `RatsInStorage` | 2 years | 50% | 20% | 1 day | forced | |
+| `RatsInStorage` | 2 years | 50% | 20% | 1 day | forced | Eats 10-20% of the food. Only if that is at least 1 (5 food or more) |
 | `NomadsArrive` | 3 years | 40% | 25% | 1 day | forced | At most 10% of the population (but at least 3). Can only be robbed with enough army strength |
 | `BanditRaid` | 4 years | 40% | 30% | 1 day | forced | Not in the first 2 years. See below |
 | `HarvestEvent` | 1 year | 0 | 100% | 1 year | no | Belongs to the game, see below |
