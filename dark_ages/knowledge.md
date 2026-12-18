@@ -199,7 +199,7 @@ There are two timers:
 - `triggerChecks()` is called each tick to fire eligible events
 - `handleRebellion()` handles settlement loss; game-over if all settlements lost
 - `_applyScenario(scenario)` applies scenario overrides after full construction
-- Day 1 behaviour: trending variables (happiness/health) snap instantly to their long-term values on day 1 and continue to snap whenever the player changes anything (rationing, workers, etc.) before pressing Play. Direct subscriptions to `happiness` and `health` call `forceResetTrend()` on any change. At construction time, `recalculate()` is called explicitly on both before `forceResetTrend()` to ensure all modifier chains have propagated, so displayed values are correct from game load. Subscriptions are removed on the first tick (day 2 for the player). Population is frozen via `min`/`max` modifiers on `populationSizeChange` (both removed on day 2).
+- Day 1 behaviour: trending variables (happiness/health) snap instantly to their long-term values on day 1 and continue to snap whenever the player changes anything (rationing, workers, etc.) before pressing Play. Direct subscriptions to `happiness` and `health` call `forceResetTrend()` on any change. At construction time, `recalculate()` is called explicitly on both before `forceResetTrend()` to ensure all modifier chains have propagated, so displayed values are correct from game load. Subscriptions are removed on the first tick (day 2 for the player). Population is frozen via `min`/`max` modifiers on `populationSizeChange` for day 1 (both removed on the first tick, after the banking, so it changes from day 2 on).
 
 ### Scenario System
 

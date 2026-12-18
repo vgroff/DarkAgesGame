@@ -153,14 +153,27 @@ describe('Research of the NPCs (question 34)', () => {
 });
 
 describe('The first day', () => {
-    test('nobody is born or dies before day 2, however bad things are', () => {
+    test('nobody is born or dies on day 1, however bad things are, but from day 2 on the population changes every day', () => {
         const game = makeGame({ startingResources: { [Resources.food.name]: 0 }, startingBuildingSizes: { [Housing.name]: 0 } });
-        const populations = () => game.settlements.map(settlement => settlement.populationSizeInternal.currentValue);
-        const atStart = populations();
+        const banked = () => game.settlements.map(settlement => settlement.populationSizeInternal.baseValue);
+        const [player] = game.settlements;
+        const atStart = banked();
+        expect(player.populationSizeInternal.currentValue).toBe(atStart[0]);
         tick(game);
-        expect(populations()).toEqual(atStart);
-        tick(game, 2);
-        expect(populations()[0]).toBeLessThan(atStart[0]);
+        expect(banked()).toEqual(atStart);
+        // Question 73: the freeze ends after day 1, so day 2 already shows what the end of day 2 will be, as on any other day
+        const shown = [player.populationSizeExternal.currentValue];
+        expect(player.populationSizeInternal.currentValue).toBeLessThan(atStart[0]);
+        for (let day = 3; day <= 5; day++) {
+            const before = player.populationSizeInternal.currentValue;
+            tick(game);
+            expect(player.populationSizeInternal.baseValue).toBe(before);
+            shown.push(player.populationSizeExternal.currentValue);
+        }
+        shown.reduce((previous, today) => {
+            expect(today).toBeLessThan(previous);
+            return today;
+        }, Math.ceil(atStart[0]));
     });
 
     const getMood = game => [game.settlements[0].happiness.currentValue, game.settlements[0].health.currentValue];

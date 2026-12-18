@@ -135,9 +135,9 @@ Several subscriptions and modifiers are added unconditionally at construction ti
 
 **Priority 999 — `stopSnapping`** (timer subscription): fires on tick 1 only, after `snapTrendsOnDayOne`, then unsubscribes itself, `snapTrendsOnDayOne`, and the direct snap subscriptions from `happiness`/`health`.
 
-**Priority 999 — `restoreOnDayTwo`** (timer subscription): fires on tick 2 only, then unsubscribes itself, and removes the population freeze modifiers. Because the clock's subscribers run first, the freeze ends just before the day 2 population change.
+**Priority `bankingOrder.startSharing - 1` (-2) — `restoreOnDayTwo`** (timer subscription): fires on tick 1 only (day 2 for the player), then unsubscribes itself, and removes the population freeze modifiers. It runs after all the banking of that tick, so day 1 is banked with the population frozen, and from day 2 on the population changes every day; day 2 already shows what it will be at the end of day 2, as on any other day (question 73, decided 2026-12-18). It used to fire on tick 2 at priority 999, before the banking, so the population didn't move from day 1 to day 2, and day 3 showed the change of two days at once.
 
-**Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 2.
+**Population freeze**: `min` and `max` modifiers (both clamping to 1.0) are added to each settlement's `populationSizeChange` at construction time. This prevents any population change on day 1. Both modifiers are removed by `restoreOnDayTwo` on tick 1, after the banking.
 
 **`TrendingVariable` is not modified**: the snap behaviour is entirely implemented in `game.js` via subscriptions and `forceResetTrend()`. `TrendingVariable.trend()` behaves normally at all times.
 
