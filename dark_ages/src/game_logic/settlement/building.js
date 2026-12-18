@@ -50,6 +50,13 @@ export class Building {
         }
         return true;
     }
+    /** The name the player sees changes with an upgrade, e.g. Mud Huts to Wooden Huts. So does the name of the production. */
+    setDisplayName(displayName) {
+        this.displayName = displayName;
+        if (this.totalProduction) {
+            this.totalProduction.name = `${displayName} production`;
+        }
+    }
     getBuildText(resourceStorages) {
         if (this.size.max && this.size.currentValue === this.size.max.currentValue) {
             return ["This building can't get any larger"]
@@ -243,13 +250,13 @@ export class BuildingUpgrade {
         this.oldBuildCost = building.buildInputs;
         building.buildInputs = this.newBuildCost || building.buildInputs;
         this.oldDisplayName = building.displayName;
-        building.displayName = this.newDisplayName || building.displayName;
+        building.setDisplayName(this.newDisplayName || building.displayName);
         this.upgraded = true;
     }
     downgrade(resourceStorages, building) {
         this.changes.forEach(change => change.deactivate(building, resourceStorages));
         building.buildInputs = this.oldBuildCost;
-        building.displayName = this.oldDisplayName;
+        building.setDisplayName(this.oldDisplayName);
         this.upgraded = false;
     }
 }
@@ -317,7 +324,7 @@ export class ResourceBuilding extends Building {
         });
         // The scarcest input limits the production, and the building takes no more of the others than it can use
         this.minPropDemandSatisfied = new Variable({owner: this, name: "proportion of demand satisfied", startingValue: 1});
-        this.totalProduction = new Variable({owner: this, name:`${props.name} production`, modifiers: [
+        this.totalProduction = new Variable({owner: this, name: `${this.displayName} production`, modifiers: [
             new VariableModifier({variable: this.theoreticalProduction, type: addition}),
             new VariableModifier({variable: this.minPropDemandSatisfied, type: multiplication})
         ]});

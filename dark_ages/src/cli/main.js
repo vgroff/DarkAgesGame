@@ -102,7 +102,7 @@ function doAction(session, command, words, typed) {
     const report = action.report ? action.report(session.game, moves) : () => 'Done.';
     const lines = [];
     for (const move of moves) {
-        const { allowed, reason } = session.act(move, typed);
+        const { allowed, reason } = session.act(move, typed, [command, ...words].join(' '));
         if (!allowed) {
             lines.push(`Not allowed: ${reason}`);
             break;

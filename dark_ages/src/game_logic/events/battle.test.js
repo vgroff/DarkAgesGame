@@ -127,7 +127,7 @@ test('a defeat with only melee soldiers', () => {
         '💀 The battle drags on — your forces are exhausted and retreat.',
     ]);
     expect(getBattle(event)).toMatchObject({ ended: true, playerWon: false, playerFled: false,
-        report: { casualties: 12, dead: 5, injured: 7, weapons: [], raidSummary: { buildingsDestroyed: ["lumberjack's hut", 'hunting cabin', 'farm'], civilianDeaths: 3 } } });
+        report: { casualties: 12, dead: 5, injured: 7, weapons: [], raidSummary: { buildingsDestroyed: ["lumberjack's hut damaged (size 2 → 1)", 'hunting cabin destroyed', 'farm damaged (size 4 → 3)'], civilianDeaths: 3 } } });
     expect(getUnits(settlement)).toEqual([['stone spears', 9]]);
     expect(settlement.populationSizeInternal.baseValue).toBeCloseTo(population - 5 - 3);
 });

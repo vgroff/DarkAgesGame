@@ -97,8 +97,10 @@ export class BanditRaid extends Event {
         for (let i = 0; i < numDamaged; i++) {
             const [building] = flammable.splice(Math.floor(Math.random() * flammable.length), 1);
             const amount = playerFled ? -Math.min(building.size.currentValue, 2) : -1;
+            const sizeBefore = building.size.currentValue;
             this.applyEffect(new SpecificBuildingChangeSizeBonus({ building: building.id, displayName: building.displayName, amount }));
-            buildingsDestroyed.push(building.id);
+            const sizeAfter = building.size.currentValue;
+            buildingsDestroyed.push(`${building.displayName} ${sizeAfter === 0 ? 'destroyed' : `damaged (size ${sizeBefore} → ${sizeAfter})`}`);
         }
 
         const population = settlement.populationSizeExternal;

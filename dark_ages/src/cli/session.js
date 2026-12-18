@@ -41,7 +41,7 @@ export function createGameFile({ seed, scenario = 'new', terrain, difficulty = '
         },
         checks,
         day: 0,
-        steps: [], // { day, move } as in playtest/moves.js, and `refused` with the reason if it wasn't allowed
+        steps: [], // { day, move } as in playtest/moves.js, `command` as typed, and `refused` with the reason if it wasn't allowed
         problems: [], // What the automatic checks found, each only once
     };
 }
@@ -105,11 +105,12 @@ export class Session {
     /**
      * Does a move, see playtest/moves.js, and saves it, also if it isn't allowed. Returns { allowed, reason }.
      * @param {string} command what was typed, to go with what the checks find
+     * @param {string} [asTyped] the command without its options, as `history` shows it
      */
-    act(move, command) {
+    act(move, command, asTyped) {
         const prepared = prepareMove(this.game, move);
         if (!prepared) throw new CliError(`That isn't there (any more): ${Object.values(move).join(' ')}`);
-        this.file.steps.push({ day: this.game.gameClock.currentValue, move, ...(!prepared.isAllowed && { refused: prepared.reason }) });
+        this.file.steps.push({ day: this.game.gameClock.currentValue, move, ...(asTyped && { command: asTyped }), ...(!prepared.isAllowed && { refused: prepared.reason }) });
         let answer;
         const run = () => { answer = this.inGame(prepared.run); };
         if (this.checker) this.addProblems(this.checker.act(prepared, run), command);

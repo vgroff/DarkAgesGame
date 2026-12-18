@@ -17,9 +17,11 @@ The command line lets testers (mostly LLM agents) play the game. See README.md f
 ## The game file
 
 `{version, gameVersion, setup, checks, day, steps, problems}`. `setup` is what `playtest/randomPlayer` `createGame`
-takes (scenario, changes, seed). `steps` are `{day, move, refused?}` with moves in the `moves.js` format (names, not
+takes (scenario, changes, seed). `steps` are `{day, move, command?, refused?}` with moves in the `moves.js` format (names, not
 objects), the same as the random player's, so `ReplayPlayer` and `shortenSteps` work on them. Refused moves are kept
-so that the history shows them; replay skips them. `problems` are what the checks found, kept apart from the game.
+so that the history shows them; replay skips them. `command` is what was typed, without the options: `history`
+shows it, as the move can say something else (`sell stone 0` is a `buy` move of what is sold). Older files have no
+`command`; `history` then describes the move, with choices counted from 1 and buildings by the name the player sees now. `problems` are what the checks found, kept apart from the game.
 
 Replay: the game is built from the seed, then for each step the clock is ticked up to its day and the move done.
 A move that can't be done again on replay is an error: the game is not deterministic any more.
@@ -66,8 +68,8 @@ The command line shows what the game shows, and adds no rules. Where it shows mo
 
 - `status`: each building's card shows the daily change of the **whole stock** of its good (the same for the farm and
   the hunting cabin), as in the web game. After it comes the building's own production (`totalProduction`, which is in
-  the card's tooltip), shown without its Variable name, as that is the name of the first kind of building
-  ("Mud Huts production" for Wooden Huts).
+  the card's tooltip), shown without its Variable name. That name follows upgrades ("Wooden Huts production", set by
+  `Building.setDisplayName()`).
 - The battle: only the title and contents of its `DraggableModal`, without the frame ("drag · resize from corner").
   The moves are listed, as the buttons are.
 - `playtest/tooltip.js` `elementToText` puts a space between the children of a flex box and around an element with

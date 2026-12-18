@@ -325,14 +325,19 @@ function inspectEvent(game, text) {
     return event.getText().map(line => elementToText(line).trim()).join('\n');
 }
 
-/** The moves as they are saved in the game file, by day as the game shows it */
+/** The commands as they were typed, by day as the game shows it. Older game files have only the moves. */
 function showHistory({ game, file }) {
     const dayText = day => game.gameClock.timeTranslator(day).text;
-    const lines = file.steps.map(({ day, move, refused }) => {
-        const { type, ...params } = move;
-        return `${dayText(day)}: ${type} ${Object.values(params).join(' ')}${refused ? ` (refused: ${refused})` : ''}`;
-    });
+    const lines = file.steps.map(({ day, move, command, refused }) =>
+        `${dayText(day)}: ${command || describeMove(game, move)}${refused ? ` (refused: ${refused})` : ''}`);
     return [...lines, `Now: ${dayText(file.day)}`].join('\n');
+}
+/** A move of playtest/moves.js in words: choices counted from 1 as `choose` does, buildings by the name the player sees now */
+function describeMove(game, { type, ...params }) {
+    if (type === 'chooseForEvent') return `choose ${params.index + 1} (${params.event})`;
+    const building = params.building !== undefined && settlementOf(game).getBuildingById(params.building);
+    const shown = building ? { ...params, building: building.displayName } : params;
+    return `${type} ${Object.values(shown).join(' ')}`;
 }
 
 // ─── What can be done now ─────────────────────────────────────────────────────

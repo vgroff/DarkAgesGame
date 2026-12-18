@@ -16,6 +16,6 @@ export const RaidReport = ({ raid: { civilianDeaths, buildingsDestroyed } }) =>
     <ReportPanel title="🔥 The bandits ransacked the settlement" background="#fdf0f0" border="#e0a0a0" color="#7a3800">
         <div style={{ marginBottom: '4px', color: '#c62828' }}>⚰ {civilianDeaths} civilians killed</div>
         <div style={{ marginBottom: '4px', color: '#555' }}>📦 All goods and weapons looted</div>
-        {buildingsDestroyed.length > 0 ? <div>🏚 Buildings damaged: {buildingsDestroyed.join(', ')}</div>
+        {buildingsDestroyed.length > 0 ? <div>🏚 Buildings: {buildingsDestroyed.join(', ')}</div>
             : <div style={{ color: '#888' }}>No buildings destroyed</div>}
     </ReportPanel>;
