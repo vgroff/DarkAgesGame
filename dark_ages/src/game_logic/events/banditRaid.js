@@ -81,8 +81,13 @@ export class BanditRaid extends Event {
                         effects: [new TemporaryLocalLegitimacyBonus({ name: "seen as weak for paying tribute", amount: TRIBUTE_LEGITIMACY, duration: daysInYear*4 })],
                         // You can't spend past 0 (question 58)
                         refuse: () => {
-                            const gold = settlement.leader.faction.treasury.baseValue;
-                            return gold < price && `The tribute is ${price} gold, and you have ${roundNumber(gold, 2)}`;
+                            const { treasury } = settlement.leader.faction;
+                            const gold = treasury.baseValue;
+                            if (gold >= price) return false;
+                            // The top bar shows the treasury at the end of today, with today's trade (play test round 3)
+                            const later = treasury.currentValue > gold + 0.005
+                                ? `. The treasury on the top bar, ${roundNumber(treasury.currentValue, 2)}, has today's sales in it, which only come in at the end of the day` : '';
+                            return `The tribute is ${price} gold, and you have ${roundNumber(gold, 2)} now${later}`;
                         },
                         onChosen: () => {
                             settlement.addToTreasury(-price, 'paid tribute to bandits');

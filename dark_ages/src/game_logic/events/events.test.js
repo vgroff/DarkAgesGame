@@ -10,7 +10,7 @@ import { render, screen, fireEvent as fireClick } from '@testing-library/react';
 import Game from '../game';
 import { EventComponent } from './EventComponent';
 import { MilitaryUnits } from '../settlement/military';
-import { VariableModifier, multiplication } from '../UIUtils';
+import { VariableModifier, addition, multiplication } from '../UIUtils';
 import { Farm, Housing, HuntingCabin, IronMine } from '../settlement/building';
 import { Resources } from '../settlement/resource';
 import { roundNumber, titleCase } from '../utils';
@@ -206,7 +206,7 @@ describe('tribute to bandits', () => {
         expect(game.bankrupt.currentValue).toBe(0);
     });
 
-    test.each([[47, 'The tribute is 48 gold, and you have 47'], [-3.456, 'The tribute is 48 gold, and you have -3.46']])(
+    test.each([[47, 'The tribute is 48 gold, and you have 47 now'], [-3.456, 'The tribute is 48 gold, and you have -3.46 now']])(
         'is refused without the gold, with %d (question 58)', (gold, reason) => {
             const game = makeGame({ startingTreasury: gold });
             const event = fireEvent(game, 'bandit raid');
@@ -215,6 +215,14 @@ describe('tribute to bandits', () => {
             expect(game.treasury.baseValue).toBe(gold);
             expect(playerActions.chooseForEvent.can(game, { event, choice: 'Do nothing (they will raid)' }).allowed).toBe(true);
         });
+    test('the refusal says that the treasury on the top bar has today\'s sales in it, which come in at the end of the day', () => {
+        const game = makeGame({ startingTreasury: 40 });
+        const event = fireEvent(game, 'bandit raid');
+        game.treasury.addModifier(new VariableModifier({ name: 'sold today', startingValue: 10, type: addition }));
+        expect(game.treasury.currentValue).toBeGreaterThan(48);
+        expect(playerActions.chooseForEvent.do(game, { event, choice: 'Pay tribute (costs 48 gold)' })).toEqual({ allowed: false,
+            reason: 'The tribute is 48 gold, and you have 40 now. The treasury on the top bar, 50, has today\'s sales in it, which only come in at the end of the day' });
+    });
 });
 
 describe('the bandits of a raid (questions 57, 59 and 63)', () => {
