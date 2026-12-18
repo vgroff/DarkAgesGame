@@ -467,6 +467,8 @@ All military unit data lives in `MilitaryUnits` as static class members. Import 
 
 ### `ResourceStorageComponent`
 
+- Which stocks the Production tab (and the command line's `status`) shows: `isStockShown()` in `playerActions.js`: there is some, the settlement can make it, has held some before (`ResourceStorage.heldOnce`, a plain flag set when the stock is above 0; after a scenario it is what the settlement starts with), or buys or sells it on the market. Open question 72: after a raid the starting stone and bricks disappeared, while bows that could be made showed 0
+
 - Subscribes to `resourceStorage.amount`
 - Cumulating resources: shows `CumulatorComponent` (with expected change), and `overflowLost` in red if anything is lost
 - Flow resources: shows `VariableComponent` with "Excess" prefix, **colored green if excess > 0 (surplus), red if = 0 (none produced/no excess)**

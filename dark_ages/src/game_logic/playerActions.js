@@ -70,6 +70,17 @@ export function canMake(settlement, resource) {
     return settlement.resourceBuildings.some(building => building.outputResource === resource && building.unlocked);
 }
 
+/**
+ * Whether the stock of a good is on the screen: if there is some, the settlement can make it, has had some before, or
+ * buys or sells it (open question 72: after a raid the starting stone and bricks used to disappear, while bows that you
+ * can make showed 0).
+ */
+export function isStockShown(settlement, storage) {
+    const marketResource = settlement.market && settlement.market.marketResources.find(({ resource }) => resource === storage.resource);
+    const isTraded = Boolean(marketResource) && (marketResource.buyProp.baseValue > 0 || marketResource.desiredSellProp.baseValue > 0);
+    return storage.amount.currentValue !== 0 || canMake(settlement, storage.resource) || storage.heldOnce || isTraded;
+}
+
 const cantTrade = resource => (!resource.cumulates && `You can't trade ${resource.name}, as it can't be stored`)
     || (!resource.canBeTransported && `You can't trade ${resource.name}, as it can't be taken to another settlement`);
 

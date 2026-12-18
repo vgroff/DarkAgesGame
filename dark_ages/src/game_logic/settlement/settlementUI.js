@@ -7,7 +7,7 @@ import { Variable, TrendingVariableComponent, VariableComponent, CumulatorCompon
 import { ThemeContext } from '../theme';
 import { EventComponent } from '../events/EventComponent';
 import { DiplomacyComponent } from '../diplomacyUI';
-import { canMake, playerActions } from '../playerActions';
+import { canMake, isStockShown, playerActions } from '../playerActions';
 import { BuildingComponent, ResourceBuilding, Roads } from './building';
 import { MarketResourceComponent } from './market';
 import { MilitaryComponent } from './militaryUI';
@@ -203,9 +203,7 @@ export class SettlementComponent extends UIBase {
                         : null
                 )}
                 <Grid item xs={12}><span style={{fontWeight:'bold', color:'#555'}}>Resources</span></Grid>
-                {s.resourceStorages.filter(rs =>
-                    rs.amount.currentValue !== 0 || canMake(s, rs.resource)
-                ).map((rs, i) =>
+                {s.resourceStorages.filter(rs => isStockShown(s, rs)).map((rs, i) =>
                     <Grid item xs={4} key={rs.resource.name} justifyContent="center" alignItems="center" style={{alignItems:"center", justifyContent:"center"}}>
                         <ResourceStorageComponent resourceStorage={rs} />
                     </Grid>

@@ -8,7 +8,7 @@ import { RaidReport, TributeReport } from '../game_logic/events/RaidReport';
 import { LEADER_PRESETS } from '../game_logic/character';
 import { CharacterComponent } from '../game_logic/characterUI';
 import HUD from '../game_logic/hud';
-import { canMake, getBattleMoves, getEventChoices, getTradeGoods, playerActions } from '../game_logic/playerActions';
+import { canMake, getBattleMoves, getEventChoices, getTradeGoods, isStockShown, playerActions } from '../game_logic/playerActions';
 import { BuildingComponent, ResourceBuilding, Roads } from '../game_logic/settlement/building';
 import { MarketResourceComponent } from '../game_logic/settlement/market';
 import { MilitaryComponent } from '../game_logic/settlement/militaryUI';
@@ -138,7 +138,7 @@ function showRations(game, settlement) {
 
 function showStock(settlement) {
     return settlement.resourceStorages
-        .filter(storage => storage.amount.currentValue !== 0 || canMake(settlement, storage.resource))
+        .filter(storage => isStockShown(settlement, storage))
         .map(resourceStorage => inLine(readScreen(ResourceStorageComponent, { resourceStorage }).text, ' '))
         .join('\n');
 }

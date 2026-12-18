@@ -77,7 +77,12 @@ export class ResourceStorage {
         this.totalStorage.subscribe(updateExpectedExcess);
         this.supply.subscribe(updateExpectedExcess);
         this.demand.subscribe(updateExpectedExcess);
-        this.amount.subscribe(indent => this.updateDemands(indent)); // In case someone set the stock directly
+        // Whether the settlement has ever had some of it, so that its stock stays on the screen at 0 (open question 72)
+        this.heldOnce = this.cumulates && this.amount.currentValue > 0;
+        this.amount.subscribe(indent => {
+            if (!this.heldOnce && this.cumulates && this.amount.currentValue > 0) this.heldOnce = true;
+            this.updateDemands(indent); // In case someone set the stock directly
+        });
         this.allocator.addStorage(this);
     }
     /**

@@ -48,6 +48,38 @@ const openTab = name => fireEvent.click(screen.getByRole('tab', { name }));
 const button = name => screen.getAllByRole('button', { name })[0];
 
 describe('production tab', () => {
+    test('a stock stays on the screen at 0 if it was held once, or is traded (open question 72)', () => {
+        const { isStockShown } = require('../playerActions');
+        const storageOf = resource => player.resourceStorages.find(storage => storage.resource === resource);
+        const stone = storageOf(Resources.stone);
+        expect(stone.heldOnce).toBe(true); // From the start
+        stone.amount.setNewBaseValue(0, 'a raid');
+        expect(isStockShown(player, stone)).toBe(true);
+        renderSettlement(player);
+        expect(screen.getByText(/^🪨 Stone:/)).toBeInTheDocument();
+        // Never held, can't be made and not traded: not shown
+        const steel = storageOf(Resources.steelWeaponry);
+        expect([steel.heldOnce, isStockShown(player, steel)]).toEqual([false, false]);
+        expect(screen.queryByText(/Steel weaponry:/i)).toBeNull();
+        steel.amount.setNewBaseValue(2, 'test');
+        steel.amount.setNewBaseValue(0, 'test');
+        expect([steel.heldOnce, isStockShown(player, steel)]).toEqual([true, true]);
+        // A good that is bought or sold, also if it was never held
+        const iron = storageOf(Resources.iron);
+        iron.amount.setNewBaseValue(0, 'test');
+        iron.heldOnce = false;
+        const marketResource = player.market.marketResources.find(({ resource }) => resource === Resources.iron);
+        expect(isStockShown(player, iron)).toBe(false);
+        marketResource.buyProp.setNewBaseValue(0.01, 'test');
+        expect(isStockShown(player, iron)).toBe(true);
+    });
+
+    test('a scenario that sets a starting good to 0 did not hold it (open question 72)', () => {
+        const zeroed = new Game({ ...SCENARIO, startingResources: { ...SCENARIO.startingResources, [Resources.stoneBricks.name]: 0 } });
+        const bricks = zeroed.settlements[0].resourceStorages.find(storage => storage.resource === Resources.stoneBricks);
+        expect(bricks.heldOnce).toBe(false);
+    });
+
     test('shows the settlement, its buildings and its resources', () => {
         renderSettlement(player);
         expect(screen.getByText(player.name)).toBeInTheDocument();

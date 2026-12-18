@@ -72,6 +72,7 @@ The command line shows what the game shows, and adds no rules. Where it shows mo
   change of the **whole stock** of its good ("food stock, daily change", the same for the farm and the hunting cabin), as
   in the web game (open question 52). The Variable's own name, which follows upgrades ("Wooden Huts production", set by
   `Building.setDisplayName()`), is only used where the building isn't said already (open question 75).
+- `status` lists the same stocks as the Production tab: `isStockShown()` in `playerActions.js` (open question 72)
 - The battle: only the title and contents of its `DraggableModal`, without the frame ("drag · resize from corner").
   The moves are listed, as the buttons are.
 - `playtest/tooltip.js` `elementToText` puts a space between the children of a flex box and around an element with

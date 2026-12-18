@@ -174,6 +174,8 @@ class Game {
             // hits Play. Once is enough, as everything above is settled by now. Only runs for non-default scenarios (i.e. whenever _applyScenario
             // is called), since the default new game has no pre-built structures to staff.
             this.settlements[0].adjustJobs();
+            // A good that the scenario sets to 0 was never really held, so its stock isn't shown for that (open question 72)
+            this.settlements[0].resourceStorages.forEach(storage => { storage.heldOnce = storage.cumulates && storage.amount.currentValue > 0; });
         }
 
         // ── Day 1 behaviour ────────────────────────────────────────────────────
