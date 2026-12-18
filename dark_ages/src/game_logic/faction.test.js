@@ -7,6 +7,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import Game from './game';
 import { FactionComponent } from './characterUI';
 import { Resources } from './settlement/resource';
+import { MarketResourceComponent } from './settlement/market';
+import { updateWarnings } from './warnings';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -66,6 +68,27 @@ describe('Faction treasury', () => {
         game.settlements[0].addToTreasury(60, 'test');
         expect(game.bankrupt.currentValue).toBe(0);
         expect(bought.currentValue).toBeGreaterThan(0);
+    });
+
+    test('while bankrupt, the purchases that were chosen are shown as paused, and a message says when they resume', () => {
+        const game = makeGame();
+        game.gameMessages = [];
+        const iron = trade(game.settlements[0], 'buy');
+        const showLine = () => {
+            const { container, unmount } = render(<MarketResourceComponent marketResource={iron} buyRule={{ allowed: true }} sellRule={{ allowed: true }} buyFromMarket={() => {}} />);
+            const text = container.textContent;
+            unmount();
+            return text;
+        };
+        expect(showLine()).not.toMatch(/paused/);
+        game.settlements[0].addToTreasury(-150, 'test');
+        updateWarnings(game);
+        expect(showLine()).toMatch(/\(0\.1 chosen, paused while bankrupt\)/);
+        game.gameMessages = [];
+        game.settlements[0].addToTreasury(60, 'test');
+        updateWarnings(game);
+        expect(showLine()).not.toMatch(/paused/);
+        expect(game.gameMessages).toEqual(['You are no longer bankrupt, so the market buys again what you chose: iron (0.1 per inhabitant per day in Village 1).']);
     });
 
     test('after a rebellion the settlement trades for its new faction, which takes half of the gold', () => {

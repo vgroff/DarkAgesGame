@@ -862,7 +862,7 @@ All three use `scaledAddition` with `exponent: 0.75` on `tradeFactor` — dimini
 
 `buyProp` has a `scaledMultiplication` modifier: `bias=1, scale=-1` on the settlement's `bankrupt` Variable, which `setLeader()` connects to the leader's faction.
 - When `bankrupt=0`: multiplier = 1 (no effect)
-- When `bankrupt=1`: multiplier = 0 (zeroes out buy proportion)
+- When `bankrupt=1`: multiplier = 0 (zeroes out buy proportion). The base value (what the player chose) stays: `MarketResourceComponent` shows it as "(0.63 chosen, paused while bankrupt)" whenever `buyProp.currentValue < baseValue`, and `updateWarnings()` sends a message listing the purchases that resume when the bankruptcy ends (only if there are any)
 
 ### `setNewIdealPrices(idealPrices)`
 

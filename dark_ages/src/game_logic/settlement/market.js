@@ -230,7 +230,8 @@ export class MarketResourceComponent extends UIBase {
                 <VariableComponent variable={mr.actualSellAmount} description="Actual units sold per day." /><br/>
             </span>}
             {buying && <span>
-                <VariableComponent variable={mr.buyProp} showMax={true} description="How much you want to buy each day, per inhabitant. At most the market amount factor. Nothing is bought while you are bankrupt." /><br/>
+                <VariableComponent variable={mr.buyProp} showMax={true} description="How much you want to buy each day, per inhabitant. At most the market amount factor. Nothing is bought while you are bankrupt." />
+                {mr.buyProp.currentValue < mr.buyProp.baseValue && <span style={{color: 'grey'}}> ({roundNumber(mr.buyProp.baseValue, 2)} chosen, paused while bankrupt)</span>}<br/>
                 <VariableComponent variable={mr.buyAmount} description="Units bought per day: only what fits in the storage." /><br/>
             </span>}
             {(buying || selling) && <span><VariableComponent variable={mr.netIncome} description="Net gold income from this resource per day (sell income minus buy costs)." /></span>}

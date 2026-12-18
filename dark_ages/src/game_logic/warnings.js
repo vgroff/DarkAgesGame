@@ -1,3 +1,5 @@
+import { roundNumber } from './utils';
+
 /**
  * The warnings at the top of the screen (homeless, unemployed, rebellion, food shortage, bankrupt). The first time that
  * one comes up it is also sent as a game message, so this changes the game: the UI calls it whenever it draws the
@@ -72,6 +74,13 @@ export function updateWarnings(game) {
         warnings.push({ text: 'BANKRUPT — market purchases disabled', color: 'red' });
     } else if (game.warningsShown.has('bankrupt')) {
         game.warningsShown.delete('bankrupt');
+        // The purchases that were chosen come back by themselves, which the player may have forgotten
+        const resumed = game.settlements.filter(settlement => settlement.leader && settlement.leader.isPlayer).flatMap(settlement =>
+            settlement.market.marketResources.filter(({ buyProp }) => buyProp.baseValue > 0)
+                .map(({ resource, buyProp }) => `${resource.name} (${roundNumber(buyProp.baseValue, 2)} per inhabitant per day${game.settlements.length > 1 ? ` in ${settlement.name}` : ''})`));
+        if (resumed.length > 0) {
+            game.addGameMessage(`You are no longer bankrupt, so the market buys again what you chose: ${resumed.join(', ')}.`);
+        }
     }
     return warnings;
 }
