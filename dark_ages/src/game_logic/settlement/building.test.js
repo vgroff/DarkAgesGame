@@ -183,7 +183,7 @@ describe('goods that are destroyed are mentioned', () => {
             `Undo ${WeaponMaker.ironBlacksmith}, which gives nothing back`, 'Destroys the stock of iron weaponry: 40, less what is used today', hint,
         ]);
         weaponMaker.upgrades[1].unlocked = true;
-        expect(weaponMaker.getUpgradeText(settlement.resourceStorages).slice(-2)).toEqual(['Destroys the stock of iron weaponry: 40, less what is used today', hint]);
+        expect(weaponMaker.getUpgradeText(settlement.resourceStorages)).toEqual(expect.arrayContaining(['Destroys the stock of iron weaponry: 40, less what is used today', hint])); // The inputs per worker follow (question 44)
         // And it is true: what soldiers hold is not destroyed
         settlement.army.getUnitStorages().forEach(storage => storage.amount.setNewBaseValue(0, 'test')); // setUp() filled them
         expect(settlement.armSoldiers(Resources.ironSpears, 5)).toBe(true);
