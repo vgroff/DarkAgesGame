@@ -32,7 +32,7 @@ That takes about 3 seconds. Use `--game <file>` to keep more than one game.
   every building that makes that good.
 - **Time** only passes with `advance` (one day), `advance 5`, or `advance --until-event`.
   It stops when a message or event comes up, or a new season begins. Close messages with `read`, answer events with `choose <n>`.
-  Battles: `battle <move>`, then `battle close`. The numbers of a battle can be inspected too, e.g. `inspect "your total attack (round 2)"`.
+  Battles: `battle <move>`, then `battle close`. `options battle` says what each move does, and its chances. The numbers of a battle can be inspected too, e.g. `inspect "your total attack (round 2)"`.
 - **Seasons**: a year is 12 days, each season 3 (spring, summer, autumn, winter). People need 1.5 times the coal in
   winter and half of it in summer. The top bar says when the next season begins and how much coal it needs.
 - Names can be shortened as long as only one thing fits: `build lumber` is "build Lumberjack's hut".
