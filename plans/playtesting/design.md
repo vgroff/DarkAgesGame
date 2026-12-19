@@ -94,6 +94,8 @@ Population growth is slow on purpose, so progress is the surplus a village makes
 
 These are measured at the same days (e.g. every 60 days) so runs of different length can be compared.
 
+Run it from `dark_ages`: `node src/playtest/measure.js <game.json> [more game files...] [--every 60] [--json]`. It prints the definitions (one line each, fit to show a tester), a table per game, and with several files the rank of each game per measure at each day. GDP/day is averaged over the last 12 days (a year), as production changes with the seasons. Details: `dark_ages/src/playtest/knowledge.md`, "Measuring progress".
+
 ### Runs with feedback (from round 4)
 
 Each tester plays the same seed up to 3 times (no more). Games are long: at least 240 days (20 years), as the game is meant to unfold over decades. Between runs a tester is told, at random:

@@ -38,6 +38,7 @@ Severities: `error` should never happen, `warning` probably shouldn't, `text` me
 - `moves.js`: `playerActions` with names instead of objects (buildings by their id, which is their name unless there are two of a kind), so that a list of moves can be saved and played again. A new player action needs an entry here, or it is never tried. `prepareMove()` also returns the `reason` when a move isn't allowed. Moves that only the command line uses (`choosePreset`, `rename...`, `readMessage`, `readEvent`) have no weight in the random player.
 - `randomPlayer.js`: plays a game from a seed, plays it again, and shortens a list of moves to those that are needed for a problem
 - `problemReport.js`, `randomPlay.test.js`, `run.js`: many games and their report
+- `measure.js`, `measureGame.js`: the progress of games of the command line (GDP, army, research...), see below
 
 ## Playing many random games
 
@@ -48,6 +49,20 @@ node src/playtest/run.js --seeds 40 --days 60
 This takes about 5 seconds per game of 60 days, and then up to a few minutes per new problem to find the shortest list of moves. The result is in `src/playtest/tmp/report.txt` (not in git). It uses one process at a time, with a new one for every 10 games. Memory stays at about 300 MB: finished games are cleaned up.
 
 The same seed always gives the same game, until the code of the game changes.
+
+## Measuring progress
+
+```sh
+node src/playtest/measure.js <game.json> [more game files...] [--every 60] [--json]
+```
+
+Plays each game file of the command line again (about 3 s each) and shows, at days 60, 120, ... and at the end: GDP (per day, averaged over the last 12 days; in all; per inhabitant), labour time made, research earned and bought, army strength and its peak, population, happiness, health, popular support, treasury, and whether the settlement was lost. The definitions are printed at the top. With more than one file, a comparison ranks the games at each day. `--json` gives one object per game with its `checkpoints`. Why: `plans/playtesting/design.md`, "Measuring progress".
+
+- **GDP** of a day = Σ over buildings whose output has a market price of (`totalProduction` × ideal price of the output − Σ inputs `taken` × ideal price of the input), at `marketResource.idealPrice` of that day (before the buy/sell spread; the harvest changes the food price). Buildings whose output has no price (tavern, library, construction site, housing, church, roads) are left out, also their inputs: the tavern's food and beer count as used by the people. As the ideal price of a good includes its inputs (`getIdealisedPrice`), a kiln adds coal/3 with full efficiency.
+- The flows of a day are read in a subscription to the clock between `stopSharing` and `storages` (`bankingOrder`): exactly what is banked. A checkpoint at day D is the state at the start of day D, with the flows of days 0 to D−1. The last row is the game as it was left (after the moves of its last day).
+- Research earned = Σ `totalProduction` of buildings that make research. Research bought = items of the faction's tree that became researched, by day (those researched at the start don't count).
+- A replay that fails (the game changed since) is measured up to there, with the error. Moves that were refused when played and allowed now, or the other way round, are listed: the replay is then not the game that was played.
+- `measureGame.test.js` checks one day's GDP against the farm's and kiln's numbers by hand.
 
 ## Good to know
 
