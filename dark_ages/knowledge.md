@@ -453,7 +453,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - **Popular support only needs to be positive, not high.** Growth comes from research, building and rationing more than from popular support (though everything is connected).
 - **Don't let happiness or health drop so far that productivity suffers**: that is a death spiral (less food and coal, so lower happiness and health, so less productivity, ...).
 - **Digging through tooltips is part of the game**: thresholds like the one above are for the player to find in the tooltips, not to be spelt out or warned about. Encourage players (and testers) to dig, rather than surfacing every number.
-- **The game unfolds over a couple of decades** (20+ years, 240+ days). Growth comes from moving people away from subsistence (food, coal) into research, labour time and growth generally, as productivity rises; a game of 100 days is only the start.
+- **The game unfolds over a couple of decades** (20+ years, 240+ days). Growth comes from moving people away from subsistence (food, coal) into research, labour time and growth generally, as productivity rises; a game of 100 days is only the start. Slow population growth is intended: it wasn't fast in the Dark Ages either.
 - **Progress comes from the library**: get 1, maybe 2 workers into the library as early as possible, while keeping the population healthy, productive and not rebelling.
 - **Plan for the winter**: set rations to save coal and food in the summer, so they can be used in the winter. Running out in the first winter is the usual way to die.
 
