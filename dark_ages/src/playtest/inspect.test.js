@@ -119,6 +119,8 @@ describe('text', () => {
             if (unnamed.length > 0 || texts.some(text => /unnamed|scaled by|\s{2}/.test(text))) bad.push([path, texts]);
         }
         expect(bad).toEqual([]);
+        // Also inside the tooltips: the S curves of health and happiness in general productivity (play test round 3)
+        expect(inspectVariable(game.settlements[0].generalProductivity, { depth: 3 })).not.toMatch(/unnamed/);
         expect(inspectVariable(findVariable(game, 'population size growth').variable)).toMatch(/Multiplied by 1 \+ 0\.75 × health\^1\.5: 0\.00035 × [\d.]+ -> /);
     });
 });

@@ -185,12 +185,14 @@ export class Settlement {
         let maxHealthProductivityPenalty = 0.65;
         this.generalProductivity.addModifier(new VariableModifier({type: multiplication, name: "health effect", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.health, type: addition}),
-            new VariableModifier({type: invLogit, customPriority: priority.exponentiation + 1, invLogitSpeed: 3.5, bias: 1 - maxHealthProductivityPenalty, scale: maxHealthProductivityPenalty, startingValue: 0.2}),
+            new VariableModifier({type: invLogit, customPriority: priority.exponentiation + 1, invLogitSpeed: 3.5, bias: 1 - maxHealthProductivityPenalty, scale: maxHealthProductivityPenalty,
+                variable: new Variable({name: "health at which productivity is halfway down", startingValue: 0.2})}),
         ]}))
         let maxHappinessProductivityPenalty = 0.25;
         this.generalProductivity.addModifier(new VariableModifier({type: multiplication, name: "happiness effect", startingValue: 0, modifiers: [
             new VariableModifier({variable: this.happiness, type: addition}),
-            new VariableModifier({type: invLogit, customPriority: priority.exponentiation + 1, invLogitSpeed: 4, bias: 1 - maxHappinessProductivityPenalty, scale: maxHappinessProductivityPenalty, startingValue: 0.15})
+            new VariableModifier({type: invLogit, customPriority: priority.exponentiation + 1, invLogitSpeed: 4, bias: 1 - maxHappinessProductivityPenalty, scale: maxHappinessProductivityPenalty,
+                variable: new Variable({name: "happiness at which productivity is halfway down", startingValue: 0.15})})
         ]}))
         this.generalProductivity.addModifier(new VariableModifier({type: roundTo, startingValue: 3, customPriority: 200}));
     }
