@@ -118,12 +118,16 @@ test('actions say what really happened, and the market can be stopped', () => {
     expectOk('assign farm +3', /^Only 1 of the 3 people could be put to work, as nobody else was unemployed\. Farm has \d+\/\d+ workers now\./);
     expect(play('buy coal 0').output).toBe("You aren't buying coal");
     expect(play('sell coal -0.1').output).toMatch(/To stop selling, type: sell coal 0/);
-    expectOk('buy coal 0.05', /^Done/);
+    expectOk('buy coal 0.05', /^Now buying 0\.05 coal per inhabitant per day \(was neither buying nor selling it\)\./);
     const coalLine = () => play('market').output.split('\n').find(line => line.startsWith('Coal:'));
     expect(coalLine()).toMatch(/coal[^:]*: 0\.05\/0\.62 · /); // What you buy, of at most 0.62
-    expectOk('buy coal 0', /^Done/);
+    // buy and sell add to what is chosen, and say what it comes to (question 82), also when they cross over
+    expectOk('buy coal 0.02', /^Now buying 0\.07 coal per inhabitant per day \(was 0\.05\)\./);
+    expectOk('sell coal 0.1', /^Now selling 0\.03 coal per inhabitant per day \(was buying 0\.07\)\./);
+    expectOk('buy coal 0.08', /^Now buying 0\.05 coal per inhabitant per day \(was selling 0\.03\)\./);
+    expectOk('buy coal 0', /^Now neither buying nor selling coal \(was buying 0\.05\)\./);
     expect(coalLine()).not.toMatch(/0\.05\//);
-    expect(play('history').output).toMatch(/: buy coal 0.05\r?\n.*: buy coal 0\r?\n/);
+    expect(play('history').output).toMatch(/: buy coal 0.05\r?\n.*: buy coal 0.02\r?\n.*: sell coal 0.1\r?\n.*: buy coal 0.08\r?\n.*: buy coal 0\r?\n/);
     // Older game files have only the moves: buildings by the name the player sees
     const file = readFile();
     file.steps.forEach(step => delete step.command);

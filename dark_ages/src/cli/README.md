@@ -25,6 +25,7 @@ That takes about 3 seconds. Use `--game <file>` to keep more than one game.
   `--depth 2` opens the tooltips inside it. `inspect --list` shows what can be inspected.
 - **Doing**: every button of the game is a command, for example `build farm`, `assign farm +2`, `ration food 0.8`,
   `sell coal 0.05`, `research larger plough`. `options` lists what you can do now, and why the rest isn't possible.
+  `buy` and `sell` add to what you buy or sell already, and say what it comes to.
   `sell coal 0` stops selling coal, `buy coal 0` stops buying it.
 - **Buildings** in `status`: each line shows (as its card in the game does) the building's workers, its own
   production, and the daily change of the whole stock of its good ("food stock, daily change"), which is the same for

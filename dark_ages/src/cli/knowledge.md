@@ -55,6 +55,9 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
 - `buy <good> 0` / `sell <good> 0` stop it with the other button, by exactly the base value: the game has no "set to"
   action, but "selling more first buys less" (and only what is left of the amount crosses over). The base value, as the market does: while bankrupt, what you buy is 0
   but comes back later. Negative amounts are refused with that hint.
+- `buy`/`sell` add to what is chosen, like the buttons, and say what it comes to: "Now selling 0.35 coal per inhabitant per day
+  (was 0.3).", or "(was buying 0.07)" when it crossed over (question 82: they keep adding, unlike `ration`, which sets).
+  The amounts are the base values, at most the maximum.
 - `assign` and other actions can have a `report(game, moves)` in `ACTIONS`: it reads the game before the moves and
   returns a function that says afterwards what really happened (the game moves as many workers as it can, so
   `assign X 2` with one free person moves one). Without it the answer is "Done." After it come the messages that the action wrote only in the

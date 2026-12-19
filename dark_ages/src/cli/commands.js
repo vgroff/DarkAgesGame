@@ -6,7 +6,7 @@ import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/cha
 import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
-import { titleCase } from '../game_logic/utils';
+import { roundNumber, titleCase } from '../game_logic/utils';
 import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
 import { elementToText, inspectVariable, readTooltip } from '../playtest/tooltip';
@@ -129,6 +129,24 @@ export const ACTIONS = {
             const current = (type === 'buy' ? marketResource.buyProp : marketResource.desiredSellProp).baseValue;
             if (current === 0) throw new CliError(`You aren't ${verb} ${resource}`);
             return [{ type: type === 'buy' ? 'sell' : 'buy', resource, amount: current }];
+        },
+        // The amount is added to what you buy or sell already, so say what it comes to (question 82). The base values,
+        // as the market screen shows what was chosen also while you are bankrupt
+        report: (game, [{ resource }]) => {
+            const { buyProp, desiredSellProp } = settlementOf(game).market.marketResources.find(({ resource: { name } }) => name === resource);
+            const chosen = variable => Math.min(variable.baseValue, variable.max.currentValue); // It can't go past its maximum
+            const describe = () => {
+                const net = roundNumber(chosen(buyProp) - chosen(desiredSellProp), 6);
+                return net === 0 ? null : { verb: net > 0 ? 'buying' : 'selling', amount: roundNumber(Math.abs(net), 4) };
+            };
+            const before = describe();
+            return () => {
+                const after = describe();
+                const was = !before ? 'was neither buying nor selling it'
+                    : after && after.verb === before.verb ? `was ${before.amount}` : `was ${before.verb} ${before.amount}`;
+                return after ? `Now ${after.verb} ${after.amount} ${resource} per inhabitant per day (${was}).`
+                    : `Now neither buying nor selling ${resource} (${was}).`;
+            };
         },
     }])),
     trade: {
