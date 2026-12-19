@@ -40,7 +40,7 @@ There are knowledge.md files like this one at most levels of the repo, read thos
 | `config.js` | Global UI config (`buttonVariant: "outlined"`) |
 | `theme.js` | Theme system: `ThemeContext`, four themes, colour tokens |
 | `gameUI.js` | Top-level 3-column layout component |
-| `hud.js` | HUD: timer, harvest quality, play/pause/next-day, treasury. The countdown under the treasury (`daysUntilBankrupt()`) counts the day on which it goes below 0 (1 is "Gold runs out tomorrow"; not "bankrupt", as purchases stop when the gold runs out, so only one-off costs can make you bankrupt), and is hidden beyond `BANKRUPTCY_COUNTDOWN_LIMIT` (3 years) |
+| `hud.js` | HUD: timer, harvest quality, play/pause/next-day, treasury. The countdown under the treasury (`daysUntilBankrupt()`) counts the day on which it goes below 0 (1 is "Gold runs out tomorrow"; not "bankrupt", as purchases stop when the gold runs out, so only one-off costs can make you bankrupt), and is hidden beyond `COUNTDOWN_LIMIT` (3 years). Under it, the same countdown for food and coal of each player settlement (question 96, `getStockCountdowns()`): `daysUntilRunsOut(storage.amount)` is the first day on which the stock can't cover the day's use at today's rate (`baseValue` and `expectedChange` of the `amount` Cumulator, as the gold's), "Food runs out tomorrow" / "Coal runs out in ~N days", with the settlement's name if the player has more than one. Same colours and limit as the gold. The command line shows them too, as its top bar is the HUD |
 | `mainUI.js` | Main panel: renders Settlement or Character view |
 | `sidePanelUI.js` | Side panel: navigation list |
 | `TutorialUI.js` | In-game tutorial / how-to-play page (📖 How to Play in side panel) |
@@ -104,7 +104,7 @@ Arguments are the game's own objects, not their names. All actions:
 - `this._scenario` — the scenario config object passed to the constructor (or `null`)
 - `this.npcCharacter` — the first leader of the NPC settlement. After a rebellion there it no longer leads anything
 - NPC auto-research (`researchForNPCs()`): once a year, every faction that leads a settlement and isn't the player's buys the cheapest research it can, once per faction. That includes the new leader of a village of the player after a rebellion (question 34, decided 2026-12-18); before, only `settlements[1]` researched
-- `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`). `this.warningMessages` keeps the message of each. When a warning is gone while its message is still unread (moving workers in two steps: "3 unemployed workers" when nobody is), `updateWarnings()` takes the message back from `gameMessages` (it stays in the log) and forgets that it was shown, so it comes again if the warning does. The food shortage warning needs the food ration to be below half of the ideal *and* below the ration the player chose: a low ration that was chosen with food in store is no shortage
+- `this.warningsShown` — `Set` tracking which first-time warnings have been shown (keyed by `warningType_settlementName`). `this.warningMessages` keeps the message of each. When a warning is gone while its message is still unread (moving workers in two steps: "3 unemployed workers" when nobody is), `updateWarnings()` takes the message back (`takeBackUnreadMessage()`: out of `gameMessages`, `messageLog` and the web game's message log panel, `Logger.inGameLog`; question 90) and forgets that it was shown, so it comes again if the warning does. The food shortage warning needs the food ration to be below half of the ideal *and* below the ration the player chose: a low ration that was chosen with food in store is no shortage
 - `this.isGameOver` — boolean; set to `true` when player loses all settlements
 - `this.tradeAgreements` — array of active `TradeAgreement` instances (max 2)
 
@@ -177,7 +177,7 @@ Called after `loadGame()`. Order matters:
 Called every tick. Calls `triggerChecks()` of the `globalEvents`.
 
 ### `addGameMessage(message)`
-Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method. `logMessage(message)` only adds it to the log, without a pop-up: for what the player just did, such as goods destroyed by an upgrade.
+Pushes `message` to both `gameMessages` (transient modal queue) and `messageLog` (permanent log with `{text, day}` entries). All game messages should go through this method. A message that hasn't been read can be taken back (`takeBackUnreadMessage()`, out of the pop-ups and both logs, the `Logger`'s `fileLog` keeps it) or reworded (`rewordUnreadMessage()`): for the warnings, see `warningsShown`. `logMessage(message)` only adds it to the log, without a pop-up: for what the player just did, such as goods destroyed by an upgrade.
 
 
 
@@ -601,9 +601,9 @@ Only settlements of the player have events, so that a `forcePause` of an NPC set
 | `Fire` | 3 years | 45% | 25% | 1 day | yes | Its text names the building that burned and its size before and after |
 | `Pestilence` | 4 years | 35% | 25% | 5-7 days | forced | See below |
 | `WolfAttack` | 3 years | 35% | 25% | 1 day | forced | |
-| `CourtIntrigue` | 3.5 years | 35% | 35% | 1 day | forced | |
+| `CourtIntrigue` | 3.5 years | 35% | 35% | 1 day | forced | The legitimacy lost by a major failure lasts 5 years, as long as the plotting itself (`plottingDuration`; it was 15, question 95). The legitimacy won by a success still lasts 15 years |
 | `WarmSpell` | 2 years | 40% | 30% | 6 days | no | Less coal demand |
-| `MerchantBoom` | 3 years | 35% | 25% | 4 days | no | |
+| `MerchantBoom` | 3 years | 35% | 25% | 4 days | no | Text: "Merchants are passing through: trade is easier for a while." (question 92) |
 | `HuntingGameSurplus` | 2 years | 40% | 30% | 6 days | no | |
 | `DryHuntingLands` | 2.5 years | 40% | 25% | 8 days | no | |
 | `Blizzard` | 1 year | 30% | 20% | 3 days | no | Only in winter. More coal demand |
@@ -637,7 +637,7 @@ Rolls a severity of 1-3 and a success roll, and calculates the damage with Varia
 
 The player can pay tribute, fight, or do nothing (then they raid). `occurrence` also has `tributePaid`, `raidSummary` or `battle` then, depending on the choice, for the pop-up.
 
-The text of the raid gives the stakes before the player chooses (question 63): how many bandits come and what they are made of, the army strength, the tribute, what a battle, fleeing and doing nothing cost. Its numbers (`bandits`, `tribute`, `armyStrength`) are Variables (`occurrence.vars`) that follow the settlement while the player decides (e.g. arms people). The constants of a raid are `RAID` and `BANDITS` (`battle.js`), so the text and the rules can't differ.
+The text of the raid gives the stakes before the player chooses (question 63): how many bandits come and what they are made of, the army strength, the tribute, what a battle, fleeing and doing nothing cost. Its numbers (`bandits`, `tribute`, `armyStrength`) are Variables (`occurrence.vars`) that follow the settlement while the player decides (e.g. arms people). Once the raid is answered, its text is no longer shown (`textOnlyUntilAnswered`, an `Event` field, false for other events): only "You chose to ..." and the report, which don't change (question 91). The constants of a raid are `RAID` and `BANDITS` (`battle.js`), so the text and the rules can't differ.
 
 - **How many bandits** (question 57): `bandits` = 0.15 × population + 0.25 × army strength^0.75, rounded down (`BANDITS_PER_INHABITANT`, `BANDITS_FROM_ARMY`, a `scaledAddition` of the settlement's `armyStrength`). They grow with the army, but more slowly, so a larger army pays off. For small armies they are about as many as before (when it was the larger of 0.15 × population and 0.8 × soldiers): 60 people and 10 iron spears give 10 (was 9), the bandit scenario 14 (was 14); 100 soldiers 17 instead of 80. Made once per event (`getStakes()`), and the battle takes the number when the player chooses to fight.
 - **Tribute**: `tribute` = 0.8 gold × population, rounded. Refused when the treasury (its base value) has less (question 58). The top bar shows the treasury at the end of today, with today's trade, so when that is more the refusal says that today's sales only come in at the end of the day (play test round 3: "you have 22.55" while the bar showed 36.85). What can be paid has not changed.

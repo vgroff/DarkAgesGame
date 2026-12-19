@@ -198,12 +198,15 @@ export class CourtIntrigue extends Event {
         super({ name: "court intrigue", checkEvery: daysInYear*3.5, variance: 0.35, chance: 0.35, eventDuration: 1, forcePause: true, ...props });
     }
     occur(settlement) {
-        const changeLegitimacy = (name, amount) => new TemporaryLocalLegitimacyBonus({ name: `${name} during court intrigue`, amount, duration: daysInYear*15 });
+        const plottingDuration = daysInYear*5; // How long the plotting itself weighs on legitimacy
+        const changeLegitimacy = (name, amount, duration = daysInYear*15) => new TemporaryLocalLegitimacyBonus({ name: `${name} during court intrigue`, amount, duration });
+        // A major failure takes legitimacy only as long as the plotting does (question 95: it was 15 years, and a tester lost the village to it)
+        const loseLegitimacy = (name, amount) => changeLegitimacy(name, amount, plottingDuration);
         const changeProductivity = (name, amount, years) =>
             new TemporaryGeneralProductivityBonus({ name: `${name} during court intrigue`, amount, type: multiplication, duration: daysInYear*years });
         return {
             text: "Some nobles are plotting to acquire more power",
-            effects: [new TemporaryLocalLegitimacyBonus({ name: "plotting nobles", amount: 0.95, type: multiplication, duration: daysInYear*5 })],
+            effects: [new TemporaryLocalLegitimacyBonus({ name: "plotting nobles", amount: 0.95, type: multiplication, duration: plottingDuration })],
             choices: [
                 new EventChoice({ name: "Do nothing", effects: [changeProductivity("nobles acquired more power", 0.98, 20)] }),
                 new ProbabilisticEventChoice({
@@ -218,7 +221,7 @@ export class CourtIntrigue extends Event {
                         changeLegitimacy("negotiated with nobles", 0.05),
                     ],
                     majorFailureEffects: [
-                        changeLegitimacy("nobles acquire a lot more power", -0.05),
+                        loseLegitimacy("nobles acquire a lot more power", -0.05),
                         changeProductivity("nobles acquire a lot more power", 0.96, 10),
                     ],
                 }),
@@ -233,7 +236,7 @@ export class CourtIntrigue extends Event {
                         new TemporaryEventDisabled({ amount: 3*this.checkEveryAvg }),
                         changeLegitimacy("outmanoeuvred the nobles", 0.05),
                     ],
-                    majorFailureEffects: [changeLegitimacy("outmanoeuvred by the nobles", -0.02)],
+                    majorFailureEffects: [loseLegitimacy("outmanoeuvred by the nobles", -0.02)],
                 }),
             ],
         };
@@ -285,7 +288,7 @@ export class MerchantBoom extends Event {
         super({ name: "merchant boom", checkEvery: daysInYear*3, variance: 0.35, chance: 0.25, eventDuration: daysInYear/3, ...props });
     }
     occur() {
-        return { effects: [new SimpleSettlementModifier({ name: "merchant boom trade factor", variableAccessor: "tradeFactor", variableHumanReadable: "trade factor", amount: 0.3, type: addition })] };
+        return { text: "Merchants are passing through: trade is easier for a while.", effects: [new SimpleSettlementModifier({ name: "merchant boom trade factor", variableAccessor: "tradeFactor", variableHumanReadable: "trade factor", amount: 0.3, type: addition })] };
     }
 }
 

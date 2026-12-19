@@ -288,6 +288,26 @@ describe('the bandits of a raid (questions 57, 59 and 63)', () => {
         expect(withVariables.text).toMatch(/^\{bandits\} bandits threaten Village 1, against your army strength of \{armyStrength\}\./);
         expect(withVariables.vars.armyStrength).toBe(settlement.armyStrength);
     });
+
+    test.each(['Pay tribute', 'Do nothing (they will raid)', 'Fight them off'])('once answered (%s), the stakes are no longer shown, so nothing in the text changes (question 91)', choiceName => {
+        const game = makeFixedGame(0.5);
+        const [settlement] = game.settlements;
+        setArmy(settlement, 5);
+        const event = fireEvent(game, 'bandit raid');
+        choose(event, choiceName);
+        const answered = event.getText();
+        expect(answered).toEqual([header('bandit raid', 1, false)]);
+        expect(event.getText({ withVariables: true })).toEqual(answered);
+        setArmy(settlement, 50);
+        expect(event.getText()).toEqual(answered);
+    });
+
+    test('other events still show their text once answered', () => {
+        const game = makeGame();
+        const event = fireEvent(game, 'court intrigue');
+        choose(event, 'Do nothing');
+        expect(event.getText()[0]).toBe('Some nobles are plotting to acquire more power');
+    });
 });
 
 describe('MineShaftCollapse', () => {
@@ -637,7 +657,6 @@ describe('what an event does', () => {
         ['warm spell', 0.5, 6,
             ['Increase happiness by 0.08 (before multipliers) for up to 6 days', 'Decrease coal demand by 30%'],
             ['happiness: warm spell happiness = 0.08', 'coal demand: warm spell coal reduction = 0.7'], []],
-        ['merchant boom', 0.5, 4, ['Increase trade factor by 0.3 (before multipliers)'], ['trade factor: merchant boom trade factor = 0.3'], []],
         ['hunting game surplus', 0.5, 6, ['Increase productivity of hunting cabin by 30%', 'The event dry hunting lands cannot fire for another 6 days'], ['hunting cabin: hunting game surplus = 1.3'], []],
         ['dry hunting lands', 0.5, 8, ['Decrease productivity of hunting cabin by 50%', 'The event hunting game surplus cannot fire for another 8 days'], ['hunting cabin: dry hunting lands = 0.5'], []],
         ['blizzard', 0.5, 3,
@@ -675,6 +694,8 @@ describe('what an event does', () => {
             'Decrease happiness by 25% for up to 12 days'], ['happiness: grieving death from wolf attack = 0.75', 'population -6']],
         ['court intrigue', 0.5, 1, ['Some nobles are plotting to acquire more power', 'Decrease local legitimacy by 5% for up to 60 days'],
             ['legitimacy: plotting nobles = 0.95']],
+        ['merchant boom', 0.5, 4, ['Merchants are passing through: trade is easier for a while.', 'Increase trade factor by 0.3 (before multipliers)'],
+            ['trade factor: merchant boom trade factor = 0.3']],
         ['rats in storage', 0.5, 1, ['Rats got into the food stores and ate 15 units of food.'], ['food -15']],
     ])('%s, rolling %d', (name, roll, days, [flavour, ...text], effects) => {
         const game = makeFixedGame(roll);
@@ -789,7 +810,7 @@ describe('what a choice does', () => {
             ['legitimacy: negotiated with nobles during court intrigue = 0.05'], 1],
         ['court intrigue', 'Negotiate with them', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['court intrigue', 'Negotiate with them', 0.56,
-            ['Rolled major failure', 'Decrease local legitimacy by 0.05 (before multipliers) for up to 180 days', 'Decrease productivity by 4% for up to 120 days'],
+            ['Rolled major failure', 'Decrease local legitimacy by 0.05 (before multipliers) for up to 60 days', 'Decrease productivity by 4% for up to 120 days'],
             ['legitimacy: nobles acquire a lot more power during court intrigue = -0.05',
                 'productivity: nobles acquire a lot more power during court intrigue = 0.96'], 1],
         ['court intrigue', 'Use the law to outmanoeuvre them', 0.05,
@@ -800,7 +821,7 @@ describe('what a choice does', () => {
             ['legitimacy: outmanoeuvred the nobles during court intrigue = 0.05'], 1],
         ['court intrigue', 'Use the law to outmanoeuvre them', 0.99, ['Rolled failure', 'No effect'], [], 1],
         ['court intrigue', 'Use the law to outmanoeuvre them', 0.4,
-            ['Rolled major failure', 'Decrease local legitimacy by 0.02 (before multipliers) for up to 180 days'],
+            ['Rolled major failure', 'Decrease local legitimacy by 0.02 (before multipliers) for up to 60 days'],
             ['legitimacy: outmanoeuvred by the nobles during court intrigue = -0.02'], 1],
         ['rats in storage', 'Acknowledge', NO_ROLL, [], [], 1],
         ['nomads arrive', 'Take them in (+6 population)', NO_ROLL,

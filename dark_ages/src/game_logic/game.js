@@ -66,7 +66,7 @@ class Game {
             return {day, season, year, text: `Day ${day}, ${titleCase(season)}, Year ${year}`}
         }});
         this.gameMessages = [];
-        this.messageLog = []; // Permanent log — messages are never removed from here
+        this.messageLog = []; // Permanent log — messages stay here once read; an unread warning that went out of date is taken back (takeBackUnreadMessage)
         this.warningsShown = new Set(); // Tracks which first-time warnings have been shown
         this.warningMessages = new Map(); // The message of each warning in warningsShown, to take it back while unread, see warnings.js
         this.isGameOver = false;
@@ -751,6 +751,42 @@ class Game {
 
     messageRead() {
         this.gameMessages.shift();
+    }
+
+    /** The last entry of the message log with this text, as an index, or -1 */
+    _lastLogged(text) {
+        for (let i = this.messageLog.length - 1; i >= 0; i--) {
+            if (this.messageLog[i].text === text) return i;
+        }
+        return -1;
+    }
+    /**
+     * Takes back a message that hasn't been read yet, because it is out of date (a warning whose problem went away): out
+     * of the pop-ups and out of the message log (question 90). Does nothing if it was read already.
+     * @returns {boolean} whether it was unread, and so taken back
+     */
+    takeBackUnreadMessage(message) {
+        const index = this.gameMessages.indexOf(message);
+        if (index < 0) return false;
+        this.gameMessages.splice(index, 1);
+        const logged = this._lastLogged(message);
+        if (logged >= 0) this.messageLog.splice(logged, 1);
+        Logger.getLogger().takeBack(LOG_LEVELS.GAME_MSG, message);
+        return true;
+    }
+    /**
+     * Changes the text of a message that hasn't been read yet (a warning that follows the numbers), in the pop-ups and in
+     * the message log. Does nothing if it was read already.
+     * @returns {boolean} whether it was unread, and so changed
+     */
+    rewordUnreadMessage(message, newMessage) {
+        const index = this.gameMessages.indexOf(message);
+        if (index < 0) return false;
+        this.gameMessages[index] = newMessage;
+        const logged = this._lastLogged(message);
+        if (logged >= 0) this.messageLog[logged].text = newMessage;
+        Logger.getLogger().reword(LOG_LEVELS.GAME_MSG, message, newMessage);
+        return true;
     }
 
     triggerChecks() {

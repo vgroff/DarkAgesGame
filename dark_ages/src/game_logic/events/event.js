@@ -46,6 +46,7 @@ export class Event {
         this.lastTriggered = null;
         this.lastEnded = null;
         this.read = false;
+        this.textOnlyUntilAnswered = false; // Once a choice is made, the text of the occurrence is no longer shown (a bandit raid: its numbers would go on changing, question 91)
         this.occurrence = { text: null, vars: {}, effects: [], choices: [], chosen: null }; // What happened the last time, see fire()
         this.undoFunctions = []; // For the effects that are active now
 
@@ -177,7 +178,8 @@ export class Event {
     /** All lines are text, with the numbers filled in. With `withVariables`, the lines of the occurrence's text are { text, vars } instead. */
     getText({ withVariables = false } = {}) {
         const { text, vars, effects } = this.occurrence;
-        const lines = text ? [].concat(text).map(line => withVariables ? { text: line, vars } : fillInVariables(line, vars)) : [];
+        const shown = text && !(this.textOnlyUntilAnswered && this.appliedChoice);
+        const lines = shown ? [].concat(text).map(line => withVariables ? { text: line, vars } : fillInVariables(line, vars)) : [];
         return [...lines, this.getHeader(effects.length > 0), ...effects.map(effect => effect.getEffectText())];
     }
     /** Counts down: the days until it ends */
