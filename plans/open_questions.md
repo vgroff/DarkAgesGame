@@ -281,3 +281,14 @@ All 11 bugs are fixed and merged, and 81 is built (tools: only the best kind cou
     *Suggestion: warnings wait until the first day has passed.*
 90. **A warning taken back before it was read** (the problem went away) still stays in the message log.
     *Suggestion: remove it from the log too.*
+
+## New, from play test round 4 and its fixes (19 December, night)
+
+Round 4 is running (3 Sonnet testers, the same game, up to 3 runs with random feedback); results when it's done. The bugs from run 1 are fixed and merged.
+
+91. **An answered bandit raid's text keeps live numbers**: after the fight its bandits, army strength and tribute still change.
+    *Suggestion: once answered, it shows only "You chose ..." and the report.*
+92. **The merchant boom has no text**, only its effect ("Increase trade factor by 0.3").
+    *Suggestion: one sentence, e.g. "Merchants are passing through: trade is easier for a while." (A text change: I'll do it unless you say no.)*
+93. **The army is almost free**: soldiers keep their jobs (36), and stone weapons and bows cost little, so testers armed everyone (army 87 out of 35 people). As the army is one of the measures of progress, it counts for a lot.
+    *Suggestion: look at it again with 36 (soldiers' cost), now that it shows in the measures.*
