@@ -101,6 +101,9 @@ test('screens and help show what the player would see', () => {
     expectOk('inspect happiness --depth 2', /^happiness\nHappiness: [\s\S]*\n {8}\S/);
     expectOk('inspect farm productivity', /^buildings\/farm\/productivity/);
     expectOk('inspect food ration', /^rations\/food\/demanded\nFood ration \(% of ideal\)/); // As the screen calls it
+    expectOk('inspect food stock, daily change', /^resources\/food\/amount\nFood amount: /); // The label on the card of a building
+    expectOk('inspect happiness from food', /^happiness\/Happiness from food\nHappiness from food: /); // In a tooltip, without a path of its own
+    expectOk('inspect health from coal', /Health from coal: /); // There can be two: what it adds to health, and what it multiplies it by
     expectOk('inspect food market sell price/market sell price factor', /^market\/food\/market sell price\/market sell price factor\nMarket sell price factor: /); // A name on screen, then into its tooltip
     expect(play('inspect food market sell price/bogus').output).toMatch(/"bogus" is not in its tooltips. Its tooltip has: market sell price factor/);
     expect(play('options apothecary').output).not.toMatch(/advance/);

@@ -34,7 +34,10 @@ function readSettlement(prefix, settlement) {
             const idEntries = readVariables(`${prefix}buildings/${building.id}/`.toLowerCase(), building);
             return entries.map((entry, i) => ({ ...entry, aliases: [...entry.aliases, idEntries[i].path, ...idEntries[i].aliases] }));
         }),
-        ...settlement.resourceStorages.flatMap(storage => readVariables(`${prefix}resources/${storage.resource.name}/`, storage)),
+        ...settlement.resourceStorages.flatMap(storage => readVariables(`${prefix}resources/${storage.resource.name}/`, storage)
+            // As the cards of the buildings call it: "food stock, daily change"
+            .map(entry => entry.variable !== storage.amount ? entry
+                : { ...entry, aliases: [...entry.aliases, `${prefix}${storage.resource.name} stock, daily change`, `${prefix}${storage.resource.name} stock`] })),
         ...settlement.rationResources.flatMap((resource, i) => readVariables(`${prefix}rations/${resource.name}/`, {
             ideal: settlement.idealRations[i], demanded: settlement.rationsDemanded[i], achieved: settlement.rationsAchieved[i],
         })),
@@ -90,6 +93,27 @@ export function listVisibleVariables(game) {
         toVisit.push(...readTooltip(variable).lines.flatMap(line => line.variables));
     }
     return entries.filter(({ variable }) => visible.has(variable));
+}
+
+/**
+ * Like listVisibleVariables(), and also the Variables in the tooltips that have no path of their own ("Happiness from
+ * food" in the tooltip of happiness): their path is that of the tooltip they are in, then their name.
+ */
+export function listShownVariables(game) {
+    const paths = new Map();
+    listVariables(game).forEach(({ path, variable }) => { if (!paths.has(variable)) paths.set(variable, path); });
+    const found = [];
+    const seen = new Set();
+    const toVisit = getVariablesOnScreen(game).filter(Boolean).map(variable => ({ variable, path: paths.get(variable) || variable.name }));
+    while (toVisit.length > 0) {
+        const { variable, path } = toVisit.shift(); // Breadth first, so that the shortest path is kept
+        if (seen.has(variable)) continue;
+        seen.add(variable);
+        found.push({ path, aliases: [], variable });
+        readTooltip(variable).lines.flatMap(line => line.variables)
+            .forEach(inner => toVisit.push({ variable: inner, path: paths.get(inner) || `${path}/${inner.name}` }));
+    }
+    return found;
 }
 
 /** What is shown without opening any tooltip, see SettlementComponent, BuildingComponent, CharacterComponent and HUD. */

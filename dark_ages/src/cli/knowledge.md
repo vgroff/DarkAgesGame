@@ -84,7 +84,7 @@ The command line shows what the game shows, and adds no rules. Where it shows mo
 - Names are printed as text: React escapes them too, so "<b>name</b>" is shown with its tags in the web game as well.
   The game renders no HTML from strings (no `dangerouslySetInnerHTML`), and tags of its own JSX become text.
 - `inspect <name>` first looks for a number of your settlement on screen or in a tooltip whose name is (or starts with,
-  if only one does) what was typed: "food ration" is "Food ration (% of ideal)". A path can start with such a name and go on into
+  if only one does) what was typed: "food ration" is "Food ration (% of ideal)". After the numbers with a path come those only in a tooltip (`listShownVariables()`, path = the tooltip's path, then the name: "happiness from food" is `happiness/Happiness from food`); if several are called exactly that ("health from coal" adds and multiplies), all are shown. The labels of the building cards find the stock: "food stock, daily change" is `resources/food/amount` (an alias in `variablePaths.js`). Play test round 3. A path can start with such a name and go on into
   the tooltips (`findInTooltip`): "food market sell price/market sell price factor". If the start is found but not the rest,
   it says which numbers the tooltip has.
 

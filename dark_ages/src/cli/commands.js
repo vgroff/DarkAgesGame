@@ -10,7 +10,7 @@ import { titleCase } from '../game_logic/utils';
 import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
 import { elementToText, inspectVariable, readTooltip } from '../playtest/tooltip';
-import { findVariable, followTooltips, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
+import { findVariable, followTooltips, listShownVariables, listVisibleVariables, searchPaths } from '../playtest/variablePaths';
 import { findOption, readListNumber, readNumber, simplify, splitNumber } from './names';
 import {
     getActiveEvents, getPlayerSettlement, showArmy, showBuildings, showCharacter, showEvent, showMarket, showMessageLog,
@@ -292,6 +292,10 @@ function inspect(game, text, { depth = 1, list = false }) {
     // Your own settlement first: the others start with their name
     const others = game.settlements.slice(1).map(({ name }) => `${name.toLowerCase()}/`);
     const inTooltip = text.includes('/') ? findInTooltip(game, text, others) : {};
+    const sameName = findVariable(game, text) ? [] : findAllByShownName(game, text, others);
+    if (sameName.length > 1) { // "Health from coal" is in the tooltip of health twice: what it adds, and what it multiplies by
+        return `${sameName.length} numbers are called "${text}":\n${sameName.map(({ path, variable }) => `${path}\n${inspectVariable(variable, { depth: Number(depth) })}`).join('\n')}`;
+    }
     let found = findVariable(game, text) || findByShownName(game, text, others) || inTooltip.found;
     if (!found) {
         const allPaths = searchPaths(game, text);
@@ -313,16 +317,26 @@ function inspect(game, text, { depth = 1, list = false }) {
 
 /**
  * The number on screen (or in a tooltip) of your settlement whose name is what was typed, or starts with it if only one
- * does: "food ration" is "Food ration (% of ideal)", not "Actual food ration".
+ * does: "food ration" is "Food ration (% of ideal)", not "Actual food ration". Numbers with a path come first, then
+ * those that are only in a tooltip ("Happiness from food").
  */
 function findByShownName(game, text, others) {
     const typed = simplify(text);
-    const own = listVisibleVariables(game).filter(({ path }) => !others.some(prefix => path.startsWith(prefix)));
-    for (const test of [name => name === typed, name => name.startsWith(typed)]) {
-        const found = own.filter(({ variable }) => test(simplify(variable.name)));
-        if (found.length === 1) return found[0];
+    const own = list => list.filter(({ path }) => !others.some(prefix => path.startsWith(prefix)));
+    for (const list of [listVisibleVariables, listShownVariables]) {
+        const entries = own(list(game));
+        for (const test of [name => name === typed, name => name.startsWith(typed)]) {
+            const found = entries.filter(({ variable }) => test(simplify(variable.name)));
+            if (found.length === 1) return found[0];
+        }
     }
     return null;
+}
+
+/** All numbers only in a tooltip of your settlement that are called exactly what was typed, if no number with a path is */
+function findAllByShownName(game, text, others) {
+    const sameName = list => list.filter(({ path, variable }) => !others.some(prefix => path.startsWith(prefix)) && simplify(variable.name) === simplify(text));
+    return sameName(listVisibleVariables(game)).length > 0 ? [] : sameName(listShownVariables(game));
 }
 
 /**
