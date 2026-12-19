@@ -201,6 +201,7 @@ export class Settlement {
         this.rationsAchieved = [];
         this.idealRations = [];
         this.totalHousedInternal = new Variable({name: "Total housed", modifiers: []});
+        const bestOf = {}; // Effects that don't stack, such as the kinds of tools: see applyRationingModifiers()
         for (const [, demand] of Object.entries(this.popDemands)) {
             let desiredRationProp = new Variable({name: `${demand.resource.name} ration (% of ideal)`, startingValue: 1, max: constant(1), min: constant(0)});
             let desiredRation = new Variable({name: `${demand.resource.name} ration`, startingValue: 0, min: constant(0), modifiers: [
@@ -229,7 +230,7 @@ export class Settlement {
                 this.idealRations.push(demand.idealAmount);
                 this.rationResources.push(demand.resource);
             }
-            applyRationingModifiers(rationAchieved, demand, this.health, this.happiness, this.generalProductivity, this.tradeFactor);
+            applyRationingModifiers(rationAchieved, demand, this.health, this.happiness, this.generalProductivity, this.tradeFactor, bestOf);
         }
     }
     /**

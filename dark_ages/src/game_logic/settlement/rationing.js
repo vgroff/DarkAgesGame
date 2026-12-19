@@ -1,4 +1,4 @@
-import { Variable, VariableComponent, VariableModifier, addition, division, invLogit, roundTo, multiplication, exponentiation } from "../UIUtils";
+import { Variable, VariableComponent, VariableModifier, addition, division, invLogit, roundTo, multiplication, exponentiation, max } from "../UIUtils";
 import { Resources } from "./resource";
 import UIBase from '../UIBase';
 import Button from '@mui/material/Button';
@@ -195,7 +195,8 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
                 type:addition,
                 on: "productivity",
                 coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.15}),
-                exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8})
+                exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8}),
+                bestOf: "tools", // Tools don't stack: only the kind that gives the most counts (question 81)
             }] 
         },
         ironTools: {
@@ -206,7 +207,8 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
                 type:addition,
                 on: "productivity",
                 coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.25}),
-                exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8})
+                exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8}),
+                bestOf: "tools", // Tools don't stack: only the kind that gives the most counts (question 81)
             }] 
         },
         steelTools: {
@@ -217,7 +219,8 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
                 type:addition,
                 on: "productivity",
                 coefficient: new Variable({name: "Additive Tools Productivity Coeff", startingValue: 0.35}),
-                exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8})
+                exponent: new Variable({name: "Additive Tools Productivity  Exp", startingValue: 0.8}),
+                bestOf: "tools", // Tools don't stack: only the kind that gives the most counts (question 81)
             }] 
         }
     };
@@ -266,8 +269,22 @@ function getModifierVariables(rationAchieved, idealAmount, modifierData) {
     return modifiers;
 }
 
-export function applyRationingModifiers(rationAchieved, demand, health, happiness, productivity, tradeFactor) {
+/**
+ * @param bestOf the Variables of effects that don't stack, by the name of their group (`bestOf` of an effect): only the
+ * largest of them counts. One object per settlement, shared by all its goods
+ */
+export function applyRationingModifiers(rationAchieved, demand, health, happiness, productivity, tradeFactor, bestOf = {}) {
     demand.effects.forEach(effect => {
+        if (effect.bestOf && effect.on === "productivity") {
+            if (!bestOf[effect.bestOf]) {
+                bestOf[effect.bestOf] = new Variable({ name: `Productivity from ${effect.bestOf} (only the best kind counts)`, startingValue: 0 });
+                productivity.addModifier(new VariableModifier({ type: effect.type, variable: bestOf[effect.bestOf] }));
+            }
+            bestOf[effect.bestOf].addModifier(new VariableModifier({ type: max, customPriority: priority.addition, variable: new Variable({ name: `Productivity from ${demand.resource.name}`, startingValue: 0,
+                modifiers: getModifierVariables(rationAchieved, demand.idealAmount, effect)
+            })}));
+            return;
+        }
         if (effect.on === "happiness") {
             happiness.addModifier(new VariableModifier({type: effect.type, variable: new Variable({ name: `Happiness from ${demand.resource.name}`, startingValue: 0, 
                 modifiers: getModifierVariables(rationAchieved, demand.idealAmount, effect)

@@ -104,6 +104,32 @@ describe('The effects of each good', () => {
     });
 });
 
+describe('Tools don\'t stack (question 81)', () => {
+    /** Productivity of somebody at 1, with these rations of stone, iron and steel tools */
+    function productivityWith(rations) {
+        const demands = getBasePopDemands();
+        const productivity = new Variable({ name: 'productivity', startingValue: 1 });
+        const bestOf = {};
+        ['stoneTools', 'ironTools', 'steelTools'].forEach((key, i) => {
+            const ration = new Variable({ name: 'ration', startingValue: rations[i] });
+            applyRationingModifiers(ration, demands[key], new Variable({}), new Variable({}), productivity, new Variable({}), bestOf);
+        });
+        return productivity;
+    }
+    const alone = (key, ration) => makeConsumer(key).get(ration).productivity - 1;
+
+    test('only the kind of tools that gives the most counts, in one line of the tooltip', () => {
+        expect(productivityWith([1, 0, 0]).currentValue).toBeCloseTo(1 + alone('stoneTools', 1));
+        expect(productivityWith([1, 1, 0]).currentValue).toBeCloseTo(1 + alone('ironTools', 1));
+        expect(productivityWith([1, 1, 1]).currentValue).toBeCloseTo(1 + alone('steelTools', 1));
+        // A few iron tools are worth less than all stone tools
+        expect(alone('ironTools', 0.3)).toBeLessThan(alone('stoneTools', 1));
+        expect(productivityWith([1, 0.3, 0]).currentValue).toBeCloseTo(1 + alone('stoneTools', 1));
+        const lines = productivityWith([1, 1, 0]).modifiers.map(({ variable }) => variable.name);
+        expect(lines).toEqual(['Productivity from tools (only the best kind counts)']);
+    });
+});
+
 describe('In a settlement', () => {
     const makeRations = () => {
         const village = makeVillage({ population: 40, stock: { food: 400, coal: 150 }, freezePopulation: true });
