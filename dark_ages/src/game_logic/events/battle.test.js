@@ -7,6 +7,9 @@
 import Game from '../game';
 import { MilitaryUnits } from '../settlement/military';
 import { roundNumber } from '../utils';
+import { ALL_BATTLE_MOVES } from '../playerActions';
+import { describeBattleMoves } from './battle';
+import { fillInVariables } from './event';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -251,4 +254,16 @@ test('fleeing', () => {
     expect(game.gameClock.currentValue).toBe(0);
     event.advanceBattle('flee'); // Nothing happens, it is over
     expect(getBattle(event).report.raidSummary.civilianDeaths).toBe(7);
+});
+
+test('every move of the player is described, with the chances of now (question 86)', () => {
+    const { event } = startBattle({ 'iron spears': 10 }, 3);
+    const battle = getBattle(event);
+    const descriptions = describeBattleMoves(battle, event.describeFleeing());
+    expect(Object.keys(descriptions).sort()).toEqual([...ALL_BATTLE_MOVES].sort());
+    const read = move => descriptions[move].lines.map(({ text, vars }) => fillInVariables(text, vars));
+    const chance = roundNumber(battle.playerArmy.strategyChance.currentValue, 2);
+    expect(read('skirmish')).toContain(`Your chance of success: ${chance}`);
+    expect(read('manoeuvre')).toContain(`Chance of success: ${chance}`);
+    expect(read('flee')).toEqual([event.describeFleeing()]);
 });

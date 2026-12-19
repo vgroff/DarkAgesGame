@@ -163,7 +163,13 @@ test('a battle is shown as text, without the frame of its pop-up', () => {
     expect(play('history').output).toMatch(/: choose 2\r?\nNow/);
     expect(battle).toMatch(/🏹 Bow [\d.]+ \(\d+ archers\)/);
     expect(battle).toMatch(/battle skirmish, battle move in, battle flee/);
-    expect(play('options battle').output).toMatch(/You can't:\n  battle clash: Only in the clash phase/);
+    const options = play('options battle').output;
+    expect(options).toMatch(/You can't:\n  battle clash  \(Hold the line: Both sides fight in place\. Archers fire at 40% effectiveness into the melee\.[^)]*\): Only in the clash phase/);
+    // What each move does, and its chances, as the tooltips of the buttons say (question 86)
+    expect(options).toMatch(/  battle skirmish  \(Continue skirmishing: Both sides' archers exchange fire\. .* Your chance of success: [\d.]+ The enemy's chance of success: [\d.]+\)\n/);
+    expect(options).toMatch(/  battle manoeuvre  \(Attempt a manoeuvre \(strategy check\): .* Your strategy: [\d.]+ Chance of success: [\d.]+ Major success: \+25% ground advantage Success: \+15% ground advantage Failure: −5% ground advantage Major failure: −15% ground advantage/);
+    expect(options).toMatch(/  battle flee  \(Flee: If you flee, they raid too/);
+    expect(play('help battle').output).toMatch(/"options battle" says what each move does, and its chances/);
     expect(battle).not.toMatch(/drag|resize/);
 }, 60000);
 

@@ -6,6 +6,8 @@ import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/cha
 import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
+import { describeBattleMoves } from '../game_logic/events/battle';
+import { fillInVariables } from '../game_logic/events/event';
 import { roundNumber, titleCase } from '../game_logic/utils';
 import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
@@ -244,7 +246,7 @@ export const ACTIONS = {
     },
     battle: {
         usage: 'battle <move>, or: battle close',
-        help: 'Your move in a battle, e.g. "battle skirmish", "battle move in", "battle manoeuvre", "battle clash" or "battle flee". "battle close" closes the report at the end.',
+        help: 'Your move in a battle, e.g. "battle skirmish", "battle move in", "battle manoeuvre", "battle clash" or "battle flee". "battle close" closes the report at the end. "options battle" says what each move does, and its chances.',
         toMoves: (game, words) => {
             const event = pickEvent(game, [], other => other.occurrence.battle);
             if (words.length === 1 && simplify(words[0]) === 'close') return [{ type: 'closeBattleReport', event: event.name }];
@@ -403,7 +405,10 @@ function listCandidates(game) {
     try { add('read', readMoves(game)[0]); } catch (error) { /* Nothing to read */ }
     getActiveEvents(game).forEach(event => {
         getEventChoices(event).forEach((choice, index) => add(`choose ${index + 1}  (${event.name}: ${choice.name})`, { type: 'chooseForEvent', event: event.name, index }));
-        (getBattleMoves(event).length > 0 ? ALL_BATTLE_MOVES : []).forEach(move => add(`battle ${move.replace('_', ' ')}`, { type: 'battleMove', event: event.name, move }));
+        const descriptions = getBattleMoves(event).length > 0 ? describeBattleMoves(event.occurrence.battle, event.describeFleeing?.()) : {};
+        // What each move does, as the tooltips of its button say (question 86)
+        const describe = move => `${descriptions[move].name}: ${descriptions[move].lines.map(({ text, vars }) => fillInVariables(text, vars)).join(' ')}`;
+        (getBattleMoves(event).length > 0 ? ALL_BATTLE_MOVES : []).forEach(move => add(`battle ${move.replace('_', ' ')}  (${describe(move)})`, { type: 'battleMove', event: event.name, move }));
         if (event.occurrence.battle && event.occurrence.battle.ended) add('battle close', { type: 'closeBattleReport', event: event.name });
     });
     const traitsMissing = Object.values(game.playerCharacter.traitGroups).filter(({ trait }) => !trait).length;

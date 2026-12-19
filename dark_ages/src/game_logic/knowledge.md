@@ -661,7 +661,7 @@ The text of the raid gives the stakes before the player chooses (question 63): h
 - The happiness and health penalties depend on the proportion of the population that was killed: soldiers and civilians, divided by the population before any of them died.
 
 ### Pop-ups
-- `EventComponent`: the name of the event in the settlement header (red until read), and the pop-up, which opens by itself when the event happens. Shows `BattleUI` instead as long as there is an `occurrence.battle`.
+- `EventComponent`: the name of the event in the settlement header (red until read), and the pop-up, which opens by itself when the event happens. Shows `BattleUI` instead as long as there is an `occurrence.battle`. The tooltips of its move buttons come from `describeBattleMoves(battle, fleeing)` in `events/battle.js` (lines of `{ text, vars }` from `BOW_EFFECTIVENESS`, `MANOEUVRES` and the `strategyChance` Variables), which `options battle` on the command line shows as well (question 86).
 - Both use `DraggableModal` (in `game_logic/`), which can be dragged by its title bar and resized.
 
 ### Developer Notes on Events

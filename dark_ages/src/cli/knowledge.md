@@ -67,7 +67,7 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
   Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
 - `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).
-- `battle <move>` takes the moves of both phases, so that the game can say why one of the other phase can't be done now; `options battle` lists them as well.
+- `battle <move>` takes the moves of both phases, so that the game can say why one of the other phase can't be done now; `options battle` lists them as well, each with what it does and its chances: the text of its button's tooltip (`describeBattleMoves()`, numbers filled in with `fillInVariables`; question 86). `help battle` points to it.
 - An event's choice that isn't possible now (a tribute without the gold, a fight without soldiers) has "Not possible now: <reason>" under it, as its button in the pop-up is disabled with that reason in its tooltip.
 - `inspect` finds the numbers of the battle log by their names ("your total attack (round 2)", "village 1 fighters lost (round 2)"), the casualties of the report ("killed", "injured", "casualties"), and the numbers in the text of an event that is going on ("bandit raid/bandits", "bandit raid/tribute"), as the tooltips in the game show them.
 
