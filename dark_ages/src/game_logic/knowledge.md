@@ -587,7 +587,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 
 To see events quickly, set `forceLastCheckedDebug` and `forceFireEvents` at the top of `event.js` to true: then every event happens on day 2.
 
-`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, not undone at the end). `eventDuration` is rounded to whole days, to the nearest (a `roundTo` modifier of 0 decimals in the `Event` constructor): an event ends on the first day that it has lasted its duration, so before, 5 days × 0.85 = 4.25 still ended after 5 days. Now it is 4. Half a day rounds up (2.5 → 3), as it did before, so the halved durations didn't change.
+`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, or another one given as `otherEvent`; not undone at the end). **Opposite events** (question 85): `createSettlementEvents()` links "hunting game surplus" and "dry hunting lands" through `event.opposite` (null by default); each adds `blockOpposite(this)` to its effects, a `TemporaryEventDisabled` that bans the other for its own duration. So the other can't start while it lasts, nor on the day it ends (a ban ends after its last day), and the pop-up says so. `eventDuration` is rounded to whole days, to the nearest (a `roundTo` modifier of 0 decimals in the `Event` constructor): an event ends on the first day that it has lasted its duration, so before, 5 days × 0.85 = 4.25 still ended after 5 days. Now it is 4. Half a day rounds up (2.5 → 3), as it did before, so the halved durations didn't change.
 
 ### The events
 

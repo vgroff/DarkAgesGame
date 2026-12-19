@@ -42,6 +42,7 @@ export class Event {
         this.checkEvery = this.pickCheckEvery();
         this.lastChecked = Math.min(-1, forceLastCheckedDebug ? -this.checkEvery : Math.round((-this.checkEvery + 1)*randomRange(0.5, 1)));
         this.bannedUntil = -1e9;
+        this.opposite = null; // An event that can't start while this one lasts, and the other way round (see createSettlementEvents)
         this.lastTriggered = null;
         this.lastEnded = null;
         this.read = false;
@@ -197,18 +198,25 @@ export class ChangeEventDuration extends EventEffect {
     }
 }
 
-/** Not undone when the event ends */
+/** Not undone when the event ends. Bans the event itself, or another one (`otherEvent`) */
 export class TemporaryEventDisabled extends EventEffect {
-    constructor({ amount }) {
+    constructor({ amount, otherEvent = null }) {
         super({ name: "Disable event temporarily" });
         this.amount = amount;
+        this.otherEvent = otherEvent;
     }
     apply(event) {
-        event.setEventBan(this.amount);
+        (this.otherEvent || event).setEventBan(this.amount);
     }
     getEffectText() {
-        return `This event cannot fire for another ${this.amount} days`;
+        return this.otherEvent ? `The event ${this.otherEvent.name} cannot fire for another ${this.amount} days`
+            : `This event cannot fire for another ${this.amount} days`;
     }
+}
+
+/** While an event lasts, its opposite (`event.opposite`) can't start (question 85) */
+export function blockOpposite(event) {
+    return event.opposite ? [new TemporaryEventDisabled({ amount: event.eventDuration.currentValue, otherEvent: event.opposite })] : [];
 }
 
 /**

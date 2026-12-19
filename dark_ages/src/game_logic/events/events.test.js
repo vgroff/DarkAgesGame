@@ -630,8 +630,8 @@ describe('what an event does', () => {
             ['Increase happiness by 0.08 (before multipliers) for up to 6 days', 'Decrease coal demand by 30%'],
             ['happiness: warm spell happiness = 0.08', 'coal demand: warm spell coal reduction = 0.7'], []],
         ['merchant boom', 0.5, 4, ['Increase trade factor by 0.3 (before multipliers)'], ['trade factor: merchant boom trade factor = 0.3'], []],
-        ['hunting game surplus', 0.5, 6, ['Increase productivity of hunting cabin by 30%'], ['hunting cabin: hunting game surplus = 1.3'], []],
-        ['dry hunting lands', 0.5, 8, ['Decrease productivity of hunting cabin by 50%'], ['hunting cabin: dry hunting lands = 0.5'], []],
+        ['hunting game surplus', 0.5, 6, ['Increase productivity of hunting cabin by 30%', 'The event dry hunting lands cannot fire for another 6 days'], ['hunting cabin: hunting game surplus = 1.3'], []],
+        ['dry hunting lands', 0.5, 8, ['Decrease productivity of hunting cabin by 50%', 'The event hunting game surplus cannot fire for another 8 days'], ['hunting cabin: dry hunting lands = 0.5'], []],
         ['blizzard', 0.5, 3,
             ['Decrease productivity of farm by 25%', 'Decrease productivity by 15%', 'Increase coal demand by 1 (before multipliers)', 'Decrease trade factor by 0.5 (before multipliers)'],
             ['productivity: blizzard productivity penalty = 0.85', 'trade factor: blizzard trade penalty = -0.5',
@@ -844,6 +844,29 @@ test.each(ALL_EVENT_NAMES)('%s can happen again with the same effects', name => 
     const first = play(game, name);
     Math.random.mockReturnValue(0.5);
     expect(getModifiers(play(game, name))).toEqual(getModifiers(first));
+});
+
+test.each([['hunting game surplus', 'dry hunting lands'], ['dry hunting lands', 'hunting game surplus']])('while %s lasts, %s can\'t start (question 85)', (name, opposite) => {
+    const game = makeFixedGame(0.5);
+    const other = getEvent(game, opposite);
+    other.bannedUntil = -1e9; // The test game bans all events
+    const event = fireEvent(game, name);
+    const tryToStart = () => {
+        other.lastChecked = game.gameClock.currentValue;
+        const shouldFire = jest.spyOn(other, 'eventShouldFire').mockReturnValue(true);
+        other.triggerChecks();
+        shouldFire.mockRestore();
+    };
+    while (event.isActive()) {
+        tryToStart();
+        expect(other.isActive()).toBe(false);
+        tick(game, 1);
+    }
+    tryToStart();
+    expect(other.isActive()).toBe(false); // Not on the day that it ends, as a ban ends after its last day
+    tick(game, 1);
+    tryToStart();
+    expect(other.isActive()).toBe(true); // From the next day on, the other one can start
 });
 
 describe('when events happen', () => {

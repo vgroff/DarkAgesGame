@@ -6,7 +6,7 @@ import { Farm, HuntingCabin, IronMine } from "../settlement/building";
 import { Resources } from "../settlement/resource";
 import { Variable, VariableModifier, addition, max, multiplication, subtraction } from "../UIUtils";
 import { titleCase } from "../utils";
-import { ChangeEventDuration, Event, EventChoice, ProbabilisticEventChoice, TemporaryEventDisabled, getSkillChance } from "./event";
+import { ChangeEventDuration, Event, EventChoice, ProbabilisticEventChoice, TemporaryEventDisabled, blockOpposite, getSkillChance } from "./event";
 
 /** Destroys a part of the building, rounded up: at least 1, but never more than there is. */
 function destroyPartOfBuilding(building, proportion) {
@@ -292,7 +292,7 @@ export class HuntingGameSurplus extends Event {
         super({ name: "hunting game surplus", checkEvery: daysInYear*2, variance: 0.4, chance: 0.3, eventDuration: daysInYear/2, ...props });
     }
     occur() {
-        return { effects: [new SpecificBuildingProductivityBonus({ name: "hunting game surplus", building: HuntingCabin.name, amount: 1.3 })] };
+        return { effects: [new SpecificBuildingProductivityBonus({ name: "hunting game surplus", building: HuntingCabin.name, amount: 1.3 }), ...blockOpposite(this)] };
     }
 }
 
@@ -302,7 +302,7 @@ export class DryHuntingLands extends Event {
         super({ name: "dry hunting lands", checkEvery: daysInYear*2.5, variance: 0.4, chance: 0.25, eventDuration: 8, ...props });
     }
     occur() {
-        return { effects: [new SpecificBuildingProductivityBonus({ name: "dry hunting lands", building: HuntingCabin.name, amount: 0.5 })] };
+        return { effects: [new SpecificBuildingProductivityBonus({ name: "dry hunting lands", building: HuntingCabin.name, amount: 0.5 }), ...blockOpposite(this)] };
     }
 }
 
