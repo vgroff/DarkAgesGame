@@ -105,6 +105,10 @@ Each tester plays the same seed up to 3 times (no more). Games are long: at leas
 
 The draw is made per tester and run, and recorded, so we can see how much each kind of feedback helps (improvement from run to run against the control). With few testers it gives a first idea, not a proof.
 
+### Learnings for future testers
+
+After each round, what the testers worked out by playing (openings, traps, what scored well, what failed) is distilled into `plans/playtesting/learnings.md`. Future testers get it in their brief, so each round starts where the last one finished. It stays out of the game itself: it is for testers, not players. Rounds that test what a new player understands (e.g. a newbie tester) don't get it.
+
 ### Second runs
 
 Some testers play the same seed twice in a row. After the first review, they start again on the same seed (same start, same character), play a second game, and write a second review: what they did differently, whether it worked, what they still got wrong, and anything new they found. Compare the two runs: what changed shows what the game teaches through play, and what they still get wrong after a full game shows what it doesn't teach.
