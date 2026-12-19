@@ -107,7 +107,12 @@ The draw is made per tester and run, and recorded, so we can see how much each k
 
 ### Learnings for future testers
 
-After each round, what the testers worked out by playing (openings, traps, what scored well, what failed) is distilled into `plans/playtesting/learnings.md`. Future testers get it in their brief, so each round starts where the last one finished. It stays out of the game itself: it is for testers, not players. Rounds that test what a new player understands (e.g. a newbie tester) don't get it.
+After each round, what the testers worked out by playing is distilled into `plans/playtesting/learnings.md`, in three levels:
+- **Basics**: how to play at all; roughly what the tutorial should cover (and a gap there is a finding about the tutorial).
+- **Helpful hints**: what a player who has played once or twice knows (e.g. sell the starting bricks for wood; keep a gold reserve for raids).
+- **Advanced hints**: strategies and numbers from the best runs (openings, build orders, what scores well).
+
+Each round keeps a mix of testers by what they get at the start: none (tutorial only, a true newbie), basics, helpful, or advanced. So the game is still checked for a newbie while the testers learn, and comparing the levels shows how much each one helps. It stays out of the game itself: it is for testers, not players.
 
 ### Second runs
 
