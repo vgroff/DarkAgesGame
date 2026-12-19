@@ -114,6 +114,8 @@ After each round, what the testers worked out by playing is distilled into `plan
 
 Each round keeps a mix of testers by what they get at the start: none (tutorial only, a true newbie), basics, helpful, or advanced. So the game is still checked for a newbie while the testers learn, and comparing the levels shows how much each one helps. It stays out of the game itself: it is for testers, not players.
 
+**Hints on request.** Some testers start without a level but can ask for it, like a help menu: a small script (`node src/playtest/hint.js <level> <topic>`) prints one hint at a time and logs the day and the hint in the tester's folder. They are told to use it if they are struggling, and that their score is better the fewer hints they used (the hints used are reported next to the measures). This shows which hints players reach for, when, and whether the game is playable without them.
+
 ### Second runs
 
 Some testers play the same seed twice in a row. After the first review, they start again on the same seed (same start, same character), play a second game, and write a second review: what they did differently, whether it worked, what they still got wrong, and anything new they found. Compare the two runs: what changed shows what the game teaches through play, and what they still get wrong after a full game shows what it doesn't teach.
