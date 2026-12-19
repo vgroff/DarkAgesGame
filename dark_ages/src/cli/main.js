@@ -134,8 +134,9 @@ function doAction(session, command, words, typed) {
         const logged = session.game.messageLog.slice(loggedBefore).map(({ text }) => text).filter(text => !session.game.gameMessages.includes(text));
         lines.push(report(), ...logged.map(text => `Message log: ${text}`), showTopBar(session.game), showSettlementHeader(getPlayerSettlement(session.game))); // What most actions change
     }
-    // What came of a choice or a move in a battle, as the pop-up shows it then. Also an event that was read: one without choices is closed by it
-    const eventNames = new Set(moves.filter(({ type }) => ['chooseForEvent', 'battleMove', 'closeBattleReport', 'readEvent'].includes(type)).map(({ event }) => event));
+    // What came of a choice or a move in a battle, as the pop-up shows it then. Also an event that was read: one without choices is closed by it.
+    // Not after closing a battle report: that closes the pop-up. Showing the event again looked like a new raid (play test round 4)
+    const eventNames = new Set(moves.filter(({ type }) => ['chooseForEvent', 'battleMove', 'readEvent'].includes(type)).map(({ event }) => event));
     const events = getActiveEvents(session.game).filter(event => eventNames.has(event.name));
     const shown = events.map(event => `\n${showEvent(session.game, event)}`).join('');
     return lines.join('\n') + shown + showAfterwards(session, events);

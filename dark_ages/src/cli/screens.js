@@ -237,7 +237,9 @@ export function showEvent(game, event) {
             + (battle.ended ? 'The battle is over. Close the report with: battle close'
                 : `Your move (the buttons of the pop-up): ${getBattleMoves(event).map(move => `battle ${move.replace('_', ' ')}`).join(', ')}`);
     }
-    const lines = [`Event: ${event.name}${event.read ? '' : ' (new)'}`, ...event.getText().map(line => indent(String(line)))];
+    // An answered event stays until it ends, as the name of the event in the game does (play test round 4: it looked like a new raid)
+    const state = !event.read ? ' (new)' : event.appliedChoice ? ' (answered, nothing more to choose)' : '';
+    const lines = [`Event: ${event.name}${state}`, ...event.getText().map(line => indent(String(line)))];
     const choices = getEventChoices(event);
     choices.forEach((choice, i) => {
         const { reason } = playerActions.chooseForEvent.can(game, { event, choice: choice.name }); // The pop-up disables the button

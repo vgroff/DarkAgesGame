@@ -36,6 +36,12 @@ const findAnyResource = (typed) => findOption(typed, resourceOptions(Object.valu
 const findUnit = typed => findOption(typed, MilitaryUnits.allUnitNames.map(name => ({ names: [name], value: name })), 'kind of soldier');
 /** The arguments of playerActions.arm/disarm for a move of moves.js */
 const unitMove = (game, { unit, amount }) => ({ settlement: settlementOf(game), unit: Object.values(Resources).find(({ name }) => name === unit), amount });
+/** Why an event has nothing to choose (play test round 4: `choose 3` after the raid seemed to do nothing) */
+function whyNoChoice(event) {
+    if (event.occurrence.battle) return 'is a battle: see "options battle"';
+    if (event.appliedChoice) return `was answered already: you chose "${event.appliedChoice.name}". It only stays until it ends, nothing more to choose`;
+    return `has no choices${event.read ? '' : '. Close it with: read'}`;
+}
 const researchItems = game => Object.values(game.playerCharacter.faction.researchTree).flat();
 const findEvent = (game, typed) => findOption(typed, getActiveEvents(game).map(event => ({ names: [event.name], value: event })), 'event going on');
 
@@ -46,11 +52,13 @@ function findTrait(game, typed) {
 }
 
 /** The single event that is waiting for something, or the one that was named */
-function pickEvent(game, words, isWaiting) {
+function pickEvent(game, words, isWaiting, whyNot = () => null) {
     if (words.length > 0) return findEvent(game, words.join(' '));
     const waiting = getActiveEvents(game).filter(isWaiting);
     if (waiting.length === 1) return waiting[0];
-    if (waiting.length === 0) throw new CliError('No event is waiting for that');
+    // Why the events that are going on are not waiting for it
+    const reasons = getActiveEvents(game).map(event => [event.name, whyNot(event)]).filter(([, reason]) => reason).map(([name, reason]) => `"${name}" ${reason}`);
+    if (waiting.length === 0) throw new CliError(`No event is waiting for that${reasons.length > 0 ? `: ${reasons.join('; ')}` : ''}`);
     throw new CliError(`Which event? ${waiting.map(({ name }) => name).join(', ')}`);
 }
 
@@ -249,7 +257,8 @@ export const ACTIONS = {
         help: 'Answer an event: the number of a choice in its text. Name the event if more than one is waiting.',
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words);
-            const event = pickEvent(game, name ? [name] : [], other => getEventChoices(other).length > 0);
+            const event = pickEvent(game, name ? [name] : [], other => getEventChoices(other).length > 0, whyNoChoice);
+            if (getEventChoices(event).length === 0) throw new CliError(`"${event.name}" ${whyNoChoice(event)}`);
             const index = readListNumber(number, 'The number of the choice', getEventChoices(event).length);
             return [...(event.read ? [] : [{ type: 'readEvent', event: event.name }]), { type: 'chooseForEvent', event: event.name, index }];
         },
