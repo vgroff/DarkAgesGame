@@ -7,7 +7,7 @@ The command line lets testers (mostly LLM agents) play the game. See README.md f
 | File | What it does |
 |---|---|
 | `play.js` | The entry point. Loads `node.js`, silences console.log, runs `main`, prints. `--timing` prints the replay time and memory. |
-| `node.js` | Makes the game's source run in plain node: @babel/register with babel-preset-react-app (cache in `cli/tmp/`), and a tiny fake `window` instead of jsdom (jsdom took 1 s to load). |
+| `node.js` | Makes the game's source run in plain node: its own require hook (pirates) that translates only our files with babel-preset-react-app, kept in `cli/tmp/compiled/` by the file name and contents; Babel itself is only loaded when a file changed. Not @babel/register (see `src/ai/knowledge.md`): it asked its worker thread about each of the 800 files of node_modules too, 2 s per command, and a tiny fake `window` instead of jsdom (jsdom took 1 s to load). |
 | `main.js` | One command: read the game file, replay, do the command, save. `advance`, `doAction`, the AUTOMATIC CHECKS block. |
 | `session.js` | `createGameFile`, and `Session`: builds the game from the file and plays its steps again. Moves go through `playtest/moves.js` (`prepareMove`) and `playerActions`. |
 | `commands.js` | The commands: `ACTIONS` (turn typed words into moves), `SCREENS` (show something), `inspect`, `options`, `help`. |
@@ -39,8 +39,8 @@ settlement. Not done: Game's start is being changed for the "start day 1 again" 
 
 ## Speed
 
-Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 842 moves takes about 1.2 s,
-100 days with 67 moves about 0.45 s. Memory about 250 MB.
+A command takes about 3.3 s on an idle machine, also late in the game (play test round 4: 240 days, 327 moves). About 1.8 s of that is loading the modules (5 s with @babel/register, before round 4), most of it finding the files of MUI. Replay: 240 days with 327 moves takes about 1.4 s, 300 days with 842 moves about 1.2 s,
+100 days with 67 moves about 0.45 s. The checks don't run on replay, only for the days and moves of the command itself (about 0.15 s a day). Memory about 150-250 MB. A tester of round 4 reported 30 s per command from year 15 on: not reproduced; their scripts called play.js 5-6 times per step, with three testers at once on one machine.
 
 ## Things to know
 
