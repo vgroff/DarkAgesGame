@@ -62,6 +62,7 @@ A command takes about 3.3 s on an idle machine, also late in the game (play test
   returns a function that says afterwards what really happened (the game moves as many workers as it can, so
   `assign X 2` with one free person moves one). Without it the answer is "Done." After it come the messages that the action wrote only in the
   message log (no pop-up), as "Message log: ...", e.g. weapons that didn't fit in the storage when disarming.
+- `disarm` has a `report` that says what comes back and what of it doesn't fit in the storage (`describeDisarm()`, as the tooltip of the button), and `options` says it for each `disarm <unit> 1` (play test round 4).
 - `trade` has a `report` that adds the warning of the trade screen after "Done." when you give much more than you get (`getTradeWarning()`, question 65). The command line has no preview: you can end the agreement with `cancel-trade`.
 - `market` lists `getMarketGoods()`, as the Trading tab: also goods you have but can't make (sell only), and without roads the goods whose overflow is sold.
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the

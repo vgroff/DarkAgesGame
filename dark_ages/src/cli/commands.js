@@ -3,7 +3,7 @@
  * player can do becomes a move of playtest/moves.js, and so goes through game_logic/playerActions.js like a button.
  */
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
-import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
+import { ALL_BATTLE_MOVES, canMake, describeDisarm, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { describeBattleMoves } from '../game_logic/events/battle';
@@ -34,6 +34,8 @@ function findBuilding(game, typed) {
 const resourceOptions = list => list.map(resource => ({ names: [resource.name], value: resource.name }));
 const findAnyResource = (typed) => findOption(typed, resourceOptions(Object.values(Resources)), 'good');
 const findUnit = typed => findOption(typed, MilitaryUnits.allUnitNames.map(name => ({ names: [name], value: name })), 'kind of soldier');
+/** The arguments of playerActions.arm/disarm for a move of moves.js */
+const unitMove = (game, { unit, amount }) => ({ settlement: settlementOf(game), unit: Object.values(Resources).find(({ name }) => name === unit), amount });
 const researchItems = game => Object.values(game.playerCharacter.faction.researchTree).flat();
 const findEvent = (game, typed) => findOption(typed, getActiveEvents(game).map(event => ({ names: [event.name], value: event })), 'event going on');
 
@@ -176,12 +178,20 @@ export const ACTIONS = {
             return [{ type: 'cancelTrade', index: readListNumber(number, 'The number of the agreement', game.tradeAgreements.length) }];
         },
     },
-    ...Object.fromEntries([['arm', 'Make people soldiers, with weapons from the stock'], ['disarm', 'Make soldiers civilians again, and put their weapons back']].map(([type, help]) => [type, {
+    ...Object.fromEntries([
+        ['arm', 'Make people soldiers, with weapons from the stock'],
+        ['disarm', 'Make soldiers civilians again, and put their weapons back. What doesn\'t fit in the storage is sold as overflow, as far as the trade limit allows, and the rest is lost'],
+    ].map(([type, help]) => [type, {
         usage: `${type} <kind of soldier> [N]`, help,
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words, '1');
             return [{ type, unit: findUnit(name), amount: readNumber(number, 'The number of soldiers').value }];
         },
+        // What comes back, and what of it doesn't fit, as the tooltip of the button says before (play test round 4)
+        ...(type === 'disarm' && { report: (game, [move]) => {
+            const promise = describeDisarm(game, unitMove(game, move));
+            return () => (promise ? `Done: ${promise}.` : 'Done.');
+        } }),
     }])),
     research: {
         usage: 'research <name>',
@@ -453,7 +463,10 @@ function listCandidates(game) {
     getMarketGoods(settlement).forEach(({ resource: { name } }) => ['buy', 'sell'].forEach(type => add(`${type} ${name} 0.01`, { type, resource: name, amount: 0.01 })));
     MilitaryUnits.allUnitNames.forEach(unit => {
         add(`arm ${unit} 1`, { type: 'arm', unit, amount: 1 });
-        if (settlement.resourceStorages.some(({ resource, amount }) => resource.name === unit && amount.currentValue > 0)) add(`disarm ${unit} 1`, { type: 'disarm', unit, amount: 1 });
+        if (settlement.resourceStorages.some(({ resource, amount }) => resource.name === unit && amount.currentValue > 0)) {
+            const move = { type: 'disarm', unit, amount: 1 };
+            add(`disarm ${unit} 1  (${describeDisarm(game, unitMove(game, move))})`, move);
+        }
     });
     Object.values(game.playerCharacter.faction.researchTree).forEach(list => {
         const next = list.find(({ researched }) => !researched);

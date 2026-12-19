@@ -36,6 +36,12 @@ function getArmChanges({ unit, amount }, direction) {
     return { [Resources[cost.resourceName].name]: -direction * amount * cost.amount, [unit.name]: direction * amount };
 }
 
+/** What disarming promises: only what fits in the storage comes back into the stock, the rest is overflow (describeDisarm) */
+function getDisarmChanges(args) {
+    const { resource, amount, doesNotFit } = args.settlement.army.describeDisarm(args.unit, args.amount);
+    return { ...getArmChanges(args, -1), [resource.name]: amount - doesNotFit };
+}
+
 /**
  * For each of the playerActions:
  * - list(game) returns the parameters that are worth trying now, allowed or not
@@ -82,7 +88,7 @@ const MOVES = {
         getChanges: NOTHING,
     },
     arm: { list: () => combine({ unit: MilitaryUnits.allUnitNames, amount: [1, 5] }), getArgs: findUnit, getChanges: args => getArmChanges(args, 1) },
-    disarm: { list: () => combine({ unit: MilitaryUnits.allUnitNames, amount: [1] }), getArgs: findUnit, getChanges: args => getArmChanges(args, -1) },
+    disarm: { list: () => combine({ unit: MilitaryUnits.allUnitNames, amount: [1] }), getArgs: findUnit, getChanges: getDisarmChanges },
     research: {
         list: game => combine({ name: toNames(getResearchLists(game).map(list => list.find(({ researched }) => !researched)).filter(Boolean)) }),
         getArgs: (game, { name }) => ({ research: findByName(getResearchLists(game).flat(), name) }),

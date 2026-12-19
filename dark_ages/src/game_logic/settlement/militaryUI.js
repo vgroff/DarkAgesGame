@@ -1,6 +1,6 @@
 import React from 'react';
 import Grid from '@mui/material/Grid';
-import { playerActions } from '../playerActions';
+import { describeDisarm, playerActions } from '../playerActions';
 import { VariableComponent } from '../UIUtils';
 import { MilitaryUnits } from './military';
 import { Resources } from './resource';
@@ -102,9 +102,11 @@ export class MilitaryComponent extends React.Component {
                             const button = (text, action, amount) => {
                                 const args = { settlement: s, unit: unitResource, amount };
                                 const { allowed, reason } = action.can(game, args);
+                                // Disarming says what comes back, and what of it doesn't fit in the storage
+                                const promise = action === playerActions.disarm ? describeDisarm(game, args) : null;
                                 return <button
                                     disabled={!allowed}
-                                    title={reason || ''}
+                                    title={reason || promise || ''}
                                     style={{ fontSize: '0.7rem', padding: '1px 6px', marginRight: '2px', cursor: allowed ? 'pointer' : 'not-allowed', opacity: allowed ? 1 : 0.4 }}
                                     onClick={() => { action.do(game, args); this.forceUpdate(); }}
                                 >{text}</button>;

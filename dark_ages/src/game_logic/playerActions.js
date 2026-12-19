@@ -117,6 +117,12 @@ function npcRefuses(settlement, offer) {
 
 export const MAX_TRADE_AGREEMENTS = 2;
 export const MAX_TRADE_AMOUNT = 100;
+/** { settlement, unit, amount = 1 }: what disarming gives back, and what of it doesn't fit in the storage, or null */
+export function describeDisarm(game, { settlement, unit, amount = 1 }) {
+    const described = settlement.army.describeDisarm(unit, amount);
+    return described && described.text;
+}
+
 /** The trade screen warns when what you give is worth this many times what you get, at your own middle prices (question 65) */
 export const TRADE_WARNING_RATIO = 1.5;
 

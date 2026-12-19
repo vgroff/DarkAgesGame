@@ -113,6 +113,23 @@ export class Army {
         this.log('Armed soldiers', unitResource, count);
         return true;
     }
+    /**
+     * What disarming gives back, for the player to see before: { resource, amount, doesNotFit, text }, or null. What
+     * doesn't fit in the storage is sold as overflow, as far as the trade limit allows, and the rest is lost (play test round 4).
+     */
+    describeDisarm(unitResource, count) {
+        const weaponCost = MilitaryUnits.weaponCosts[unitResource.name];
+        const storage = weaponCost && this.getStorage(Resources[weaponCost.resourceName]);
+        if (!storage) return null;
+        const amount = weaponCost.amount * count;
+        const doesNotFit = Math.max(0, amount - storage.getRoom());
+        const round = number => roundNumber(number, 2);
+        return {
+            resource: storage.resource, amount, doesNotFit,
+            text: `${round(amount)} ${storage.resource.name} back${doesNotFit > 0
+                ? `, of which ${round(doesNotFit)} don't fit in the storage: sold as overflow as far as the trade limit allows, or lost` : ''}`,
+        };
+    }
     /** The opposite of arm(): the weapons go back to the storage, and what doesn't fit is sold like other overflow. Returns whether that was possible. */
     disarm(unitResource, count) {
         const unitStorage = this.getStorage(unitResource);
