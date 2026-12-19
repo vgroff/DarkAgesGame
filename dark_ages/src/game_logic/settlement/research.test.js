@@ -7,7 +7,7 @@
 import Game from '../game';
 import { makeVillage, nextDay, setUpEnvironment, setValue } from './resourceTestHelpers';
 import { createResearchTree, Research } from './research';
-import { BogIronPit, CoalMine, CoalPit, IronMine, PeatBog } from './building';
+import { BogIronPit, CoalMine, CoalPit, Housing, IronMine, PeatBog } from './building';
 import { Resources } from './resource';
 
 setUpEnvironment();
@@ -387,5 +387,12 @@ describe('Build and research texts say what the workers of a building need (open
         const needs = `Each worker will need ${need(toolmaker, Resources.iron, 0.05, Resources.ironTools)} and ${need(toolmaker, Resources.coal, 0.1, Resources.ironTools)} and ${need(toolmaker, Resources.wood, 0.05, Resources.ironTools)} a day`;
         expect(effectsOf(game, 'Iron Tools')[0].startsWith(`Unlock the upgrade of the ${Toolmaker.name} to ${upgrade.name}. ${needs} (at today's productivity`)).toBe(true);
         expect(toolmaker.getUpgradeText(settlement.resourceStorages).join('\n')).toContain(needs);
+    });
+
+    test('an upgrade is named after the building as the player sees it, after an earlier upgrade (play test round 3)', () => {
+        const { game, settlement } = makeVillage();
+        const housing = settlement.getBuildingByName(Housing.name);
+        housing.upgrade(settlement.resourceStorages, true);
+        expect(effectsOf(game, 'Brick Houses')[0]).toBe('Unlock the upgrade of the Wooden Huts to Brick Houses');
     });
 });

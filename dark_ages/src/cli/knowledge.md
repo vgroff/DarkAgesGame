@@ -17,10 +17,10 @@ The command line lets testers (mostly LLM agents) play the game. See README.md f
 ## The game file
 
 `{version, gameVersion, setup, checks, day, steps, problems}`. `setup` is what `playtest/randomPlayer` `createGame`
-takes (scenario, changes, seed). `steps` are `{day, move, command?, refused?}` with moves in the `moves.js` format (names, not
+takes (scenario, changes, seed). `steps` are `{day, move, command?, continues?, refused?}` with moves in the `moves.js` format (names, not
 objects), the same as the random player's, so `ReplayPlayer` and `shortenSteps` work on them. Refused moves are kept
 so that the history shows them; replay skips them. `command` is what was typed, without the options: `history`
-shows it, as the move can say something else (`sell stone 0` is a `buy` move of what is sold). Older files have no
+shows it, as the move can say something else (`sell stone 0` is a `buy` move of what is sold). `continues` marks the moves after the first of one command (`choose` reads the event first, `read` closes several things): `history` shows one line per command, so a choice isn't listed twice (play test round 3; the replay always did each move once). Older files don't have it: there `history` takes a `readEvent` followed by a `chooseForEvent` of the same event, day and command as one. Older files have no
 `command`; `history` then describes the move, with choices counted from 1 and buildings by the name the player sees now. `problems` are what the checks found, kept apart from the game.
 
 Replay: the game is built from the seed, then for each step the clock is ticked up to its day and the move done.
@@ -84,7 +84,7 @@ The command line shows what the game shows, and adds no rules. Where it shows mo
 - Names are printed as text: React escapes them too, so "<b>name</b>" is shown with its tags in the web game as well.
   The game renders no HTML from strings (no `dangerouslySetInnerHTML`), and tags of its own JSX become text.
 - `inspect <name>` first looks for a number of your settlement on screen or in a tooltip whose name is (or starts with,
-  if only one does) what was typed: "food ration" is "Food ration (% of ideal)". A path can start with such a name and go on into
+  if only one does) what was typed: "food ration" is "Food ration (% of ideal)". After the numbers with a path come those only in a tooltip (`listShownVariables()`, path = the tooltip's path, then the name: "happiness from food" is `happiness/Happiness from food`); if several are called exactly that ("health from coal" adds and multiplies), all are shown. The labels of the building cards find the stock: "food stock, daily change" is `resources/food/amount` (an alias in `variablePaths.js`). Play test round 3. A path can start with such a name and go on into
   the tooltips (`findInTooltip`): "food market sell price/market sell price factor". If the start is found but not the rest,
   it says which numbers the tooltip has.
 

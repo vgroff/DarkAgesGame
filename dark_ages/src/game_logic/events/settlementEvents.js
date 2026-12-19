@@ -97,7 +97,10 @@ export class Fire extends Event {
                 new TemporaryHappinessBonus({ name: "grieving death from fire", amount: 0.04*successNumber, duration: daysInYear*1.5 })
             );
         }
-        return { effects };
+        // Which building burned, and how much of it (play test round 3: the effect alone didn't say that it had burned)
+        const left = size - numDestroyed;
+        const text = `A fire broke out in the ${building.displayName}: ${left === 0 ? `it burned down (size ${size} → 0)` : `size ${size} → ${left}`}.`;
+        return { text, effects };
     }
 }
 

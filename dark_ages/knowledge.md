@@ -286,7 +286,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 - Each settlement has: population, buildings, resources, rationing, market, research, events, terrain
 - `populationSizeInternal` is a `Cumulator` that multiplies by `populationSizeChange` each tick
 - Population growth/decline driven by health, homelessness, and immigration factor
-- `generalProductivity` is a `Variable` modified by health (invLogit curve), happiness (invLogit curve), leader administration, and research/traits
+- `generalProductivity` is a `Variable` modified by health (invLogit curve, midpoint "health at which productivity is halfway down", 0.2), happiness (invLogit curve, midpoint "happiness at which productivity is halfway down", 0.15), leader administration, and research/traits
 - `happiness` and `health` are `TrendingVariable`s (slow to change)
 - `support = happiness + localLegitimacy + diplomacyEffect - 1`; `rebellionSupport = -support` is added to `totalRebellionSupport` each day (min 0): negative support makes it grow, positive support makes it decay at the same rate; when ≥ 1, rebellion fires
 - Rebellion replaces the leader with a new NPC copying the old leader's culture and religion, with a culture-appropriate random name; if the player loses all settlements, game over
@@ -310,7 +310,7 @@ Scenarios are plain data objects defined in `scenarios.js`. They are passed to `
 #### Market
 - Each settlement has a `Market` with buy/sell proportions per resource. It lists the goods you can make, have in store or that overflow (`getMarketGoods()` in `playerActions.js`); goods you can't make can only be sold
 - Buying while you sell a good first sells less, then crosses over into buying (and the other way round)
-- `tradeFactor` (boosted by roads, never below 0) determines max trade volume and price spread, with diminishing returns
+- `tradeFactor` (boosted by roads, never below 0) determines max trade volume and price spread, with diminishing returns. When it falls (a blizzard) below what was chosen to buy, the market line says "(0.3 chosen, at most 0.25 now: the market amount factor, from the trade factor)" (before, it said "paused while bankrupt")
 - `marketSellPriceFactor` = 0.65 + tradeFactor bonus (sell below ideal price)
 - `marketBuyPriceFactor` = 1.35 - tradeFactor bonus (buy above ideal price)
 - Only what fits in the storage is bought: the room takes the stock at the start of the day, what is made and what is used today into account (`roomToBuy`, see `src/game_logic/settlement/knowledge.md`)

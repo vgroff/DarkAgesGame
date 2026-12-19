@@ -598,7 +598,7 @@ Only settlements of the player have events, so that a `forcePause` of an NPC set
 | `CropBlight` | 1 year | 45% | 20% | 6 days | forced | |
 | `LocalMiracle` | 4 years | 25% | 25% | 18 days | no | |
 | `MineShaftCollapse` | 2 years | 50% | 20% | 1 day | forced | Only with an iron mine. Nobody dies if nobody works there |
-| `Fire` | 3 years | 45% | 25% | 1 day | yes | |
+| `Fire` | 3 years | 45% | 25% | 1 day | yes | Its text names the building that burned and its size before and after |
 | `Pestilence` | 4 years | 35% | 25% | 5-7 days | forced | See below |
 | `WolfAttack` | 3 years | 35% | 25% | 1 day | forced | |
 | `CourtIntrigue` | 3.5 years | 35% | 35% | 1 day | forced | |
@@ -640,7 +640,7 @@ The player can pay tribute, fight, or do nothing (then they raid). `occurrence` 
 The text of the raid gives the stakes before the player chooses (question 63): how many bandits come and what they are made of, the army strength, the tribute, what a battle, fleeing and doing nothing cost. Its numbers (`bandits`, `tribute`, `armyStrength`) are Variables (`occurrence.vars`) that follow the settlement while the player decides (e.g. arms people). The constants of a raid are `RAID` and `BANDITS` (`battle.js`), so the text and the rules can't differ.
 
 - **How many bandits** (question 57): `bandits` = 0.15 × population + 0.25 × army strength^0.75, rounded down (`BANDITS_PER_INHABITANT`, `BANDITS_FROM_ARMY`, a `scaledAddition` of the settlement's `armyStrength`). They grow with the army, but more slowly, so a larger army pays off. For small armies they are about as many as before (when it was the larger of 0.15 × population and 0.8 × soldiers): 60 people and 10 iron spears give 10 (was 9), the bandit scenario 14 (was 14); 100 soldiers 17 instead of 80. Made once per event (`getStakes()`), and the battle takes the number when the player chooses to fight.
-- **Tribute**: `tribute` = 0.8 gold × population, rounded. Refused when the treasury (its base value) has less (question 58).
+- **Tribute**: `tribute` = 0.8 gold × population, rounded. Refused when the treasury (its base value) has less (question 58). The top bar shows the treasury at the end of today, with today's trade, so when that is more the refusal says that today's sales only come in at the end of the day (play test round 3: "you have 22.55" while the bar showed 36.85). What can be paid has not changed.
 - **Fight them off** is refused without soldiers (question 59).
 
 **`Battle`** (`battle.js`): `advance(action)` plays a round. `buildPlayerArmy()` and `buildBanditArmy(numBandits)` make the `Army`s, each with `bows` and `melee` `Troops`.
@@ -911,7 +911,7 @@ Used in `hud.js` for Play/Pause/Next Day buttons.
 - Uses `props.game` passed from `App.js` (no longer creates its own `Game` instance)
 - 3-column MUI Grid: SidePanel (xs=2) | HUD+MainUI (xs=8) | Logger (xs=2)
 - **Main content column** (`xs=8`) has `height: 100vh; overflow-y: auto` — its own scroll container so that `position: sticky` children work correctly within it. Has `paddingBottom` to reserve space for the fixed message log + bottom toolbar.
-- **Sticky header block**: a single `position: sticky; top: 0; zIndex: 100` div (with `ref={this._stickyHeaderRef}`) contains the HUD, `WarningBanner` (its warnings and their first-time messages come from `updateWarnings(game)` in `warnings.js`, which the command line calls too), and back/forward nav buttons — all three stick together at the top when scrolling. `_stickyHeaderRef.current.offsetHeight` is measured on each render and passed as `stickyHeaderHeight` prop to `MainUI` → `SettlementComponent`, so the settlement sticky header always clears the block exactly.
+- **Sticky header block**: a single `position: sticky; top: 0; zIndex: 100` div (with `ref={this._stickyHeaderRef}`) contains the HUD, `WarningBanner` (its warnings and their first-time messages come from `updateWarnings(game)` in `warnings.js`, which the command line calls too. An unread warning message follows the numbers, in place and also in the message log ("2 unemployed" becomes "4 unemployed", play test round 3); one that is gone before it was read is taken back, but stays in the log), and back/forward nav buttons — all three stick together at the top when scrolling. `_stickyHeaderRef.current.offsetHeight` is measured on each render and passed as `stickyHeaderHeight` prop to `MainUI` → `SettlementComponent`, so the settlement sticky header always clears the block exactly.
 - **`MessageLogPanel` (updated)**: rendered outside the main grid as `position: fixed; bottom: 40px; left: 0; right: 0; zIndex: 190` — always visible just above the App.js bottom toolbar. Shown by default (`showMessageLog` defaults to `true`). Now receives a `logger` prop (the singleton `Logger`) instead of `messageLog`. Subscribes to the logger in `componentDidMount` and reads from `logger.inGameLog` — so the log level selector in `LoggerComponent` directly controls what appears here. Entry format: `{ ts, level, levelName, message, context }`. Day is shown from `entry.context?.day` when present. Entries are colour-coded by level (DEBUG=grey, INFO=default, WARN=dark yellow, ERROR=red).
 - `setSelected(selected)`: pushes to `_navHistory`, truncates forward history, updates `this.state.selected`; also clears `showResearch` state
 - Shows `GameMessage` modal when `game.gameMessages.length > 0`

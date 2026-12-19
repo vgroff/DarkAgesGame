@@ -10,8 +10,8 @@ import { render, screen, fireEvent as fireClick } from '@testing-library/react';
 import Game from '../game';
 import { EventComponent } from './EventComponent';
 import { MilitaryUnits } from '../settlement/military';
-import { VariableModifier, multiplication } from '../UIUtils';
-import { Farm, Housing, HuntingCabin, IronMine } from '../settlement/building';
+import { VariableModifier, addition, multiplication } from '../UIUtils';
+import { Farm, Housing, HuntingCabin, IronMine, Library } from '../settlement/building';
 import { Resources } from '../settlement/resource';
 import { roundNumber, titleCase } from '../utils';
 import { ChangePopulationBonus } from '../settlement/bonus';
@@ -206,7 +206,7 @@ describe('tribute to bandits', () => {
         expect(game.bankrupt.currentValue).toBe(0);
     });
 
-    test.each([[47, 'The tribute is 48 gold, and you have 47'], [-3.456, 'The tribute is 48 gold, and you have -3.46']])(
+    test.each([[47, 'The tribute is 48 gold, and you have 47 now'], [-3.456, 'The tribute is 48 gold, and you have -3.46 now']])(
         'is refused without the gold, with %d (question 58)', (gold, reason) => {
             const game = makeGame({ startingTreasury: gold });
             const event = fireEvent(game, 'bandit raid');
@@ -215,6 +215,14 @@ describe('tribute to bandits', () => {
             expect(game.treasury.baseValue).toBe(gold);
             expect(playerActions.chooseForEvent.can(game, { event, choice: 'Do nothing (they will raid)' }).allowed).toBe(true);
         });
+    test('the refusal says that the treasury on the top bar has today\'s sales in it, which come in at the end of the day', () => {
+        const game = makeGame({ startingTreasury: 40 });
+        const event = fireEvent(game, 'bandit raid');
+        game.treasury.addModifier(new VariableModifier({ name: 'sold today', startingValue: 10, type: addition }));
+        expect(game.treasury.currentValue).toBeGreaterThan(48);
+        expect(playerActions.chooseForEvent.do(game, { event, choice: 'Pay tribute (costs 48 gold)' })).toEqual({ allowed: false,
+            reason: 'The tribute is 48 gold, and you have 40 now. The treasury on the top bar, 50, has today\'s sales in it, which only come in at the end of the day' });
+    });
 });
 
 describe('the bandits of a raid (questions 57, 59 and 63)', () => {
@@ -641,7 +649,7 @@ describe('what an event does', () => {
     ])('%s, rolling %d', (name, roll, days, text, effects, left) => {
         const game = makeFixedGame(roll);
         const result = play(game, name);
-        const stakes = name === 'bandit raid' ? 4 : 0; // Its text comes first, see 'the bandits of a raid'
+        const stakes = { 'bandit raid': 4, 'fire!': 1 }[name] || 0; // Their text comes first, see 'the bandits of a raid' and 'a fire says which building burned'
         expect(result.text.slice(stakes)).toEqual([header(name, days, effects.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         if (name !== 'nomads arrive') expect(result.left).toEqual(left);
@@ -674,6 +682,28 @@ describe('what an event does', () => {
         expect(result.text).toEqual([flavour, header(name, days, text.length > 0), ...text]);
         expect(result.effects).toEqual(effects);
         expect(result.days).toBe(days);
+    });
+
+    test.each([[0.01, 'A fire broke out in the farm: size 4 → 3.'], [0.9, 'A fire broke out in the library: it burned down (size 1 → 0).']])(
+        'a fire says which building burned, rolling %d', (roll, text) => {
+            const game = makeFixedGame(roll);
+            expect(fireEvent(game, 'fire!').getText()[0]).toBe(text);
+        });
+
+    test('the message log lists the jobs lost in a fire: where the building got smaller, and where there were fewer people than workers', () => {
+        const game = makeFixedGame(0.9); // Burns the library and kills 2, see above
+        const [settlement] = game.settlements;
+        const library = settlement.getBuildingByName(Library.name);
+        settlement.addWorkersToBuilding(library, 1 - library.filledJobs.currentValue);
+        settlement.addWorkersToBuilding(settlement.getBuildingByName(IronMine.name), settlement.unemployed.currentValue); // Nobody unemployed
+        expect([library.filledJobs.currentValue, settlement.unemployed.currentValue]).toEqual([1, 0]);
+        const logged = game.messageLog.length;
+        fireEvent(game, 'fire!');
+        expect(library.filledJobs.currentValue).toBe(0);
+        // The library worker lost the job, and was the first to die. The second was one more worker than people
+        expect(game.messageLog.slice(logged).map(({ text }) => text)).toEqual([
+            expect.stringMatching(new RegExp(`^2 workers of ${settlement.name} lost their jobs: 1 at the library, as it got smaller; 1 at the [^,]+, as there are fewer people than workers\\.$`)),
+        ]);
     });
 
     test('a fire names the building as the player sees it', () => {

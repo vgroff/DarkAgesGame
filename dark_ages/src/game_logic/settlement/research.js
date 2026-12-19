@@ -31,7 +31,8 @@ export class Research {
         return this.researchBonuses.map(bonus => {
             const reasons = this.researched ? [] : settlements.map(settlement => bonus.whyUseless(settlement));
             const useless = reasons.length > 0 && reasons.every(Boolean);
-            const text = useless ? `${bonus.getEffectText()} (does nothing: ${reasons.join(', ')})` : bonus.getEffectText();
+            const effect = bonus.getEffectText(settlements[0]); // Names buildings as the player sees them, where a bonus can
+            const text = useless ? `${effect} (does nothing: ${reasons.join(', ')})` : effect;
             // What the workers of a building that it unlocks need, as in the first settlement (open question 44)
             const inputsText = !useless && settlements.length > 0 && bonus.getInputsText && bonus.getInputsText(settlements[0]);
             return inputsText ? `${text}. ${inputsText}` : text;

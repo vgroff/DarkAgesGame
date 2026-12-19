@@ -108,10 +108,10 @@ export class Event {
         this.undoEffects();
         this.occurrence = { text: null, vars: {}, effects: [], choices: [], chosen: null, ...this.occur(this.settlements[0]) };
         Logger.info(`Event fired: ${this.name}`, { day: this.timer.currentValue, duration: this.eventDuration.currentValue });
-        this.occurrence.effects.forEach(effect => {
+        this.collectJobsLost(() => this.occurrence.effects.forEach(effect => {
             effect.setOrigin("Event:" + this.name);
             this.applyEffect(effect);
-        });
+        }));
         if (this.forcePause) {
             this.timer.forceStopTimer("Event: " + this.name);
         } else if (this.pause) {
@@ -139,6 +139,10 @@ export class Event {
             this.undoFunctions.push(() => settlement.deactivateBonus(effect));
         });
     }
+    /** Runs fn, and then each settlement writes one message about the jobs lost meanwhile (a fire: the building, and the dead) */
+    collectJobsLost(fn) {
+        this.settlements.reduce((run, settlement) => () => (settlement.collectJobsLost ? settlement.collectJobsLost(run) : run()), fn)();
+    }
     undoEffects() {
         const undoFunctions = this.undoFunctions;
         this.undoFunctions = []; // First, because undoing ChangeEventDuration makes the event check itself again
@@ -161,8 +165,10 @@ export class Event {
         }
         this.occurrence.chosen = choice;
         Logger.info(`Event choice applied: ${this.name} → "${choice.name}"`, { day: this.timer.currentValue });
-        choice.onChosen();
-        choice.roll().forEach(effect => this.applyEffect(effect));
+        this.collectJobsLost(() => {
+            choice.onChosen();
+            choice.roll().forEach(effect => this.applyEffect(effect));
+        });
         if (!choice.keepsPaused) {
             this.resume();
         }

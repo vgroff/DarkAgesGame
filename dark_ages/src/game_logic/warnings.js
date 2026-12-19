@@ -9,13 +9,24 @@ import { roundNumber } from './utils';
  */
 export function updateWarnings(game) {
     const warnings = [];
-    /** Sends the message only the first time that the warning comes up */
+    /**
+     * Sends the message only the first time that the warning comes up. While it is unread, it follows the numbers ("2
+     * unemployed" becomes "4 unemployed" while the player assigns workers on day 1, play test round 3), also in the log
+     */
     const warnOnce = (key, message) => {
         if (!game.warningsShown.has(key)) {
             game.warningsShown.add(key);
             game.warningMessages.set(key, message);
             game.addGameMessage(message);
+            return;
         }
+        const old = game.warningMessages.get(key);
+        const index = game.gameMessages.indexOf(old);
+        if (old === message || index < 0) return;
+        game.gameMessages[index] = message;
+        const logged = game.messageLog.slice().reverse().find(({ text }) => text === old);
+        if (logged) logged.text = message;
+        game.warningMessages.set(key, message);
     };
     /**
      * The warning is gone. If its message hasn't been read yet, it is out of date ("3 unemployed workers" after they got a

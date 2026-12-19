@@ -65,9 +65,9 @@ test('a short game, played again to exactly the same state', () => {
 
     // The same moves, live with all checks, and played again without them
     const live = new Session({ ...file, steps: [], day: 0, problems: [] });
-    file.steps.forEach(({ day, move, command }) => {
+    file.steps.forEach(({ day, move, command, continues }) => {
         while (live.game.gameClock.currentValue < day) live.nextDay('advance');
-        live.act(move, 'test', command);
+        live.act(move, 'test', command, continues);
     });
     while (live.game.gameClock.currentValue < file.day) live.nextDay('advance');
     const again = new Session({ ...file, checks: false });
@@ -101,6 +101,9 @@ test('screens and help show what the player would see', () => {
     expectOk('inspect happiness --depth 2', /^happiness\nHappiness: [\s\S]*\n {8}\S/);
     expectOk('inspect farm productivity', /^buildings\/farm\/productivity/);
     expectOk('inspect food ration', /^rations\/food\/demanded\nFood ration \(% of ideal\)/); // As the screen calls it
+    expectOk('inspect food stock, daily change', /^resources\/food\/amount\nFood amount: /); // The label on the card of a building
+    expectOk('inspect happiness from food', /^happiness\/Happiness from food\nHappiness from food: /); // In a tooltip, without a path of its own
+    expectOk('inspect health from coal', /Health from coal: /); // There can be two: what it adds to health, and what it multiplies it by
     expectOk('inspect food market sell price/market sell price factor', /^market\/food\/market sell price\/market sell price factor\nMarket sell price factor: /); // A name on screen, then into its tooltip
     expect(play('inspect food market sell price/bogus').output).toMatch(/"bogus" is not in its tooltips. Its tooltip has: market sell price factor/);
     expect(play('options apothecary').output).not.toMatch(/advance/);
@@ -130,6 +133,21 @@ test('actions say what really happened, and the market can be stopped', () => {
     fs.writeFileSync(path.join(folder, 'game.json'), JSON.stringify(file));
     expect(play('history').output).toMatch(/: removeWorkers hunting cabin 1\r?\n/);
     expect(play('cancel-trade 1').output).toBe('You have no trade agreements');
+}, 60000);
+
+test('history has one line per command: choose reads the event first, which is not another line', () => {
+    expectOk('new --seed 7 --scenario bandits');
+    expectOk('read');
+    expectOk('advance', /Choose with: choose <1-3>/);
+    expectOk('choose 3');
+    const file = readFile();
+    expect(file.steps.slice(-2).map(({ move: { type } }) => type)).toEqual(['readEvent', 'chooseForEvent']);
+    const countChoose = () => play('history').output.split('\n').filter(line => line.endsWith(': choose 3')).length;
+    expect(countChoose()).toBe(1);
+    // Older files don't mark the moves that continue a command
+    file.steps.forEach(step => delete step.continues);
+    fs.writeFileSync(path.join(folder, 'game.json'), JSON.stringify(file));
+    expect(countChoose()).toBe(1);
 }, 60000);
 
 test('a name means a building on screen first: the coal mine of the Mountains, not the locked plain one', () => {

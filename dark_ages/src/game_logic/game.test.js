@@ -63,6 +63,26 @@ describe('Messages', () => {
         expect(game.gameMessages).toEqual([]); // Only the first time, once it has been read
     });
 
+    test('an unread warning follows the numbers, also in the message log, so that assigning workers doesn\'t pile them up', () => {
+        const game = makeGame();
+        game.gameMessages = [];
+        const [settlement] = game.settlements;
+        const farm = getBuilding(game, Farm);
+        const logged = game.messageLog.length;
+        settlement.addWorkersToBuilding(farm, -2);
+        updateWarnings(game);
+        settlement.addWorkersToBuilding(farm, -2);
+        updateWarnings(game);
+        const message = `Warning: ${settlement.name} has 4 unemployed workers.`;
+        expect(game.gameMessages).toEqual([message]);
+        expect(game.messageLog.slice(logged).map(({ text }) => text)).toEqual([message]);
+        game.messageRead();
+        settlement.addWorkersToBuilding(farm, 1);
+        updateWarnings(game);
+        expect(game.gameMessages).toEqual([]); // Once read, it isn't sent again
+        expect(game.messageLog.slice(logged).map(({ text }) => text)).toEqual([message]);
+    });
+
     test('a food shortage is a ration below half that the stock can\'t give, not a low ration that was chosen', () => {
         const game = makeGame();
         game.gameMessages = [];

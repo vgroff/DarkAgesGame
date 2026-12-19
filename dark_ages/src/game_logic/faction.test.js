@@ -10,6 +10,8 @@ import { Resources } from './settlement/resource';
 import { MarketResourceComponent } from './settlement/market';
 import { updateWarnings } from './warnings';
 import { daysUntilBankrupt } from './hud';
+import { roundNumber } from './utils';
+import { VariableModifier, subtraction } from './UIUtils';
 
 beforeAll(() => {
     global.URL.createObjectURL = () => 'blob:mock';
@@ -148,6 +150,18 @@ describe('Faction treasury', () => {
         updateWarnings(game);
         expect(showLine()).not.toMatch(/paused/);
         expect(game.gameMessages).toEqual(['You are no longer bankrupt, so the market buys again what you chose: iron (0.1 per inhabitant per day in Village 1).']);
+    });
+
+    test('when the trade factor lowers the most you can buy, the market says so, not that you are bankrupt (play test round 3, a blizzard)', () => {
+        const game = makeGame();
+        const iron = trade(game.settlements[0], 'buy');
+        iron.buyProp.setNewBaseValue(iron.buyProp.max.currentValue, 'test'); // As much as possible, and then a blizzard
+        game.settlements[0].tradeFactor.addModifier(new VariableModifier({ name: 'blizzard', startingValue: 0.5, type: subtraction }));
+        expect(iron.buyProp.max.currentValue).toBeLessThan(iron.buyProp.baseValue);
+        expect(game.bankrupt.currentValue).toBe(0);
+        const { container } = render(<MarketResourceComponent marketResource={iron} buyRule={{ allowed: true }} sellRule={{ allowed: true }} buyFromMarket={() => {}} />);
+        expect(container.textContent).toContain(`(${roundNumber(iron.buyProp.baseValue, 2)} chosen, at most ${roundNumber(iron.buyProp.max.currentValue, 2)} now: the market amount factor, from the trade factor)`);
+        expect(container.textContent).not.toMatch(/bankrupt/);
     });
 
     test.each([

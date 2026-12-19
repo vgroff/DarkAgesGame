@@ -476,6 +476,20 @@ describe('army', () => {
         expectRefused('disarm', { ...args(), amount: -2 }, /above 0/, getSoldiers);
     });
 
+    test('arming may use the weapons made today, as building does (open question 37)', () => {
+        const storage = player.resourceStorages.find(({ resource }) => resource === Resources.ironWeaponry);
+        setAmount(Resources.ironWeaponry, 1);
+        storage.addSupply(new Variable({ name: 'made today', startingValue: 2 })); // As if the weapon maker made them
+        expect(storage.amount.currentValue).toBeCloseTo(3);
+        expectAllowed('arm', { ...args(), amount: 3 });
+        expect(getSoldiers()).toBe(3);
+        expect(storage.amount.currentValue).toBeCloseTo(0);
+        expectRefused('arm', args(), /^You need 1 more iron weaponry$/, getSoldiers);
+        expectAllowed('nextDay');
+        expect(storage.amount.baseValue).toBeCloseTo(0);
+        expect(storage.owedToday.currentValue).toBe(0);
+    });
+
     test('disarming into a full storage says what is sold and lost', () => {
         expectAllowed('arm', { ...args(), amount: 2 });
         const storage = player.resourceStorages.find(({ resource }) => resource === Resources.ironWeaponry);
