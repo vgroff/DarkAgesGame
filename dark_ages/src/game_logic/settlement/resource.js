@@ -154,7 +154,7 @@ export class ResourceStorage {
      * @returns what didn't fit in the storage
      */
     deliver(amount, explanation) {
-        const room = this.resource.storageMultiplier ? Math.max(0, this.totalStorage.currentValue - this.amount.baseValue) : Infinity;
+        const room = this.getRoom();
         this.oneOffSupply(Math.min(amount, room), explanation);
         if (amount <= room) return 0;
         const doesNotFit = new Variable({ name: `${explanation}, what did not fit`, startingValue: amount - room });
@@ -166,6 +166,10 @@ export class ResourceStorage {
             return false; // Unsubscribes
         }, bankingOrder.treasury, 'end of a delivery'); // When all storages have banked it
         return amount - room;
+    }
+    /** How much more fits in the storage now, for deliver() */
+    getRoom() {
+        return this.resource.storageMultiplier ? Math.max(0, this.totalStorage.currentValue - this.amount.baseValue) : Infinity;
     }
     updateExpectedExcess() {
         if (this.allocator.isBanking || this.allocator.isSharing || !this.cumulates || !this.resource.storageMultiplier) {

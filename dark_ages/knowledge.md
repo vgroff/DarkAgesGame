@@ -566,7 +566,7 @@ Decides who works where in a settlement. Not used by the game yet: it runs in sc
 - **The game can freeze for over 10 seconds on one day**: seen on day 12 with 60 people, 50 food and a local miracle. Population, rations and happiness keep changing each other, with about 60,000 recalculations. Not caused by the events themselves. Since the rework of `settlement/allocation.js` such loops are limited to 20 passes per change of what a settlement uses: the slowest of 2400 days near starvation took about 0.3 s, and 12 villages like this one at most 0.1 s. The day of 10 seconds itself hasn't been reproduced, before or after. The developer is not worried that such loops don't settle within a day: they can carry on over the next days. A limit on the number of calculations is enough, so don't try to make them converge exactly.
 
 ### Minor
-- A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more.
+- A settlement's population can flip between two values once at an integer boundary: one person fewer means larger rations, and so one person more. Play test round 4 (seed 1212, day 87 to 88) saw it flip ten times in one day, until the limit of `maxNotifyRounds`, which left "population size" at 32 while the population was 31.98.
 
 ## Unit Testing Ideas
 

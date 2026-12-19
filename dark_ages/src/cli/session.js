@@ -68,7 +68,8 @@ export class Session {
             this.afterStep();
         });
         this.tickUntil(file.day);
-        this.checker = file.checks ? new GameChecker(this.game) : null;
+        // It joins late: the checker of the command before saw the moves and days until now
+        this.checker = file.checks ? new GameChecker(this.game, { joinsLate: true }) : null;
     }
     /** Ends the session. Call this always, also after an error. */
     close() {

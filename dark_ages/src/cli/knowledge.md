@@ -7,7 +7,7 @@ The command line lets testers (mostly LLM agents) play the game. See README.md f
 | File | What it does |
 |---|---|
 | `play.js` | The entry point. Loads `node.js`, silences console.log, runs `main`, prints. `--timing` prints the replay time and memory. |
-| `node.js` | Makes the game's source run in plain node: @babel/register with babel-preset-react-app (cache in `cli/tmp/`), and a tiny fake `window` instead of jsdom (jsdom took 1 s to load). |
+| `node.js` | Makes the game's source run in plain node: its own require hook (pirates) that translates only our files with babel-preset-react-app, kept in `cli/tmp/compiled/` by the file name and contents; Babel itself is only loaded when a file changed. Not @babel/register (see `src/ai/knowledge.md`): it asked its worker thread about each of the 800 files of node_modules too, 2 s per command, and a tiny fake `window` instead of jsdom (jsdom took 1 s to load). |
 | `main.js` | One command: read the game file, replay, do the command, save. `advance`, `doAction`, the AUTOMATIC CHECKS block. |
 | `session.js` | `createGameFile`, and `Session`: builds the game from the file and plays its steps again. Moves go through `playtest/moves.js` (`prepareMove`) and `playerActions`. |
 | `commands.js` | The commands: `ACTIONS` (turn typed words into moves), `SCREENS` (show something), `inspect`, `options`, `help`. |
@@ -39,8 +39,8 @@ settlement. Not done: Game's start is being changed for the "start day 1 again" 
 
 ## Speed
 
-Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 842 moves takes about 1.2 s,
-100 days with 67 moves about 0.45 s. Memory about 250 MB.
+A command takes about 3.3 s on an idle machine, also late in the game (play test round 4: 240 days, 327 moves). About 1.8 s of that is loading the modules (5 s with @babel/register, before round 4), most of it finding the files of MUI. Replay: 240 days with 327 moves takes about 1.4 s, 300 days with 842 moves about 1.2 s,
+100 days with 67 moves about 0.45 s. The checks don't run on replay, only for the days and moves of the command itself (about 0.15 s a day). Memory about 150-250 MB. A tester of round 4 reported 30 s per command from year 15 on: not reproduced; their scripts called play.js 5-6 times per step, with three testers at once on one machine.
 
 ## Things to know
 
@@ -62,10 +62,12 @@ Most of a command is loading the modules (about 2.3 s). Replay: 300 days with 84
   returns a function that says afterwards what really happened (the game moves as many workers as it can, so
   `assign X 2` with one free person moves one). Without it the answer is "Done." After it come the messages that the action wrote only in the
   message log (no pop-up), as "Message log: ...", e.g. weapons that didn't fit in the storage when disarming.
+- `disarm` has a `report` that says what comes back and what of it doesn't fit in the storage (`describeDisarm()`, as the tooltip of the button), and `options` says it for each `disarm <unit> 1` (play test round 4).
 - `trade` has a `report` that adds the warning of the trade screen after "Done." when you give much more than you get (`getTradeWarning()`, question 65). The command line has no preview: you can end the agreement with `cancel-trade`.
 - `market` lists `getMarketGoods()`, as the Trading tab: also goods you have but can't make (sell only), and without roads the goods whose overflow is sold.
 - A typed building name is looked for among the unlocked buildings first, as the screen shows only those: on the
   Mountains "coal mine" is the mountain coal mine, not the locked plain one. Locked ones are found if nothing fits.
+- After `battle close` the event is not shown again: closing the report closes the pop-up, as in the game, and the raid shown again with its numbers of now looked like a new one (play test round 4). An answered event that is still going on is "Event: bandit raid (answered, nothing more to choose)" in `events`, and `choose` on it says why it can't (`whyNoChoice()` in `commands.js`), without saving a step.
 - `choose` and `cancel-trade` take only whole numbers from 1 to the length of the list (`readListNumber`).
 - `battle <move>` takes the moves of both phases, so that the game can say why one of the other phase can't be done now; `options battle` lists them as well, each with what it does and its chances: the text of its button's tooltip (`describeBattleMoves()`, numbers filled in with `fillInVariables`; question 86). `help battle` points to it.
 - An event's choice that isn't possible now (a tribute without the gold, a fight without soldiers) has "Not possible now: <reason>" under it, as its button in the pop-up is disabled with that reason in its tooltip.

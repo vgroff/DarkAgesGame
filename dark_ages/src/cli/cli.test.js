@@ -189,6 +189,15 @@ test('a battle is shown as text, without the frame of its pop-up', () => {
     expect(options).toMatch(/  battle flee  \(Flee: If you flee, they raid too/);
     expect(play('help battle').output).toMatch(/"options battle" says what each move does, and its chances/);
     expect(battle).not.toMatch(/drag|resize/);
+    // After the report the raid is answered: it isn't shown again as if it were a new one, and choosing says why not (play test round 4)
+    expectOk('battle flee', /The battle is over\. Close the report with: battle close/);
+    expect(expectOk('battle close', /^Done\./)).not.toMatch(/Event: bandit raid/);
+    expect(expectOk('events')).toMatch(/^Event: bandit raid \(answered, nothing more to choose\)\n/);
+    const steps = readFile().steps.length;
+    expect(play('choose 1')).toEqual(expect.objectContaining({
+        exitCode: 1, output: 'No event is waiting for that: "bandit raid" was answered already: you chose "Fight them off". It only stays until it ends, nothing more to choose',
+    }));
+    expect(readFile().steps).toHaveLength(steps);
 }, 60000);
 
 test('a trade agreement that gives much more than it gets is made, with the warning of the trade screen (question 65)', () => {

@@ -37,7 +37,7 @@ export const KNOWN_PROBLEMS = [
     },
     {
         id: 'goods that do not fit are sold', where: 'here',
-        description: 'The weapons of a soldier who is disarmed into a full storage are sold as overflow, as far as the trade limit allows, and the rest is lost. This check only sees that the stock did not grow by what the text says.',
+        description: 'The weapons of soldiers who have to hand them in (more soldiers than people) are sold as overflow when the storage is full, as far as the trade limit allows, and the rest is lost; the message log says so. This check only sees that the stock did not grow by what the message says. The disarm button says it before (play test round 4), and its promise counts only what fits.',
         matches: ({ check, explanation }) => check === 'promised cost' && explanation.includes(NO_SPACE),
     },
 ];

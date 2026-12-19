@@ -55,8 +55,12 @@ function runAndWatch(fn) {
 }
 
 export class GameChecker {
-    /** @param {boolean} [options.checkScreens] read the whole UI once a day, the slowest check */
-    constructor(game, { checkScreens = true } = {}) {
+    /**
+     * @param {boolean} [options.checkScreens] read the whole UI once a day, the slowest check
+     * @param {boolean} [options.joinsLate] whether the game was played (without checks) before the checker came, as the
+     *     command line plays it again for every command. Values that are still catching up from then are not reported.
+     */
+    constructor(game, { checkScreens = true, joinsLate = false } = {}) {
         this.game = game;
         this.checksScreens = checkScreens;
         this.newProblems = [];
@@ -73,6 +77,15 @@ export class GameChecker {
         game.settlements.forEach(settlement => this._stopEndlessLoops(settlement));
         this.looseSubscriptions = countLooseSubscriptions(this.found);
         this.subscriptionLimits = new Map(); // Variable -> number at which to report it again
+        if (joinsLate) this._acceptUnsettled();
+    }
+    /**
+     * The last day or action before the checker came may not have settled (see runAndWatch()). A checker that was there
+     * then knew, and keeps accepting the values that are still a little off until they match. Without that, the next
+     * command of the command line reported them (play test round 4: "population size external" 32, expected 31).
+     */
+    _acceptUnsettled() {
+        STATE_CHECKS.forEach(check => check(this.game, this.found, () => {}, { isSettled: false, unsettled: this.unsettled }));
     }
     /** Undo all changes to the methods of the game objects. */
     detach() {

@@ -129,6 +129,32 @@ describe('the state of the game', () => {
         expect(getFound(checker.nextDay()).filter(found => found.includes('labour time'))).toEqual([]);
         expect(labour.owedToday.currentValue).toBeCloseTo(owed);
     });
+    test('a building cost owed today is paid before the others get their shares, and is not "left over" (play test round 4)', () => {
+        const { checker, getStorage } = start();
+        const wood = getStorage('wood');
+        wood.amount.setNewBaseValue(0, 'test');
+        const kiln = wood.demands.find(({ user }) => user.name === 'charcoal kiln');
+        const wanted = kiln.amount.currentValue;
+        const owed = wood.supply.variable.currentValue - wanted / 2; // So the kiln gets half of what it wants
+        const found = checker.act({ name: 'build', isAllowed: true, changes: { wood: null } }, () => wood.payToday(owed, 'build something'));
+        expect(kiln.taken.currentValue).toBeCloseTo(wanted / 2);
+        expect(getFound(found).filter(text => text.startsWith('shares of goods'))).toEqual([]);
+    });
+    test('a checker that joins a game late accepts the values that were still catching up, but not large differences (play test round 4)', () => {
+        // The command line plays the game again without checks, then a new checker does the command. The checker of
+        // the command before saw that the last day did not settle (e.g. the population flipping at a whole number)
+        const { game, settlement } = start();
+        const check = (factor, joinsLate) => {
+            const strength = settlement.armyStrength.currentValue;
+            settlement.armyStrength.currentValue *= factor;
+            const found = getFound(new GameChecker(game, { checkScreens: false, joinsLate }).checkNow());
+            settlement.armyStrength.currentValue = strength;
+            return found.filter(text => text.startsWith('outdated value: army strength'));
+        };
+        expect(check(1.05, true)).toEqual([]);
+        expect(check(1.05, false)).toHaveLength(1);
+        expect(check(1.5, true)).toHaveLength(1);
+    });
     test('reports a broken screen', () => {
         const { checker, game } = start({ checkScreens: true });
         game.playerCharacter.culture = null;

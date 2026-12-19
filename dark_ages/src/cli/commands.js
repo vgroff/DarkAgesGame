@@ -3,7 +3,7 @@
  * player can do becomes a move of playtest/moves.js, and so goes through game_logic/playerActions.js like a button.
  */
 import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/character';
-import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
+import { ALL_BATTLE_MOVES, canMake, describeDisarm, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
 import { describeBattleMoves } from '../game_logic/events/battle';
@@ -34,6 +34,14 @@ function findBuilding(game, typed) {
 const resourceOptions = list => list.map(resource => ({ names: [resource.name], value: resource.name }));
 const findAnyResource = (typed) => findOption(typed, resourceOptions(Object.values(Resources)), 'good');
 const findUnit = typed => findOption(typed, MilitaryUnits.allUnitNames.map(name => ({ names: [name], value: name })), 'kind of soldier');
+/** The arguments of playerActions.arm/disarm for a move of moves.js */
+const unitMove = (game, { unit, amount }) => ({ settlement: settlementOf(game), unit: Object.values(Resources).find(({ name }) => name === unit), amount });
+/** Why an event has nothing to choose (play test round 4: `choose 3` after the raid seemed to do nothing) */
+function whyNoChoice(event) {
+    if (event.occurrence.battle) return 'is a battle: see "options battle"';
+    if (event.appliedChoice) return `was answered already: you chose "${event.appliedChoice.name}". It only stays until it ends, nothing more to choose`;
+    return `has no choices${event.read ? '' : '. Close it with: read'}`;
+}
 const researchItems = game => Object.values(game.playerCharacter.faction.researchTree).flat();
 const findEvent = (game, typed) => findOption(typed, getActiveEvents(game).map(event => ({ names: [event.name], value: event })), 'event going on');
 
@@ -44,11 +52,13 @@ function findTrait(game, typed) {
 }
 
 /** The single event that is waiting for something, or the one that was named */
-function pickEvent(game, words, isWaiting) {
+function pickEvent(game, words, isWaiting, whyNot = () => null) {
     if (words.length > 0) return findEvent(game, words.join(' '));
     const waiting = getActiveEvents(game).filter(isWaiting);
     if (waiting.length === 1) return waiting[0];
-    if (waiting.length === 0) throw new CliError('No event is waiting for that');
+    // Why the events that are going on are not waiting for it
+    const reasons = getActiveEvents(game).map(event => [event.name, whyNot(event)]).filter(([, reason]) => reason).map(([name, reason]) => `"${name}" ${reason}`);
+    if (waiting.length === 0) throw new CliError(`No event is waiting for that${reasons.length > 0 ? `: ${reasons.join('; ')}` : ''}`);
     throw new CliError(`Which event? ${waiting.map(({ name }) => name).join(', ')}`);
 }
 
@@ -176,12 +186,20 @@ export const ACTIONS = {
             return [{ type: 'cancelTrade', index: readListNumber(number, 'The number of the agreement', game.tradeAgreements.length) }];
         },
     },
-    ...Object.fromEntries([['arm', 'Make people soldiers, with weapons from the stock'], ['disarm', 'Make soldiers civilians again, and put their weapons back']].map(([type, help]) => [type, {
+    ...Object.fromEntries([
+        ['arm', 'Make people soldiers, with weapons from the stock'],
+        ['disarm', 'Make soldiers civilians again, and put their weapons back. What doesn\'t fit in the storage is sold as overflow, as far as the trade limit allows, and the rest is lost'],
+    ].map(([type, help]) => [type, {
         usage: `${type} <kind of soldier> [N]`, help,
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words, '1');
             return [{ type, unit: findUnit(name), amount: readNumber(number, 'The number of soldiers').value }];
         },
+        // What comes back, and what of it doesn't fit, as the tooltip of the button says before (play test round 4)
+        ...(type === 'disarm' && { report: (game, [move]) => {
+            const promise = describeDisarm(game, unitMove(game, move));
+            return () => (promise ? `Done: ${promise}.` : 'Done.');
+        } }),
     }])),
     research: {
         usage: 'research <name>',
@@ -239,7 +257,8 @@ export const ACTIONS = {
         help: 'Answer an event: the number of a choice in its text. Name the event if more than one is waiting.',
         toMoves: (game, words) => {
             const { name, number } = splitNumber(words);
-            const event = pickEvent(game, name ? [name] : [], other => getEventChoices(other).length > 0);
+            const event = pickEvent(game, name ? [name] : [], other => getEventChoices(other).length > 0, whyNoChoice);
+            if (getEventChoices(event).length === 0) throw new CliError(`"${event.name}" ${whyNoChoice(event)}`);
             const index = readListNumber(number, 'The number of the choice', getEventChoices(event).length);
             return [...(event.read ? [] : [{ type: 'readEvent', event: event.name }]), { type: 'chooseForEvent', event: event.name, index }];
         },
@@ -453,7 +472,10 @@ function listCandidates(game) {
     getMarketGoods(settlement).forEach(({ resource: { name } }) => ['buy', 'sell'].forEach(type => add(`${type} ${name} 0.01`, { type, resource: name, amount: 0.01 })));
     MilitaryUnits.allUnitNames.forEach(unit => {
         add(`arm ${unit} 1`, { type: 'arm', unit, amount: 1 });
-        if (settlement.resourceStorages.some(({ resource, amount }) => resource.name === unit && amount.currentValue > 0)) add(`disarm ${unit} 1`, { type: 'disarm', unit, amount: 1 });
+        if (settlement.resourceStorages.some(({ resource, amount }) => resource.name === unit && amount.currentValue > 0)) {
+            const move = { type: 'disarm', unit, amount: 1 };
+            add(`disarm ${unit} 1  (${describeDisarm(game, unitMove(game, move))})`, move);
+        }
     });
     Object.values(game.playerCharacter.faction.researchTree).forEach(list => {
         const next = list.find(({ researched }) => !researched);

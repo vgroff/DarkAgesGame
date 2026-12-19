@@ -11,7 +11,7 @@ import { Variable } from './UIUtils';
 import { BanditRaid, NomadsArrive } from './events';
 import Game from './game';
 import GameUI from './gameUI';
-import { MAX_TRADE_AMOUNT, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeGoods, getTradeWarning, playerActions } from './playerActions';
+import { MAX_TRADE_AMOUNT, canMake, describeDisarm, getBattleMoves, getEventChoices, getMarketGoods, getTradeGoods, getTradeWarning, playerActions } from './playerActions';
 import { Farm, Housing, LumberjacksHut, Roads, Storage, WeaponMaker } from './settlement/building';
 import { Resources } from './settlement/resource';
 import { ThemeContext, getTheme } from './theme';
@@ -493,6 +493,12 @@ describe('army', () => {
     test('disarming into a full storage says what is sold and lost', () => {
         expectAllowed('arm', { ...args(), amount: 2 });
         const storage = player.resourceStorages.find(({ resource }) => resource === Resources.ironWeaponry);
+        setAmount(Resources.ironWeaponry, storage.totalStorage.currentValue);
+        // Said before (play test round 4)
+        expect(describeDisarm(game, { ...args(), amount: 2 })).toBe('2 iron weaponry back, of which 2 don\'t fit in the storage: sold as overflow as far as the trade limit allows, or lost');
+        setAmount(Resources.ironWeaponry, storage.totalStorage.currentValue - 1.5);
+        expect(describeDisarm(game, { ...args(), amount: 2 })).toBe('2 iron weaponry back, of which 0.5 don\'t fit in the storage: sold as overflow as far as the trade limit allows, or lost');
+        expect(describeDisarm(game, args())).toBe('1 iron weaponry back');
         setAmount(Resources.ironWeaponry, storage.totalStorage.currentValue);
         const logged = game.messageLog.length;
         expectAllowed('disarm', args());

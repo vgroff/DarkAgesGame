@@ -206,7 +206,9 @@ export function checkStorages(game, found, report) {
             }
             if (supply < -1e-6) report({ check: 'negative production', severity: 'error', about, actual: supply, expected: 'at least 0' });
 
-            if (!storage.allocator.isCautious) checkShares(about, available, demands, report);
+            // What is owed for building is paid first (allocation.js), the rest is shared out
+            const owedPaid = Math.min(storage.owedToday.currentValue, Math.max(0, available));
+            if (!storage.allocator.isCautious) checkShares(about, available - owedPaid, owedPaid, demands, report);
         }
     }
 }
@@ -215,7 +217,7 @@ export function checkStorages(game, found, report) {
  * Those who need it are served in rounds. In a round everyone gets the same part of what they need, unless they can do
  * with less because they lack something else. If that part is less than everything, nothing may be left.
  */
-function checkShares(about, available, demands, report) {
+function checkShares(about, available, owedPaid, demands, report) {
     const rounds = new Map();
     demands.filter(({ amount }) => amount.currentValue > 0).forEach(need => rounds.set(need.user.round, [...(rounds.get(need.user.round) || []), need]));
     let left = available;
@@ -226,7 +228,7 @@ function checkShares(about, available, demands, report) {
         const proportions = needs.map(({ proportion }) => proportion.currentValue);
         const [highest, lowest] = [Math.max(...proportions), Math.min(...proportions)];
         const names = needs.map(({ user }) => user.name).join(' and ');
-        const problem = props => report({ check: 'shares of goods', severity: 'error', about: `${about} for ${names}`, explanation: `They want ${wanted.toFixed(2)}, and there is ${before.toFixed(2)} for them.`, ...props });
+        const problem = props => report({ check: 'shares of goods', severity: 'error', about: `${about} for ${names}`, explanation: `They want ${wanted.toFixed(2)}, and there is ${before.toFixed(2)} for them${owedPaid > 0 ? ` (after ${owedPaid.toFixed(2)} owed for building, paid first)` : ''}.`, ...props });
         if (!isClose(highest, lowest, 1e-3)) return problem({ actual: `between ${lowest} and ${highest} of it`, expected: 'the same part for everyone' });
         if (lowest < 0 || highest > 1) return problem({ actual: `${highest} of it`, expected: 'from 0 to 1 of it' });
         if (highest < 1 - 1e-3 && left > 0.02 + 1e-3 * before) return problem({ actual: `${left.toFixed(2)} left over`, expected: 'nothing, as they did not get everything' });
