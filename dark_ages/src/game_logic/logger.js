@@ -102,6 +102,27 @@ export class Logger {
             this.callSubscribers();
         }
     }
+    /** The last in-game entry of this level with this message, or undefined */
+    _lastInGame(level, message) {
+        for (let i = this.inGameLog.length - 1; i >= 0; i--) {
+            if (this.inGameLog[i].level === level && this.inGameLog[i].message === message) return i;
+        }
+        return undefined;
+    }
+    /** Takes the last in-game entry of this level with this message out of the in-game log (a warning that was out of date before it was read). The file log keeps it */
+    takeBack(level, message) {
+        const index = this._lastInGame(level, message);
+        if (index === undefined) return;
+        this.inGameLog.splice(index, 1);
+        this.callSubscribers();
+    }
+    /** Changes the text of the last in-game entry of this level with this message (an unread warning that follows the numbers) */
+    reword(level, message, newMessage) {
+        const index = this._lastInGame(level, message);
+        if (index === undefined) return;
+        this.inGameLog[index].message = newMessage;
+        this.callSubscribers();
+    }
 
     // ── Legacy API (unchanged) ───────────────────────────────────────────────
     addLine(line) {

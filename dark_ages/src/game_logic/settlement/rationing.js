@@ -147,7 +147,8 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
                 type:addition,
                 on: "productivity",
                 coefficient: new Variable({name: "Additive Road Productivity Coeff", startingValue: 0.05}),
-                exponent: new Variable({name: "Additive Road Productivity  Exp", startingValue: 0.75})
+                exponent: new Variable({name: "Additive Road Productivity  Exp", startingValue: 0.75}),
+                bestOf: "roads", // Roads don't stack either: only the kind that gives the most counts (question 88)
             },{
                 type:addition,
                 on: "tradeFactor",
@@ -163,7 +164,8 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
                 type:addition,
                 on: "productivity",
                 coefficient: new Variable({name: "Additive Road Productivity Coeff", startingValue: 0.13}),
-                exponent: new Variable({name: "Additive Road Productivity  Exp", startingValue: 0.75})
+                exponent: new Variable({name: "Additive Road Productivity  Exp", startingValue: 0.75}),
+                bestOf: "roads", // Roads don't stack either: only the kind that gives the most counts (question 88)
             },{
                 type:addition,
                 on: "tradeFactor",
@@ -179,7 +181,8 @@ export function getBasePopDemands() { // Needs to be a funciton so that each set
                 type:addition,
                 on: "productivity",
                 coefficient: new Variable({name: "Additive Road Productivity Coeff", startingValue: 0.2}),
-                exponent: new Variable({name: "Additive Road Productivity  Exp", startingValue: 0.75})
+                exponent: new Variable({name: "Additive Road Productivity  Exp", startingValue: 0.75}),
+                bestOf: "roads", // Roads don't stack either: only the kind that gives the most counts (question 88)
             },{
                 type:addition,
                 on: "tradeFactor",

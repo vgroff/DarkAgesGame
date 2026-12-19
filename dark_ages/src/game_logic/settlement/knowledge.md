@@ -558,7 +558,7 @@ Resources with `alwaysFullRations`: mudHuts, woodenHuts, brickHouses, religion, 
 
 Resources the player can ration: food, coal, beer, medicinalHerbs.
 
-**Tools don't stack** (question 81, decided 2026-12-19): the productivity effects of stone, iron and steel tools have `bestOf: "tools"`. `applyRationingModifiers(..., bestOf)` puts them in one Variable per settlement, "Productivity from tools (only the best kind counts)", with a `max` modifier for each kind, and only that one is added to general productivity. So the toolmaker's upgrade replaces stone tools with iron tools instead of adding to them, and on the day of the upgrade (when the stone tools used that day are kept) they no longer count twice (play test round 3: 1.62 that day, 1.48 the next). Roads (dirt, gravel, brick) still stack.
+**Tools don't stack** (question 81, decided 2026-12-19): the productivity effects of stone, iron and steel tools have `bestOf: "tools"`. `applyRationingModifiers(..., bestOf)` puts them in one Variable per settlement, "Productivity from tools (only the best kind counts)", with a `max` modifier for each kind, and only that one is added to general productivity. So the toolmaker's upgrade replaces stone tools with iron tools instead of adding to them, and on the day of the upgrade (when the stone tools used that day are kept) they no longer count twice (play test round 3: 1.62 that day, 1.48 the next). Roads don't stack either (question 88): the productivity effects of dirt, gravel and brick road access have `bestOf: "roads"`, "Productivity from roads (only the best kind counts)". Their trade factor effects still add up: only productivity was decided.
 
 ### Effect Descriptor Formats
 

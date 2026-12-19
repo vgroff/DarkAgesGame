@@ -21,21 +21,15 @@ export function updateWarnings(game) {
             return;
         }
         const old = game.warningMessages.get(key);
-        const index = game.gameMessages.indexOf(old);
-        if (old === message || index < 0) return;
-        game.gameMessages[index] = message;
-        const logged = game.messageLog.slice().reverse().find(({ text }) => text === old);
-        if (logged) logged.text = message;
-        game.warningMessages.set(key, message);
+        if (old === message) return;
+        if (game.rewordUnreadMessage(old, message)) game.warningMessages.set(key, message);
     };
     /**
      * The warning is gone. If its message hasn't been read yet, it is out of date ("3 unemployed workers" after they got a
-     * job): it is taken back, and sent again if the warning comes back. It stays in the message log.
+     * job): it is taken back, also out of the message log (question 90), and sent again if the warning comes back.
      */
     const takeBack = key => {
-        const index = game.gameMessages.indexOf(game.warningMessages.get(key));
-        if (index >= 0) {
-            game.gameMessages.splice(index, 1);
+        if (game.takeBackUnreadMessage(game.warningMessages.get(key))) {
             game.warningsShown.delete(key);
         }
         game.warningMessages.delete(key);

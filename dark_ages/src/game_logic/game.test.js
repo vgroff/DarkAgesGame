@@ -13,6 +13,10 @@ import { Farm, Housing, Library, Quarry } from './settlement/building';
 import { Resources } from './settlement/resource';
 import { UnlockBuildingBonus, UnlockBuildingUpgradeBonus } from './settlement/bonus';
 import { updateWarnings } from './warnings';
+import { Logger } from './logger';
+import HUD, { daysUntilRunsOut, getStockCountdowns } from './hud';
+import { addition, VariableModifier } from './UIUtils';
+import { readScreen } from '../cli/screens';
 import * as terrains from './settlement/terrain';
 import { setUpEnvironment, setValue, withSeededRandom } from './settlement/resourceTestHelpers';
 
@@ -50,10 +54,13 @@ describe('Messages', () => {
         settlement.addWorkersToBuilding(farm, -3);
         updateWarnings(game);
         expect(game.gameMessages).toEqual([`Warning: ${settlement.name} has 3 unemployed workers.`]);
+        expect(Logger.getLogger().inGameLog.map(({ message }) => message)).toContain(`Warning: ${settlement.name} has 3 unemployed workers.`);
         settlement.addWorkersToBuilding(farm, 3);
         expect(updateWarnings(game)).toEqual([]);
         expect(game.gameMessages).toEqual([]);
-        expect(game.messageLog.map(({ text }) => text)).toContain(`Warning: ${settlement.name} has 3 unemployed workers.`);
+        // Also out of the message log, of the game and of the web game's panel (question 90)
+        expect(game.messageLog.map(({ text }) => text)).not.toContain(`Warning: ${settlement.name} has 3 unemployed workers.`);
+        expect(Logger.getLogger().inGameLog.map(({ message }) => message)).not.toContain(`Warning: ${settlement.name} has 3 unemployed workers.`);
         settlement.addWorkersToBuilding(farm, -1);
         updateWarnings(game);
         game.messageRead();
@@ -61,6 +68,8 @@ describe('Messages', () => {
         settlement.addWorkersToBuilding(farm, -2);
         updateWarnings(game);
         expect(game.gameMessages).toEqual([]); // Only the first time, once it has been read
+        // A warning that was read stays in the log, also when its problem has gone
+        expect(game.messageLog.map(({ text }) => text)).toContain(`Warning: ${settlement.name} has 1 unemployed workers.`);
     });
 
     test('an unread warning follows the numbers, also in the message log, so that assigning workers doesn\'t pile them up', () => {
@@ -76,6 +85,9 @@ describe('Messages', () => {
         const message = `Warning: ${settlement.name} has 4 unemployed workers.`;
         expect(game.gameMessages).toEqual([message]);
         expect(game.messageLog.slice(logged).map(({ text }) => text)).toEqual([message]);
+        const inPanel = Logger.getLogger().inGameLog.map(({ message }) => message); // Also in the web game's panel
+        expect(inPanel).toContain(message);
+        expect(inPanel).not.toContain(`Warning: ${settlement.name} has 2 unemployed workers.`);
         game.messageRead();
         settlement.addWorkersToBuilding(farm, 1);
         updateWarnings(game);
@@ -94,6 +106,46 @@ describe('Messages', () => {
         getStock(game, Resources.food).setNewBaseValue(0, 'test');
         settlement.resourceBuildings.filter(({ outputResource }) => outputResource === Resources.food).forEach(building => building.setNewFilledJobs(0));
         expect(isShortage()).toBe(true);
+    });
+});
+
+describe('Countdowns of food and coal, as the gold has one (question 96)', () => {
+    test.each([[10, -10, 1], [15, -10, 1], [20, -10, 2], [0.3, -0.1, 3], [5, -5, 1], [35, -1, 35], [37, -1, null], [10, 0, null], [10, 1, null], [0, -1, null]])(
+        'with %d in store and %d a day, it runs out in %p days', (stock, change, days) => {
+            expect(daysUntilRunsOut({ baseValue: stock, expectedChange: change })).toBe(days);
+        });
+
+    test('on the day after "runs out tomorrow", the stock no longer covers the ration; in the top bar and the command line', () => {
+        const game = makeGame();
+        const [settlement] = game.settlements;
+        settlement.resourceBuildings.filter(({ outputResource }) => outputResource === Resources.food).forEach(building => building.setNewFilledJobs(0));
+        const food = getStock(game, Resources.food);
+        const need = -food.expectedChange;
+        food.setNewBaseValue(need * 3.5, 'test');
+        const countdown = () => getStockCountdowns(game).find(({ text }) => text.startsWith('Food'));
+        expect(countdown()).toEqual({ days: 3, text: 'Food runs out in ~3 days' });
+        expect(readScreen(HUD, { game, treasury: game.treasury, gameClock: game.gameClock, harvestEvent: game.harvestEvent }).text).toContain('Food runs out in ~3 days');
+        const isShort = () => {
+            const i = settlement.rationResources.indexOf(Resources.food);
+            return settlement.rationsAchieved[i].currentValue < 0.999 * settlement.rationsDemanded[i].currentValue * settlement.idealRations[i].currentValue;
+        };
+        for (let day = 3; day > 1; day--) {
+            expect(isShort()).toBe(false);
+            tick(game);
+        }
+        expect(countdown().text).toBe('Food runs out tomorrow');
+        expect(isShort()).toBe(false);
+        tick(game);
+        expect(isShort()).toBe(true);
+    });
+
+    test('no countdown for a stock that grows, nor for the goods of another faction', () => {
+        const game = makeGame({ startingResources: { food: 500, coal: 500 } });
+        const coal = getStock(game, Resources.coal);
+        coal.addModifier(new VariableModifier({ name: 'test: a gift of coal', startingValue: 1000, type: addition }));
+        expect(getStockCountdowns(game).map(({ text }) => text).filter(text => text.startsWith('Coal'))).toEqual([]);
+        game.settlements[0].leader = game.settlements[1].leader;
+        expect(getStockCountdowns(game)).toEqual([]);
     });
 });
 

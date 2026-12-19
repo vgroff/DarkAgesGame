@@ -31,6 +31,8 @@ export class BanditRaid extends Event {
         super({ name: "bandit raid", checkEvery: daysInYear*4, variance: 0.4, chance: 0.3, eventDuration: 1, forcePause: true, ...props });
         this.bannedUntil = daysInYear*2; // Not in the first two years
         this.battleCasualtyDeathRate = battleCasualtyDeathRate; // The other casualties are only injured, and stay in the army
+        // Its text has the stakes, which follow the settlement. Once answered, only the choice and its report are shown, which don't change (question 91)
+        this.textOnlyUntilAnswered = true;
         // Made the first time, as they follow the settlement (see getStakes()). They are kept, so they follow it only once.
         this.bandits = null;
         this.tribute = null;

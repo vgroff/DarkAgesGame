@@ -121,7 +121,7 @@ function doAction(session, command, words, typed) {
     // Some actions say what really happened, which they read before and after the moves
     const report = action.report ? action.report(session.game, moves) : () => 'Done.';
     const lines = [];
-    const loggedBefore = session.game.messageLog.length;
+    const loggedBefore = new Set(session.game.messageLog); // Not its length: an unread warning can be taken out of the log (question 90)
     for (const [i, move] of moves.entries()) {
         const { allowed, reason } = session.act(move, typed, [command, ...words].join(' '), i > 0);
         if (!allowed) {
@@ -131,7 +131,7 @@ function doAction(session, command, words, typed) {
     }
     if (lines.length === 0) {
         // What the game only writes in its message log (no pop-up), e.g. weapons that didn't fit when disarming
-        const logged = session.game.messageLog.slice(loggedBefore).map(({ text }) => text).filter(text => !session.game.gameMessages.includes(text));
+        const logged = session.game.messageLog.filter(entry => !loggedBefore.has(entry)).map(({ text }) => text).filter(text => !session.game.gameMessages.includes(text));
         lines.push(report(), ...logged.map(text => `Message log: ${text}`), showTopBar(session.game), showSettlementHeader(getPlayerSettlement(session.game))); // What most actions change
     }
     // What came of a choice or a move in a battle, as the pop-up shows it then. Also an event that was read: one without choices is closed by it.

@@ -130,6 +130,47 @@ describe('Tools don\'t stack (question 81)', () => {
     });
 });
 
+describe('Roads don\'t stack either (question 88)', () => {
+    const ROADS = ['dirtPathAccess', 'gravelPathAccess', 'brickRoadAccess'];
+    /** Productivity and trade factor of somebody at 1, with these rations of dirt, gravel and brick road access */
+    function with_(rations) {
+        const demands = getBasePopDemands();
+        const productivity = new Variable({ name: 'productivity', startingValue: 1 });
+        const tradeFactor = new Variable({ name: 'trade factor', startingValue: 1 });
+        const bestOf = {};
+        ROADS.forEach((key, i) => {
+            const ration = new Variable({ name: 'ration', startingValue: rations[i] });
+            applyRationingModifiers(ration, demands[key], new Variable({}), new Variable({}), productivity, tradeFactor, bestOf);
+        });
+        return { productivity, tradeFactor };
+    }
+    const alone = (key, ration) => makeConsumer(key).get(ration).productivity - 1;
+
+    test('only the road that gives the most productivity counts, in one line of the tooltip', () => {
+        expect(with_([1, 0, 0]).productivity.currentValue).toBeCloseTo(1 + alone('dirtPathAccess', 1));
+        expect(with_([1, 1, 0]).productivity.currentValue).toBeCloseTo(1 + alone('gravelPathAccess', 1));
+        expect(with_([1, 1, 1]).productivity.currentValue).toBeCloseTo(1 + alone('brickRoadAccess', 1));
+        // A little gravel is worth less than dirt paths everywhere
+        expect(alone('gravelPathAccess', 0.2)).toBeLessThan(alone('dirtPathAccess', 1));
+        expect(with_([1, 0.2, 0]).productivity.currentValue).toBeCloseTo(1 + alone('dirtPathAccess', 1));
+        const lines = with_([1, 1, 0]).productivity.modifiers.map(({ variable }) => variable.name);
+        expect(lines).toEqual(['Productivity from roads (only the best kind counts)']);
+    });
+
+    test('the trade factor of roads still adds up: only productivity was decided', () => {
+        const trade = key => makeConsumer(key).get(1).tradeFactor - 1;
+        expect(with_([1, 1, 0]).tradeFactor.currentValue).toBeCloseTo(1 + trade('dirtPathAccess') + trade('gravelPathAccess'));
+    });
+
+    test('tools and roads are counted apart', () => {
+        const demands = getBasePopDemands();
+        const productivity = new Variable({ name: 'productivity', startingValue: 1 });
+        const bestOf = {};
+        ['stoneTools', 'dirtPathAccess'].forEach(key => applyRationingModifiers(new Variable({ startingValue: 1 }), demands[key], new Variable({}), new Variable({}), productivity, new Variable({}), bestOf));
+        expect(productivity.currentValue).toBeCloseTo(1 + alone('stoneTools', 1) + alone('dirtPathAccess', 1));
+    });
+});
+
 describe('In a settlement', () => {
     const makeRations = () => {
         const village = makeVillage({ population: 40, stock: { food: 400, coal: 150 }, freezePopulation: true });
