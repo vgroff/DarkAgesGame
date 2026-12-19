@@ -27,6 +27,39 @@ const toPercentage = number => `${Math.round(number * 100)}%`;
 const toSignedPercentage = number => `${number >= 0 ? '+' : ''}${roundNumber(number * 100, 0)}%`;
 
 /**
+ * What each move of the player does, and its chances: the tooltips of the battle's buttons, and `options battle` on the
+ * command line (question 86). Each line is { text, vars } (see fillInVariables), with `muted` or the `roll` of a manoeuvre for the pop-up.
+ * @param fleeing what happens if the player flees (BanditRaid.describeFleeing), if the event says
+ */
+export function describeBattleMoves({ playerArmy, enemyArmy }, fleeing = null) {
+    const { inMelee, whileAdvancing, atAdvancingTroops } = BOW_EFFECTIVENESS;
+    const chances = { yourChance: playerArmy.strategyChance, enemyChance: enemyArmy.strategyChance, strategy: playerArmy.strategySkill };
+    const line = (text, more = {}) => ({ text, vars: chances, ...more });
+    const manoeuvre = roll => line(`${roll[0].toUpperCase() + roll.slice(1)}: ${MANOEUVRES[roll].groundChange > 0 ? '+' : '−'}${toPercentage(Math.abs(MANOEUVRES[roll].groundChange))} ground advantage`, { roll });
+    return {
+        skirmish: { name: 'Continue skirmishing', lines: [
+            line("Both sides' archers exchange fire. Your general and the enemy leader each make a strategy roll to gain ground advantage."),
+            line('Your chance of success: {yourChance}', { muted: true }),
+            line("The enemy's chance of success: {enemyChance}", { muted: true }),
+        ] },
+        move_in: { name: 'Move in (melee)', lines: [
+            line(`Your infantry advances. Your archers fire at reduced effectiveness (${toPercentage(whileAdvancing.value)}) while the enemy archers fire at increased effectiveness (${toPercentage(atAdvancingTroops.value)}) during the charge.`),
+        ] },
+        clash: { name: 'Hold the line', lines: [
+            line(`Both sides fight in place. Archers fire at ${toPercentage(inMelee.value)} effectiveness into the melee. Casualties are proportional to relative attack strength.`),
+        ] },
+        manoeuvre: { name: 'Attempt a manoeuvre (strategy check)', lines: [
+            line('Your general attempts a flanking move or tactical repositioning. Rolls against your strategy skill.'),
+            line('Your strategy: {strategy}', { muted: true }),
+            line('Chance of success: {yourChance}', { muted: true }),
+            ...[majorSuccessText, successText, failureText, majorFailureText].map(manoeuvre),
+            line('Melee combat also resolves this round.', { muted: true }),
+        ] },
+        flee: { name: 'Flee', lines: [line(fleeing || 'The battle ends, and you lose it.')] },
+    };
+}
+
+/**
  * A number in the battle log, which the player can hover over to read the explanation. The explanation can be a list,
  * with { text, variable, textPriority: true } for a number in it that has a tooltip of its own.
  */

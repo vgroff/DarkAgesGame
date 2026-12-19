@@ -11,6 +11,9 @@ import { VariableModifier, multiplication } from './variable/modifier';
 import { TrendingVariable, TrendingVariableComponent } from './variable/trendingVariable';
 import { daysInYear, daysInSeason, seasons, coalNeedFactors, winter, summer } from './seasons';
 import { roundNumber } from './utils';
+import { TRIBUTE_PER_INHABITANT } from './events/banditRaid';
+import { CharcoalKiln, HuntingCabin, Toolmaker } from './settlement/building';
+import { Resources } from './settlement/resource';
 
 // ─── Nested tooltip demo ──────────────────────────────────────────────────────
 // Uses real Variable/VariableModifier objects so the tooltip behaviour is
@@ -290,6 +293,7 @@ export class TutorialUI extends React.Component {
                     'Assign workers to buildings in the Production tab',
                     'Set food and coal rations, try to have stockpiles — harvests vary and coal demand spikes in winter',
                     `A year is ${daysInYear} days: ${seasons.length} seasons (${seasons.join(', ')}) of ${daysInSeason} days each. People need ${roundNumber(coalNeedFactors[winter].currentValue, 2)} times the coal in winter, and ${roundNumber(coalNeedFactors[summer].currentValue, 2)} times in summer. The top bar says when the next season begins`,
+                    `Bandits raid settlements from time to time. Paying them off costs about ${TRIBUTE_PER_INHABITANT} gold per inhabitant, so keep some gold, or keep some soldiers to fight them`,
                     'Keep popular support positive or a rebellion will eventually occur',
                     'Keep happiness+legitimacy > 1 to keep popular support positive',
                     'Research is faction-level — click 📜 Research in the left panel',
@@ -308,7 +312,8 @@ export class TutorialUI extends React.Component {
                     After setting the rations, check that popular support (at the top of your settlement) is still positive: lower rations make people less happy. If it isn't, raise them a little.
                 </Callout>
                 <Callout c={c} type="tip">
-                    <strong>Build Wooden Huts early</strong> — research "Wooden Huts" and upgrade Housing, the happiness boost will allow you to cut food and coal rations a little
+                    <strong>Build Wooden Huts early</strong> — research "Wooden Huts" and upgrade Housing, the happiness boost will allow you to cut food and coal rations a little.
+                    Mind the {Resources.wood.name}: the {CharcoalKiln.name}s burn it, so keep some after the upgrade for a {HuntingCabin.name} or a {Toolmaker.name}
                 </Callout>
 
                 <div style={{ height: '40px' }} />

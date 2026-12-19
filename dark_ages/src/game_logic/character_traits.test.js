@@ -39,7 +39,7 @@ function makeLeader({ traits = false } = {}) {
 /** Everything that a trait can change */
 const getState = ({ player, settlement }) => Object.fromEntries([
     ...[...SKILLS, 'administrativeEfficiency'].map(key => [key, player[key]]),
-    ...['happiness', 'health', 'generalProductivity', 'tradeFactor', 'rebellionSupport', 'support', 'localLegitimacy', 'armyStrength']
+    ...['happiness', 'health', 'generalProductivity', 'tradeFactor', 'rebellionSupport', 'rebellionDecay', 'support', 'localLegitimacy', 'armyStrength']
         .map(key => [`settlement ${key}`, settlement[key]]),
     ...settlement.resourceBuildings.map(building => [building.name, building.productivity]),
 ].map(([key, variable]) => [key, variable.currentValue]));

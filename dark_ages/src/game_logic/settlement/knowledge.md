@@ -110,11 +110,12 @@ Health modifiers:
 
 ```
 support = happiness + localLegitimacy + diplomacyEffect - 1
-rebellionSupport = -support  (no floor, question 29)
-totalRebellionSupport (Cumulator, min=0) += rebellionSupport each tick
+rebellionSupport = max(-support, 0)   (the rise; culture traits multiply it)
+rebellionDecay   = min(-support, 0)   (the fall; no trait touches it, question 76)
+totalRebellionSupport (Cumulator, min=0) += rebellionSupport + rebellionDecay each tick
 ```
 
-So positive support takes away from the total at the same rate as negative support adds to it, and the total decays back towards 0 while support is positive (decided 2026-12-18; before, the floor came before the sum, so the total could only go up). Traits that multiply `rebellionSupport` (Byzantine ×1.5, Germanic ×2) also multiply that decay.
+So positive support takes away from the total at the same rate as negative support adds to it, and the total decays back towards 0 while support is positive (decided 2026-12-18; before, the floor came before the sum, so the total could only go up). Traits that multiply `rebellionSupport` (Byzantine ×1.5, Germanic ×2) multiply only the rise: the fall is the separate `rebellionDecay`, so it is the same for every culture (question 76, decided 2026-12-18).
 
 When `totalRebellionSupport.valueAtTurnStart >= 1`, `rebel()` fires:
 - Creates a new `Character` with the same culture AND religion as the old leader (via `copyCulture` + `copyReligion`), with a culture-appropriate random name (via `getRandomCharacterName`)
@@ -225,8 +226,9 @@ Every button goes through `playerActions.js`, both for whether it is enabled and
 
 **Production tab — Legitimacy group** includes (in order):
 1. `s.localLegitimacy` — the smoothed legitimacy value
-2. `s.rebellionSupport` — rebellion pressure this tick: minus the support, so negative while support is positive (then it brings the total down); shown so the player can see what is added each tick
-3. `s.totalRebellionSupport` — cumulated total rebellion support (shown as `CumulatorComponent`)
+2. `s.rebellionSupport` — rebellion pressure this tick: minus the support while that is negative (0 otherwise), with the culture traits
+3. `s.rebellionDecay` — minus the support while that is positive (0 otherwise): what the total loses each tick
+4. `s.totalRebellionSupport` — cumulated total rebellion support (shown as `CumulatorComponent`)
 
 ### Known Issues
 
@@ -744,7 +746,7 @@ All tests use `new Game(scenario)` as the entry point to get a fully-wired `Sett
 | `Settlement — deaths and jobs` | the unemployed die first, then every building loses workers in proportion, and the message log says which (question 62) |
 | `Settlement — generalProductivity` | between 0 and 2, has modifiers |
 | `Settlement — happiness and health` | between 0 and 1, `trendingChange` defined |
-| `Settlement — rebellion system` | `rebellionSupport` = -support, positive support brings the total down at the same rate, the total never goes below 0, `rebel()` replaces leader, new leader has culture/religion/name, `rebellionOngoing=false` |
+| `Settlement — rebellion system` | `rebellionSupport` = max(-support, 0) and `rebellionDecay` = min(-support, 0), positive support brings the total down at the same rate, the Byzantine and Germanic traits multiply only the rise, the total never goes below 0, `rebel()` replaces leader, new leader has culture/religion/name, `rebellionOngoing=false` |
 | `Settlement — setLeader` | creates new `rebellionSupport`, wires `localLegitimacy` |
 | `Settlement — population` | positive integer, `populationSizeChange` is Variable, close to 1 at start |
 | `Settlement — army system` | `armyStrength=0` with no soldiers, increases with `SETTLEMENT_TEST_SCENARIO`, `armSoldiers`/`disarmSoldiers` inverse |

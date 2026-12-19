@@ -1,15 +1,16 @@
 import React from "react";
 import { Button, Grid, Typography } from "@mui/material";
 import { DraggableModal } from "../DraggableModal";
-import { playerActions } from "../playerActions";
+import { getBattleMoves, playerActions } from "../playerActions";
 import { failureText, majorFailureText, majorSuccessText, successText } from "../rolling";
 import { VariableComponent } from "../UIUtils";
 import { HTMLTooltip, roundNumber } from "../utils";
-import { BOW_EFFECTIVENESS, MANOEUVRES } from "./battle";
+import { describeBattleMoves } from "./battle";
 import { RaidReport, ReportPanel, TextWithVariables } from "./RaidReport";
 
 const grey = { color: '#888' };
 const percentage = chance => `${Math.round(chance * 100)}%`;
+const getColor = roll => roll === majorSuccessText ? '#1a7a1a' : roll === successText ? '#2e7d32' : roll === failureText ? '#b26a00' : '#c62828';
 
 /** A battle is shown instead of its event, until the player closes the report at the end. */
 export function BattleUI({ game, event, onChange }) {
@@ -24,7 +25,7 @@ export function BattleUI({ game, event, onChange }) {
         </Grid>
         {battle.lastRoll && <LastRoll {...battle.lastRoll} />}
         <BattleLog log={battle.log} />
-        {battle.ended ? <BattleReport battle={battle} onClose={close} /> : <BattleActions battle={battle} act={act} fleeing={event.describeFleeing?.()} />}
+        {battle.ended ? <BattleReport battle={battle} onClose={close} /> : <BattleActions battle={battle} moves={getBattleMoves(event)} act={act} fleeing={event.describeFleeing?.()} />}
     </DraggableModal>;
 }
 
@@ -62,7 +63,6 @@ function ArmyPanel({ army: { bows, melee, totalStrength, strategySkill }, label,
 }
 
 function LastRoll({ player, enemy }) {
-    const getColor = roll => roll === majorSuccessText ? '#1a7a1a' : roll === successText ? '#2e7d32' : roll === failureText ? '#b26a00' : '#c62828';
     const renderRoll = (name, { roll, chance }) => <div>
         {name}: <span style={{ color: getColor(roll), fontWeight: 'bold' }}>{roll}</span>
         <span style={grey}> (success chance: {percentage(chance)})</span>
@@ -111,41 +111,20 @@ function BattleReport({ battle: { playerWon, playerFled, killed, injured, report
     </div>;
 }
 
-function BattleActions({ battle: { phase, playerArmy, enemyArmy }, act, fleeing }) {
-    const chance = army => <VariableComponent variable={army.strategyChance} showName={false} showOwner={false} style={{ display: 'inline' }} />;
-    const { inMelee, whileAdvancing, atAdvancingTroops } = BOW_EFFECTIVENESS;
-    const describeManoeuvre = (roll, color) => <><span style={{ color }}>{roll[0].toUpperCase() + roll.slice(1)}: {MANOEUVRES[roll].groundChange > 0 ? '+' : '−'}{percentage(Math.abs(MANOEUVRES[roll].groundChange))} ground advantage</span><br/></>;
-    const renderAction = (action, name, explanation) =>
-        <HTMLTooltip key={action} title={<div><div style={{ fontWeight: 'bold', marginBottom: '4px' }}>{name}</div>{explanation}</div>}>
-            <Button variant='outlined' onClick={() => act(action)}>{name}</Button>
+function BattleActions({ battle, moves, act, fleeing }) {
+    // The same text as "options battle" on the command line (question 86)
+    const descriptions = describeBattleMoves(battle, fleeing);
+    const kind = line => line.roll ? 'roll' : line.muted ? 'muted' : 'text'; // A little space between kinds
+    const renderLine = (line, i, lines) =>
+        <div key={i} style={{ marginTop: i > 0 && kind(line) !== kind(lines[i - 1]) ? '4px' : undefined,
+            color: line.roll ? getColor(line.roll) : line.muted ? '#555' : undefined }}>
+            <TextWithVariables text={line.text} vars={line.vars} />
+        </div>;
+    const renderAction = action => {
+        const { name, lines } = descriptions[action];
+        return <HTMLTooltip key={action} title={<div><div style={{ fontWeight: 'bold', marginBottom: '4px' }}>{name}</div>{lines.map(renderLine)}</div>}>
+            <Button variant='outlined' color={action === 'flee' ? 'error' : undefined} onClick={() => act(action)}>{name}</Button>
         </HTMLTooltip>;
-    return <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-        {phase === 'skirmish' ? <>
-            {renderAction('skirmish', 'Continue skirmishing', <>
-                <div>Both sides' archers exchange fire. Your general and the enemy leader each make a strategy roll to gain ground advantage.</div>
-                <div style={{ marginTop: '4px', color: '#555' }}>Your chance of success: {chance(playerArmy)}</div>
-                <div style={{ color: '#555' }}>The enemy's chance of success: {chance(enemyArmy)}</div>
-            </>)}
-            {renderAction('move_in', 'Move in (melee)',
-                <div>Your infantry advances. Your archers fire at reduced effectiveness ({percentage(whileAdvancing.value)}) while the enemy archers fire at increased effectiveness ({percentage(atAdvancingTroops.value)}) during the charge.</div>)}
-        </> : <>
-            {renderAction('clash', 'Hold the line',
-                <div>Both sides fight in place. Archers fire at {percentage(inMelee.value)} effectiveness into the melee. Casualties are proportional to relative attack strength.</div>)}
-            {renderAction('manoeuvre', 'Attempt a manoeuvre (strategy check)', <>
-                <div>Your general attempts a flanking move or tactical repositioning. Rolls against your strategy skill.</div>
-                <div style={{ marginTop: '4px', color: '#555' }}>Your strategy: <VariableComponent variable={playerArmy.strategySkill} showName={false} showOwner={false} /></div>
-                <div style={{ color: '#555' }}>Chance of success: {chance(playerArmy)}</div>
-                <div style={{ marginTop: '4px' }}>
-                    {describeManoeuvre(majorSuccessText, '#1a7a1a')}
-                    {describeManoeuvre(successText, '#2e7d32')}
-                    {describeManoeuvre(failureText, '#b26a00')}
-                    {describeManoeuvre(majorFailureText, '#c62828')}
-                </div>
-                <div style={{ marginTop: '4px', color: '#555' }}>Melee combat also resolves this round.</div>
-            </>)}
-        </>}
-        <HTMLTooltip title={<div><div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Flee</div>{fleeing || 'The battle ends, and you lose it.'}</div>}>
-            <Button variant='outlined' color='error' onClick={() => act('flee')}>Flee</Button>
-        </HTMLTooltip>
-    </div>;
+    };
+    return <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>{moves.map(renderAction)}</div>;
 }

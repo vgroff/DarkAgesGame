@@ -153,9 +153,10 @@ describe('Settlement initial state', () => {
         expect(typeof game.settlements[0].support.currentValue).toBe('number');
     });
 
-    test('rebellionSupport is minus the popular support', () => {
+    test('rebellionSupport plus rebellionDecay is minus the popular support', () => {
         const game = freshGame(SCENARIOS.default);
-        expect(game.settlements[0].rebellionSupport.currentValue).toBeCloseTo(-game.settlements[0].support.currentValue, 10);
+        const s = game.settlements[0];
+        expect(s.rebellionSupport.currentValue + s.rebellionDecay.currentValue).toBeCloseTo(-s.support.currentValue, 10);
     });
 
     test('totalRebellionSupport starts at >= 0', () => {

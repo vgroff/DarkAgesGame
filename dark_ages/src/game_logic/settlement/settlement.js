@@ -1,4 +1,4 @@
-import {VariableModifier, multiplication, subtraction, division, makeTextFile, priority, roundTo, scaledAddition, UnaryModifier, scaledMultiplication, invLogit, min, Variable, castInt, addition, TrendingVariable, Cumulator} from '../UIUtils.js';
+import {VariableModifier, multiplication, subtraction, division, makeTextFile, priority, roundTo, scaledAddition, UnaryModifier, scaledMultiplication, invLogit, min, max, Variable, castInt, addition, TrendingVariable, Cumulator} from '../UIUtils.js';
 import { Logger } from '../logger.js';
 import { roundNumber } from '../utils.js';
 import {Storage, Farm, LumberjacksHut, Brewery, CharcoalKiln, Quarry, Housing, ResourceBuilding, Stonecutters, HuntingCabin, Apothecary, ConstructionSite, Library, Roads, IronMine, Toolmaker, Church, Tavern, CoalMine, Bowyer, WeaponMaker} from './building.js'
@@ -346,16 +346,24 @@ export class Settlement {
             new VariableModifier({variable: this.localLegitimacy, type: addition}),
             new VariableModifier({variable: diplomacySupport, type: addition})
         ]});
-        // Negative support is rebellion support. It has no floor (question 29): positive support takes away from the total
-        // at the same rate as negative support adds to it, and only the total stays at 0 or more
+        // Negative support is rebellion support, which adds to the total. Positive support takes away from the total
+        // at the same rate (question 29), and only the total stays at 0 or more. The rise and the fall are two lines,
+        // so that culture traits like "incessant infighting" multiply only the rise (question 76)
         this.rebellionSupport = new Variable({startingValue: 0, name: "rebellion support", modifiers: [
             new VariableModifier({variable: this.support, type: addition}),
-            new VariableModifier({name: "negation", startingValue: -1, type: multiplication})
+            new VariableModifier({name: "negation", startingValue: -1, type: multiplication}),
+            new VariableModifier({name: "only while support is negative", startingValue: 0, type: max, customPriority: 10})
+        ]});
+        this.rebellionDecay = new Variable({startingValue: 0, name: "rebellion decay", modifiers: [
+            new VariableModifier({variable: this.support, type: addition}),
+            new VariableModifier({name: "negation", startingValue: -1, type: multiplication}),
+            new VariableModifier({name: "only while support is positive", startingValue: 0, type: min, customPriority: 10})
         ]});
         let zero = new Variable({startingValue: 0});
         this.totalRebellionSupport = new Cumulator({startingValue: 0, name: "total rebellion support",
             min: zero, modifiers: [
-            new VariableModifier({variable: this.rebellionSupport, type: addition})
+            new VariableModifier({variable: this.rebellionSupport, type: addition}),
+            new VariableModifier({variable: this.rebellionDecay, type: addition})
         ], timer: this.gameClock, visualAlerts:(variable) => variable.currentValue > 0.3
             ? [`Rebellion risk: ${Math.round(variable.currentValue * 100)}% — improve happiness or legitimacy`]
             : null});

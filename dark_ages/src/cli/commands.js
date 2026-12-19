@@ -6,7 +6,9 @@ import { Cultures, LEADER_PRESETS, getAllowedReligions } from '../game_logic/cha
 import { ALL_BATTLE_MOVES, canMake, getBattleMoves, getEventChoices, getMarketGoods, getTradeWarning } from '../game_logic/playerActions';
 import { MilitaryUnits } from '../game_logic/settlement/military';
 import { Resources } from '../game_logic/settlement/resource';
-import { titleCase } from '../game_logic/utils';
+import { describeBattleMoves } from '../game_logic/events/battle';
+import { fillInVariables } from '../game_logic/events/event';
+import { roundNumber, titleCase } from '../game_logic/utils';
 import { formatProblem } from '../playtest/problem';
 import { prepareMove } from '../playtest/moves';
 import { elementToText, inspectVariable, readTooltip } from '../playtest/tooltip';
@@ -130,6 +132,24 @@ export const ACTIONS = {
             if (current === 0) throw new CliError(`You aren't ${verb} ${resource}`);
             return [{ type: type === 'buy' ? 'sell' : 'buy', resource, amount: current }];
         },
+        // The amount is added to what you buy or sell already, so say what it comes to (question 82). The base values,
+        // as the market screen shows what was chosen also while you are bankrupt
+        report: (game, [{ resource }]) => {
+            const { buyProp, desiredSellProp } = settlementOf(game).market.marketResources.find(({ resource: { name } }) => name === resource);
+            const chosen = variable => Math.min(variable.baseValue, variable.max.currentValue); // It can't go past its maximum
+            const describe = () => {
+                const net = roundNumber(chosen(buyProp) - chosen(desiredSellProp), 6);
+                return net === 0 ? null : { verb: net > 0 ? 'buying' : 'selling', amount: roundNumber(Math.abs(net), 4) };
+            };
+            const before = describe();
+            return () => {
+                const after = describe();
+                const was = !before ? 'was neither buying nor selling it'
+                    : after && after.verb === before.verb ? `was ${before.amount}` : `was ${before.verb} ${before.amount}`;
+                return after ? `Now ${after.verb} ${after.amount} ${resource} per inhabitant per day (${was}).`
+                    : `Now neither buying nor selling ${resource} (${was}).`;
+            };
+        },
     }])),
     trade: {
         usage: 'trade <amount> <your good> for <amount> <their good>',
@@ -226,7 +246,7 @@ export const ACTIONS = {
     },
     battle: {
         usage: 'battle <move>, or: battle close',
-        help: 'Your move in a battle, e.g. "battle skirmish", "battle move in", "battle manoeuvre", "battle clash" or "battle flee". "battle close" closes the report at the end.',
+        help: 'Your move in a battle, e.g. "battle skirmish", "battle move in", "battle manoeuvre", "battle clash" or "battle flee". "battle close" closes the report at the end. "options battle" says what each move does, and its chances.',
         toMoves: (game, words) => {
             const event = pickEvent(game, [], other => other.occurrence.battle);
             if (words.length === 1 && simplify(words[0]) === 'close') return [{ type: 'closeBattleReport', event: event.name }];
@@ -410,7 +430,10 @@ function listCandidates(game) {
     try { add('read', readMoves(game)[0]); } catch (error) { /* Nothing to read */ }
     getActiveEvents(game).forEach(event => {
         getEventChoices(event).forEach((choice, index) => add(`choose ${index + 1}  (${event.name}: ${choice.name})`, { type: 'chooseForEvent', event: event.name, index }));
-        (getBattleMoves(event).length > 0 ? ALL_BATTLE_MOVES : []).forEach(move => add(`battle ${move.replace('_', ' ')}`, { type: 'battleMove', event: event.name, move }));
+        const descriptions = getBattleMoves(event).length > 0 ? describeBattleMoves(event.occurrence.battle, event.describeFleeing?.()) : {};
+        // What each move does, as the tooltips of its button say (question 86)
+        const describe = move => `${descriptions[move].name}: ${descriptions[move].lines.map(({ text, vars }) => fillInVariables(text, vars)).join(' ')}`;
+        (getBattleMoves(event).length > 0 ? ALL_BATTLE_MOVES : []).forEach(move => add(`battle ${move.replace('_', ' ')}  (${describe(move)})`, { type: 'battleMove', event: event.name, move }));
         if (event.occurrence.battle && event.occurrence.battle.ended) add('battle close', { type: 'closeBattleReport', event: event.name });
     });
     const traitsMissing = Object.values(game.playerCharacter.traitGroups).filter(({ trait }) => !trait).length;

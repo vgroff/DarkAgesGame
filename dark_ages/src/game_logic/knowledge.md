@@ -407,9 +407,9 @@ Subclasses: `Celtic`, `Roman`, `Byzantine`, `Germanic`, `Viking`. Each defines `
 
 **Roman traits**: dying empire (legitimacy ×0.95), obsolete military tactics (strategy ×0.85), academic traditions (Library ×1.2), roman plumbing (health ×1.05), rhetorical training (diplomacy ×1.1)
 
-**Byzantine traits**: state bureaucracy (admin +0.15), merchant civilisation (tradeFactor ×1.2), incessant infighting (rebellionSupport ×1.5)
+**Byzantine traits**: state bureaucracy (admin +0.15), merchant civilisation (tradeFactor ×1.2), incessant infighting (rebellionSupport ×1.5: only the rise, not `rebellionDecay`)
 
-**Germanic traits**: modern tactics (strategy ×1.15), bane of the empire (legitimacy +0.05), barracks emperors (rebellionSupport ×2.0), hunters (HuntingCabin ×1.2), good brewers (Brewery ×1.15), decentralised administration (admin ×0.9)
+**Germanic traits**: modern tactics (strategy ×1.15), bane of the empire (legitimacy +0.05), barracks emperors (rebellionSupport ×2.0: only the rise, not `rebellionDecay`), hunters (HuntingCabin ×1.2), good brewers (Brewery ×1.15), decentralised administration (admin ×0.9)
 
 **Viking traits**: warrior society (strategy ×1.25, generalProductivity ×0.93), legitimacy through blood (legitimacy −0.08), feared (tradeFactor ×0.8), weaponsmiths (WeaponMaker ×1.35)
 
@@ -587,7 +587,7 @@ If the player has to decide something, add `forcePause: true` to the constructor
 
 To see events quickly, set `forceLastCheckedDebug` and `forceFireEvents` at the top of `event.js` to true: then every event happens on day 2.
 
-`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, not undone at the end). `eventDuration` is rounded to whole days, to the nearest (a `roundTo` modifier of 0 decimals in the `Event` constructor): an event ends on the first day that it has lasted its duration, so before, 5 days × 0.85 = 4.25 still ended after 5 days. Now it is 4. Half a day rounds up (2.5 → 3), as it did before, so the halved durations didn't change.
+`EventEffect`s are `ChangeEventDuration` (multiplies it, until the event ends) and `TemporaryEventDisabled` (bans the event, or another one given as `otherEvent`; not undone at the end). **Opposite events** (question 85): `createSettlementEvents()` links "hunting game surplus" and "dry hunting lands" through `event.opposite` (null by default); each adds `blockOpposite(this)` to its effects, a `TemporaryEventDisabled` that bans the other for its own duration. So the other can't start while it lasts, nor on the day it ends (a ban ends after its last day), and the pop-up says so. `eventDuration` is rounded to whole days, to the nearest (a `roundTo` modifier of 0 decimals in the `Event` constructor): an event ends on the first day that it has lasted its duration, so before, 5 days × 0.85 = 4.25 still ended after 5 days. Now it is 4. Half a day rounds up (2.5 → 3), as it did before, so the halved durations didn't change.
 
 ### The events
 
@@ -661,7 +661,7 @@ The text of the raid gives the stakes before the player chooses (question 63): h
 - The happiness and health penalties depend on the proportion of the population that was killed: soldiers and civilians, divided by the population before any of them died.
 
 ### Pop-ups
-- `EventComponent`: the name of the event in the settlement header (red until read), and the pop-up, which opens by itself when the event happens. Shows `BattleUI` instead as long as there is an `occurrence.battle`.
+- `EventComponent`: the name of the event in the settlement header (red until read), and the pop-up, which opens by itself when the event happens. Shows `BattleUI` instead as long as there is an `occurrence.battle`. The tooltips of its move buttons come from `describeBattleMoves(battle, fleeing)` in `events/battle.js` (lines of `{ text, vars }` from `BOW_EFFECTIVENESS`, `MANOEUVRES` and the `strategyChance` Variables), which `options battle` on the command line shows as well (question 86).
 - Both use `DraggableModal` (in `game_logic/`), which can be dragged by its title bar and resized.
 
 ### Developer Notes on Events
@@ -952,8 +952,8 @@ Pure React component (no Variable subscriptions). Accessed via 📖 How to Play 
 
 **Sections:**
 1. **UI & Principles** — tooltips (with interactive nested tooltip demo), circular variable connections (diagram), trending variables (live animated demo with target buttons)
-2. **Gameplay** — character creation, job assignment, buildings, research, trading, rationing; a year is 12 days, a season 3, and the coal of winter and summer (from `seasons.js`)
-3. **Starter tips** — noble privileges, 0.6 rations and then check that popular support is still positive (open question 69), wooden huts, other early-game advice
+2. **Gameplay** — character creation, job assignment, buildings, research, trading, rationing; a year is 12 days, a season 3, and the coal of winter and summer (from `seasons.js`); bandit raids happen, and a tribute costs about `TRIBUTE_PER_INHABITANT` (0.8, exported by `events/banditRaid.js`) gold per inhabitant, or keep soldiers (open question 83)
+3. **Starter tips** — noble privileges, 0.6 rations and then check that popular support is still positive (open question 69), wooden huts, and that the charcoal kilns burn wood, so keep some after that upgrade for a hunting cabin or toolmaker (open question 84; the names come from the building and resource classes), other early-game advice
 
 **Interactive demos:**
 - `TooltipDemo` — React class component; hover the outer value to see a breakdown tooltip, hover inner values to see their breakdowns (3 levels deep). Simulates the real in-game tooltip nesting behaviour.

@@ -37,3 +37,9 @@ test('no typos that testers found (open question 47)', () => {
     expect(container.textContent).not.toMatch(/instantanousely|variables they drift/);
     expect(container.textContent).toMatch(/Some variables drift toward a target rather than changing instantaneously/);
 });
+
+test('it warns of bandit raids, and that the kilns burn wood (open questions 83 and 84)', () => {
+    const { container } = render(<TutorialUI />);
+    expect(container.textContent).toMatch(/Bandits raid settlements from time to time\. Paying them off costs about 0\.8 gold per inhabitant, so keep some gold, or keep some soldiers to fight them/);
+    expect(container.textContent).toMatch(/Mind the wood: the charcoal kilns burn it, so keep some after the upgrade for a hunting cabin or a toolmaker/);
+});
