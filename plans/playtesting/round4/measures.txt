@@ -1,0 +1,131 @@
+What is measured:
+- Day: days passed since the start (12 days are a year). The numbers are those of the start of that day; the last row is the game as it was left.
+- GDP/day: value added per day, averaged over the last 12 days: the value of all goods made by the buildings, minus the value of the goods they used up to make them (wood burnt in the charcoal kiln, food in the brewery...). Valued at the market's ideal prices of that day (the price before the buy/sell spread). Labour time, research, housing, entertainment, religion and roads have no market price, so they are not in it; the goods used to make those (e.g. by the tavern) count as used by the people, not subtracted.
+- GDP total: GDP summed over every day so far.
+- GDP/person: GDP/day divided by the population now.
+- Labour/day: labour time made per day (construction site), averaged over the last 12 days. Not in GDP.
+- Research: research made since the start (the starting stock not counted), whether spent or not. Bought: research items bought so far.
+- Army: army strength now (as in the army screen); peak: the highest it has been at the start of a day so far.
+- Happiness, health, support (popular support), treasury: as in the game now. Lost: the settlement rebelled and is no longer yours (from then on it adds nothing).
+
+=== t1_run1.json (seed 1212, Farmlands, 240 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought  Army  Peak  Happy  Health  Support  Gold  Lost
+60        36    36.85     2186.7       1.024           0      57.9      10     0     0   0.43    0.85     0.17     0
+120       35    34.51     4197.1       0.986        1.98      57.9      11   3.7   3.7   0.43    0.89     0.21     0
+180       37    34.75     6354.5       0.939           0       106      11  24.6  25.2    0.3    0.61     0.06     0
+240 end   35       32     8293.6       0.914           0     209.9      12  87.1  87.1    0.3    0.67     0.09     0
+Research bought: Larger Plough (day 0), Wooden Huts (day 0), Larger Kilns (day 0), Basic Administration (day 0), Brewing (day 5), Apothecary (day 5), Quarrying (day 5), Larger Axes (day 9), Stonecutting (day 24), Gravel Paths (day 30), Stone Weaponry (day 87), Bowyery and Fletching (day 181)
+
+=== t1_run2.json (seed 1212, Farmlands, 240 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought   Army   Peak  Happy  Health  Support  Gold  Lost
+60        36    34.24     2144.7       0.951           0      56.5       7     80     80   0.32    0.85     0.11  28.5
+120       37    29.34     4111.5       0.793           0     158.8       7  151.7  151.7   0.31    0.71      0.1     0
+180       38    37.04     6307.4       0.975           0     261.4       7  152.9  152.9   0.22     0.8    -0.02     0
+240 end   39     39.3     8522.3       1.008           0     362.6       7  152.9  152.9   0.23    0.81    -0.01     0
+Research bought: Larger Plough (day 0), Larger Axes (day 0), Larger Kilns (day 0), Quarrying (day 0), Stone Weaponry (day 0), Bowyery and Fletching (day 0), Basic Administration (day 0)
+
+=== t1_run3.json (seed 1212, Farmlands, 243 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought   Army   Peak  Happy  Health  Support  Gold  Lost
+60        36    47.12     2667.9       1.309           0       5.4      11   88.2   88.2   0.36     0.9     0.15     0
+120       31    43.01     5384.4       1.387           0     111.9      12  118.5  140.2   0.35       1     0.05     0
+180       30    32.33       7561       1.078           0     215.8      12    116  140.2   0.31    0.94     0.02     0
+240       32    34.16     9591.6       1.067           0     319.6      12  119.7  140.2   0.32    0.99     0.07     0
+243 end   32    34.24     9694.4        1.07           0     324.9      12  119.7  140.2   0.34       1     0.08     0
+Research bought: Larger Plough (day 0), Larger Axes (day 0), Larger Kilns (day 0), Quarrying (day 0), Stonecutting (day 0), Surface Mining (day 0), Stone Weaponry (day 0), Bowyery and Fletching (day 0), Basic Administration (day 0), Productivity Incentives (day 27), Selective Breeding (day 57), Wooden Huts (day 69)
+
+=== t2_run1.json (seed 1212, Farmlands, 227 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought  Army  Peak  Happy  Health  Support  Gold  Lost
+60        36     33.4     2067.9       0.928           0     101.7       5     0     0   0.39    0.82     0.18     0
+120       32    33.01     4111.1       1.031           0     163.5       9   3.7   3.7   0.22    0.72        0     0
+180       27    23.87     5716.3       0.884           0     221.2       9   3.7   3.7   0.37     0.9     0.13     0
+227 end   16    14.02     6552.9       0.876           0     276.2       9   2.9   3.7   0.22    0.75    -0.12     0   yes
+Research bought: Larger Plough (day 0), Wooden Huts (day 0), Larger Axes (day 0), Larger Kilns (day 0), Basic Administration (day 0), Selective Breeding (day 75), Using the shavings (day 75), Gravel Paths (day 75), Quarrying (day 89)
+
+=== t2_run2.json (seed 1212, Farmlands, 240 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought  Army  Peak  Happy  Health  Support  Gold  Lost
+60        36     34.1     2093.9       0.947           0     103.9       7   6.2   6.2   0.45    0.93     0.24  61.5
+120       35    35.27     4185.5       1.008           0     172.1       9  20.9  20.9   0.37    0.82     0.19     0
+180       31    32.65     6055.9       1.053           0     172.1      10  22.1  22.1   0.38    0.86     0.14  34.8
+240 end   35    31.66     7921.8       0.905           0     260.5      10  33.6  33.6   0.34    0.76     0.17   3.9
+Research bought: Larger Plough (day 0), Larger Axes (day 0), Larger Kilns (day 0), Quarrying (day 0), Stone Weaponry (day 0), Basic Administration (day 0), Wooden Huts (day 18), Selective Breeding (day 75), Using the shavings (day 75), Bowyery and Fletching (day 159)
+
+=== t2_run3.json (seed 1212, Farmlands, 137 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought  Army  Peak  Happy  Health  Support  Gold  Lost
+60        36    33.29     2093.6       0.925           0     102.7       9  18.5  18.5   0.27    0.79     0.06  22.8
+120       33    32.48     4041.1       0.984           0     201.6       9  47.8  47.8   0.26     0.8    -0.04  44.4
+137 end   33    29.97     4564.5       0.908           0     216.4      11  37.3  47.8   0.25    0.84    -0.09     0   yes
+Research bought: Larger Plough (day 0), Wooden Huts (day 0), Larger Axes (day 0), Larger Kilns (day 0), Using the shavings (day 0), Quarrying (day 0), Stone Weaponry (day 0), Bowyery and Fletching (day 0), Basic Administration (day 0), Selective Breeding (day 126), Apothecary (day 126)
+
+=== t3_run1.json (seed 1212, Farmlands, 253 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought  Army  Peak  Happy  Health  Support  Gold  Lost
+60        36    34.82     2090.4       0.967           0      87.2      11   6.2   6.2   0.38    0.82     0.17     0
+120       35    33.94     4144.6        0.97           0     190.2      11  15.4    16   0.33    0.68     0.14     0
+180       35     36.6     6201.5       1.046           0     310.2      13  49.7  49.7   0.33    0.82     0.16     0
+240       34    32.78     8308.5       0.964        1.09     518.9      13  89.2  89.2   0.33    0.78     0.14   4.4
+253 end   32    28.06     8678.1       0.877        2.28     558.9      13  86.7  89.2   0.29    0.47     0.09  33.1
+Research bought: Larger Plough (day 0), Wooden Huts (day 0), Larger Axes (day 0), Larger Kilns (day 0), Basic Administration (day 0), Apothecary (day 12), Quarrying (day 12), Stonecutting (day 12), Using the shavings (day 30), Better Axes (day 39), Stone Weaponry (day 57), Bowyery and Fletching (day 135), Surface Mining (day 162)
+
+=== t3_run2.json (seed 1212, Farmlands, 246 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought   Army   Peak  Happy  Health  Support  Gold  Lost
+60        36    43.04     2590.3       1.196           0       7.2      10   72.6   72.6   0.44    0.95     0.23  38.7
+120       35    39.76     5131.6       1.136         0.9     114.4      12    107  109.5   0.39    0.81     0.17  10.2
+180       36    41.47     7760.5       1.152         0.9     329.3      12  130.4  130.4   0.39    0.94     0.15  58.4
+240       38    37.69     9976.5       0.992         3.6     664.5      12  130.4  130.4   0.39    0.94     0.13  58.4
+246 end   36    40.98    10222.3       1.138         3.6     707.7      12  127.9  130.4    0.4    0.94     0.19  58.4
+Research bought: Wooden Huts (day 0), Quarrying (day 0), Stonecutting (day 0), Surface Mining (day 0), Stone Weaponry (day 0), Bowyery and Fletching (day 0), Larger Plough (day 3), Basic Administration (day 3), Productivity Incentives (day 24), Selective Breeding (day 42), Larger Axes (day 92), Gravel Paths (day 92)
+
+=== t3_run3.json (seed 1212, Farmlands, 243 days, played on version 3b6883a) ===
+Day      Pop  GDP/day  GDP total  GDP/person  Labour/day  Research  Bought   Army  Peak  Happy  Health  Support   Gold  Lost
+60        36    40.21     2559.6       1.117         0.9      52.4      10   55.4  55.4   0.41    0.89     0.19   22.6
+120       36    39.59     4930.6         1.1         0.9     269.2      10     91  92.3   0.37     0.8     0.19   22.6
+180       31     34.4     7071.6        1.11         0.9     614.6      10  127.1   132   0.35    0.79     0.16   85.2
+240       29    29.89     8920.2       1.031         0.9     970.2      10  118.9   132   0.35    0.83     0.11  149.3
+243 end   29    28.96     9002.6       0.999         0.9     989.2      10  118.9   132   0.35    0.83     0.11    159
+Research bought: Larger Plough (day 0), Wooden Huts (day 0), Quarrying (day 0), Stonecutting (day 0), Surface Mining (day 0), Stone Weaponry (day 0), Bowyery and Fletching (day 0), Basic Administration (day 0), Selective Breeding (day 17), Productivity Incentives (day 36)
+
+=== Comparison: value (rank) at the same days ===
+
+Day 60:
+Game            GDP/day   GDP total   Research      Army     Pop
+t1_run1.json  36.85 (4)  2186.7 (4)   57.9 (5)     0 (8)  36 (1)
+t1_run2.json  34.24 (6)  2144.7 (5)   56.5 (6)    80 (2)  36 (1)
+t1_run3.json  47.12 (1)  2667.9 (1)    5.4 (9)  88.2 (1)  36 (1)
+t2_run1.json   33.4 (8)  2067.9 (9)  101.7 (3)     0 (8)  36 (1)
+t2_run2.json   34.1 (7)  2093.9 (6)  103.9 (1)   6.2 (6)  36 (1)
+t2_run3.json  33.29 (9)  2093.6 (7)  102.7 (2)  18.5 (5)  36 (1)
+t3_run1.json  34.82 (5)  2090.4 (8)   87.2 (4)   6.2 (6)  36 (1)
+t3_run2.json  43.04 (2)  2590.3 (2)    7.2 (8)  72.6 (3)  36 (1)
+t3_run3.json  40.21 (3)  2559.6 (3)   52.4 (7)  55.4 (4)  36 (1)
+
+Day 120:
+Game            GDP/day   GDP total   Research       Army     Pop
+t1_run1.json  34.51 (5)  4197.1 (4)   57.9 (9)    3.7 (8)  35 (3)
+t1_run2.json  29.34 (9)  4111.5 (7)  158.8 (6)  151.7 (1)  37 (1)
+t1_run3.json  43.01 (1)  5384.4 (1)  111.9 (8)  118.5 (2)  31 (9)
+t2_run1.json  33.01 (7)  4111.1 (8)  163.5 (5)    3.7 (8)  32 (8)
+t2_run2.json  35.27 (4)  4185.5 (5)  172.1 (4)   20.9 (6)  35 (3)
+t2_run3.json  32.48 (8)  4041.1 (9)  201.6 (2)   47.8 (5)  33 (7)
+t3_run1.json  33.94 (6)  4144.6 (6)  190.2 (3)   15.4 (7)  35 (3)
+t3_run2.json  39.76 (2)  5131.6 (2)  114.4 (7)    107 (3)  35 (3)
+t3_run3.json  39.59 (3)  4930.6 (3)  269.2 (1)     91 (4)  36 (2)
+
+Day 180:
+Game            GDP/day   GDP total   Research       Army     Pop
+t1_run1.json  34.75 (4)  6354.5 (4)    106 (8)   24.6 (6)  37 (2)
+t1_run2.json  37.04 (2)  6307.4 (5)  261.4 (4)  152.9 (1)  38 (1)
+t1_run3.json  32.33 (7)    7561 (2)  215.8 (6)    116 (4)  30 (7)
+t2_run1.json  23.87 (8)  5716.3 (8)  221.2 (5)    3.7 (8)  27 (8)
+t2_run2.json  32.65 (6)  6055.9 (7)  172.1 (7)   22.1 (7)  31 (5)
+t3_run1.json   36.6 (3)  6201.5 (6)  310.2 (3)   49.7 (5)  35 (4)
+t3_run2.json  41.47 (1)  7760.5 (1)  329.3 (2)  130.4 (2)  36 (3)
+t3_run3.json   34.4 (5)  7071.6 (3)  614.6 (1)  127.1 (3)  31 (5)
+
+Day 240:
+Game            GDP/day   GDP total   Research       Army     Pop
+t1_run1.json     32 (5)  8293.6 (6)  209.9 (7)   87.1 (6)  35 (3)
+t1_run2.json   39.3 (1)  8522.3 (4)  362.6 (4)  152.9 (1)  39 (1)
+t1_run3.json  34.16 (3)  9591.6 (2)  319.6 (5)  119.7 (3)  32 (6)
+t2_run2.json  31.66 (6)  7921.8 (7)  260.5 (6)   33.6 (7)  35 (3)
+t3_run1.json  32.78 (4)  8308.5 (5)  518.9 (3)   89.2 (5)  34 (5)
+t3_run2.json  37.69 (2)  9976.5 (1)  664.5 (2)  130.4 (2)  38 (2)
+t3_run3.json  29.89 (7)  8920.2 (3)  970.2 (1)  118.9 (4)  29 (7)

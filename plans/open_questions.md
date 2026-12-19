@@ -292,3 +292,16 @@ Round 4 is running (3 Sonnet testers, the same game, up to 3 runs with random fe
     *Suggestion: one sentence, e.g. "Merchants are passing through: trade is easier for a while." (A text change: I'll do it unless you say no.)*
 93. **The army is almost free**: soldiers keep their jobs (36), and stone weapons and bows cost little, so testers armed everyone (army 87 out of 35 people). As the army is one of the measures of progress, it counts for a lot.
     *Suggestion: look at it again with 36 (soldiers' cost), now that it shows in the measures.*
+
+## New, from the fourth LLM play test (19 December, night)
+
+Summary: `plans/playtesting/round4/results.md`. 3 Sonnet testers, the same game 3 times each (240+ days), random feedback between runs. No effect of the feedback is visible with 3 testers; everyone improved from run 1 to 2.
+
+94. **GDP never grew over 20 years** in any of the 9 runs: it stayed at 30-47 a day, often lower at day 240 than at day 60. Research and army grew, the economy didn't. (Related to 39: you said research should bring growth by moving people away from subsistence.)
+    *Suggestion: for the discussion of 39. Data point: no tester found a research path that raised output per person much beyond the early tools and roads (+25-45%).*
+95. **Court intrigue's major failure takes legitimacy for 15 years** (180 days, `daysInYear*15`), while the event's own effect lasts 5 years (60 days). A tester lost the village to it.
+    *Suggestion: check it's meant; maybe 5 years like the rest.*
+96. **No warning when food or coal will run out**: only gold has a countdown ("Gold runs out in ~N days").
+    *Suggestion: the same countdown for food and coal. (Or leave it to the tooltips, as digging is part of the game.)*
+97. **The neighbour's research supply runs dry** (100 a year, then 75, 25, 0), so research trades are only an early boost.
+    *Suggestion: fine; maybe its research grows with its own libraries.*
