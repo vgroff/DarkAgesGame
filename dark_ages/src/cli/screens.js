@@ -220,7 +220,7 @@ export function showResearch(game) {
         const done = list.filter(({ researched }) => researched).map(({ name }) => name);
         const next = list.find(({ researched }) => !researched);
         lines.push(`${titleCase(category)}: ${done.length > 0 ? `researched ${done.join(', ')}. ` : ''}`
-            + (next ? `Next: ${next.name} (costs ${next.researchCost}): ${next.getEffectList().join('; ')}` : 'all researched'));
+            + (next ? `Next: ${next.name} (costs ${next.researchCost}): ${next.getEffectList(faction.settlements).join('; ')}` : 'all researched'));
     }
     return lines.join('\n');
 }

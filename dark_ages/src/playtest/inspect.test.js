@@ -9,7 +9,7 @@ import { elementToText, inspectVariable, readTooltip } from './tooltip';
 import { findVariable, listVariables, listVisibleVariables, searchPaths } from './variablePaths';
 import { listMoves, prepareMove } from './moves';
 import { GameChecker } from './gameChecker';
-import { CoalMine } from '../game_logic/settlement/building';
+import { CoalMine, Housing } from '../game_logic/settlement/building';
 import { Mountains } from '../game_logic/settlement/terrain';
 
 beforeAll(() => {
@@ -52,6 +52,17 @@ describe('paths', () => {
         expect(findVariable(game, 'treasury').variable).toBe(game.treasury);
         expect(findVariable(game, 'no/such/thing')).toBe(null);
         expect(searchPaths(game, 'farm prod')).toContain('buildings/farm/productivity');
+    });
+    test('buildings are listed by the name the player sees, and their id still finds them (play test round 3)', () => {
+        const game = makeGame();
+        const [settlement] = game.settlements;
+        const housing = settlement.getBuildingByName(Housing.name);
+        expect([housing.id, housing.displayName]).toEqual(['Mud Huts', 'Wooden Huts']); // The test scenario has the first upgrade
+        const paths = listVariables(game).map(({ path }) => path);
+        expect(paths).toContain('buildings/wooden huts/size');
+        expect(paths.filter(path => path.startsWith('buildings/mud huts/'))).toEqual([]);
+        expect(findVariable(game, 'buildings/mud huts/size').variable).toBe(housing.size);
+        expect(findVariable(game, 'buildings/Wooden Huts/size').variable).toBe(housing.size);
     });
     test('every listed path finds its own Variable', () => {
         const game = makeGame();

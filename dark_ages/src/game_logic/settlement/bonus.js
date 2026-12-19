@@ -308,8 +308,10 @@ export class UnlockBuildingUpgradeBonus extends SettlementBonus {
             building.upgrades.find(upgrade => upgrade.name === this.upgradeName).unlocked = true;
         }
     }
-    getEffectText() {
-        return `Unlock the upgrade of the ${this.buildingName} to ${this.upgradeName}`;
+    /** @param settlement if given, the building is named as the player sees it there: Wooden Huts after the first upgrade of the Mud Huts */
+    getEffectText(settlement = null) {
+        const building = settlement && settlement.resourceBuildings.find(({ name }) => name === this.buildingName);
+        return `Unlock the upgrade of the ${building ? building.displayName : this.buildingName} to ${this.upgradeName}`;
     }
     /** What the workers would need after the upgrade, if it changes that (open question 44), or null */
     getInputsText(settlement) {

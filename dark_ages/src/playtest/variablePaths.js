@@ -29,9 +29,10 @@ function readSettlement(prefix, settlement) {
     return [
         ...readVariables(prefix, settlement),
         ...settlement.getBuildings().flatMap(building => {
-            const entries = readVariables(`${prefix}buildings/${building.id}/`.toLowerCase(), building); // The id is the name, unless there are two of a kind
-            const otherEntries = readVariables(`${prefix}buildings/${building.displayName}/`, building); // After an upgrade
-            return entries.map((entry, i) => ({ ...entry, aliases: [...entry.aliases, otherEntries[i].path, ...otherEntries[i].aliases] }));
+            // By the name the player sees (Wooden Huts after an upgrade). The id (the name, unless there are two of a kind) still works
+            const entries = readVariables(`${prefix}buildings/${building.displayName}/`.toLowerCase(), building);
+            const idEntries = readVariables(`${prefix}buildings/${building.id}/`.toLowerCase(), building);
+            return entries.map((entry, i) => ({ ...entry, aliases: [...entry.aliases, idEntries[i].path, ...idEntries[i].aliases] }));
         }),
         ...settlement.resourceStorages.flatMap(storage => readVariables(`${prefix}resources/${storage.resource.name}/`, storage)),
         ...settlement.rationResources.flatMap((resource, i) => readVariables(`${prefix}rations/${resource.name}/`, {
