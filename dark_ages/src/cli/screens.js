@@ -77,7 +77,7 @@ function showPopulation(settlement) {
     return [
         show([settlement.populationSizeExternal, settlement.populationSizeChange]),
         show([settlement.totalJobs.variable, settlement.jobsTaken.variable, settlement.unemployed, settlement.homeless]),
-        show([settlement.localLegitimacy, settlement.rebellionSupport, settlement.totalRebellionSupport]),
+        show([settlement.localLegitimacy, settlement.rebellionSupport, settlement.rebellionDecay, settlement.totalRebellionSupport]),
         `Auto-assign unemployed: ${settlement.autoManageUnemployed ? 'on' : 'off'}`,
     ].join('\n');
 }

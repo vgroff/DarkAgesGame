@@ -24,6 +24,7 @@ import { ResourceStorage, Resources } from './resource';
 import { Farm, LumberjacksHut, Storage, ConstructionSite, Housing, CharcoalKiln, WeaponMaker } from './building';
 import { NoTerrain } from './terrain';
 import { ChangePopulationBonus } from './bonus';
+import { Byzantine, Germanic } from '../character';
 
 // ─── Test-only scenarios ──────────────────────────────────────────────────────
 // These are minimal configs defined purely for unit tests.
@@ -516,12 +517,32 @@ describe('Settlement — happiness and health', () => {
 // ─── Settlement — rebellion system ───────────────────────────────────────────
 
 describe('Settlement — rebellion system', () => {
-    test('rebellion support is minus the popular support, also when that is positive (question 29)', () => {
+    test('positive support is the rebellion decay, negative support the rebellion support (questions 29 and 76)', () => {
         const game = freshGame();
         const s = playerSettlement(game);
         s.leader.legitimacy.setNewBaseValue(1, 'test: a well-liked leader');
         expect(s.support.currentValue).toBeGreaterThan(0);
+        expect(s.rebellionDecay.currentValue).toBeCloseTo(-s.support.currentValue, 10);
+        expect(s.rebellionSupport.currentValue).toBe(0);
+        s.leader.legitimacy.setNewBaseValue(-0.5, 'test: an unpopular leader');
+        expect(s.support.currentValue).toBeLessThan(0);
         expect(s.rebellionSupport.currentValue).toBeCloseTo(-s.support.currentValue, 10);
+        expect(s.rebellionDecay.currentValue).toBe(0);
+    });
+
+    test.each([['Byzantine', Byzantine, 1.5], ['Germanic', Germanic, 2]])('the %s culture trait multiplies only the rise of rebellion support, not its fall (question 76)', (name, Culture, factor) => {
+        const game = freshGame();
+        const s = playerSettlement(game);
+        s.leader.changeCulture(new Culture());
+        s.leader.legitimacy.setNewBaseValue(-0.5, 'test: an unpopular leader');
+        expect(s.rebellionSupport.currentValue).toBeCloseTo(-s.support.currentValue * factor, 10);
+        s.leader.legitimacy.setNewBaseValue(1, 'test: a well-liked leader');
+        expect(s.support.currentValue).toBeGreaterThan(0);
+        expect(s.rebellionDecay.currentValue).toBeCloseTo(-s.support.currentValue, 10);
+        expect(s.rebellionSupport.currentValue).toBe(0);
+        const total = s.support.currentValue + 0.2;
+        s.totalRebellionSupport.setNewBaseValue(total, 'test');
+        expect(s.totalRebellionSupport.currentValue).toBeCloseTo(0.2, 10); // The support falls at its own pace, not 1.5 or 2 times faster
     });
 
     test('positive support takes away from the total rebellion support as fast as negative support adds to it', () => {
@@ -545,7 +566,7 @@ describe('Settlement — rebellion system', () => {
         const s = playerSettlement(game);
         s.leader.legitimacy.setNewBaseValue(1, 'test: a well-liked leader');
         s.totalRebellionSupport.setNewBaseValue(0.1, 'test');
-        expect(0.1 + s.rebellionSupport.currentValue).toBeLessThan(0);
+        expect(0.1 + s.rebellionDecay.currentValue).toBeLessThan(0);
         expect(s.totalRebellionSupport.currentValue).toBe(0);
         game.gameClock.forceTick();
         expect(game.gameClock.currentValue).toBe(1);

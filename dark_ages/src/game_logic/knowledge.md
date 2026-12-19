@@ -407,9 +407,9 @@ Subclasses: `Celtic`, `Roman`, `Byzantine`, `Germanic`, `Viking`. Each defines `
 
 **Roman traits**: dying empire (legitimacy ×0.95), obsolete military tactics (strategy ×0.85), academic traditions (Library ×1.2), roman plumbing (health ×1.05), rhetorical training (diplomacy ×1.1)
 
-**Byzantine traits**: state bureaucracy (admin +0.15), merchant civilisation (tradeFactor ×1.2), incessant infighting (rebellionSupport ×1.5)
+**Byzantine traits**: state bureaucracy (admin +0.15), merchant civilisation (tradeFactor ×1.2), incessant infighting (rebellionSupport ×1.5: only the rise, not `rebellionDecay`)
 
-**Germanic traits**: modern tactics (strategy ×1.15), bane of the empire (legitimacy +0.05), barracks emperors (rebellionSupport ×2.0), hunters (HuntingCabin ×1.2), good brewers (Brewery ×1.15), decentralised administration (admin ×0.9)
+**Germanic traits**: modern tactics (strategy ×1.15), bane of the empire (legitimacy +0.05), barracks emperors (rebellionSupport ×2.0: only the rise, not `rebellionDecay`), hunters (HuntingCabin ×1.2), good brewers (Brewery ×1.15), decentralised administration (admin ×0.9)
 
 **Viking traits**: warrior society (strategy ×1.25, generalProductivity ×0.93), legitimacy through blood (legitimacy −0.08), feared (tradeFactor ×0.8), weaponsmiths (WeaponMaker ×1.35)
 
