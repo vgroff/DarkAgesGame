@@ -952,8 +952,8 @@ Pure React component (no Variable subscriptions). Accessed via 📖 How to Play 
 
 **Sections:**
 1. **UI & Principles** — tooltips (with interactive nested tooltip demo), circular variable connections (diagram), trending variables (live animated demo with target buttons)
-2. **Gameplay** — character creation, job assignment, buildings, research, trading, rationing; a year is 12 days, a season 3, and the coal of winter and summer (from `seasons.js`)
-3. **Starter tips** — noble privileges, 0.6 rations and then check that popular support is still positive (open question 69), wooden huts, other early-game advice
+2. **Gameplay** — character creation, job assignment, buildings, research, trading, rationing; a year is 12 days, a season 3, and the coal of winter and summer (from `seasons.js`); bandit raids happen, and a tribute costs about `TRIBUTE_PER_INHABITANT` (0.8, exported by `events/banditRaid.js`) gold per inhabitant, or keep soldiers (open question 83)
+3. **Starter tips** — noble privileges, 0.6 rations and then check that popular support is still positive (open question 69), wooden huts, and that the charcoal kilns burn wood, so keep some after that upgrade for a hunting cabin or toolmaker (open question 84; the names come from the building and resource classes), other early-game advice
 
 **Interactive demos:**
 - `TooltipDemo` — React class component; hover the outer value to see a breakdown tooltip, hover inner values to see their breakdowns (3 levels deep). Simulates the real in-game tooltip nesting behaviour.

@@ -14,7 +14,7 @@ import { Event, EventChoice } from "./event";
  */
 const BANDITS_PER_INHABITANT = 0.15;
 const BANDITS_FROM_ARMY = { scale: 0.25, exponent: 0.75 };
-const TRIBUTE_PER_INHABITANT = 0.8; // Gold
+export const TRIBUTE_PER_INHABITANT = 0.8; // Gold. Also in the tutorial
 const TRIBUTE_LEGITIMACY = -0.05;
 /** A raid: the buildings that burn, and the part of the people who die. If the player fled, more of both. */
 const RAID = {
