@@ -85,6 +85,24 @@ Tell them, roughly: "Be critical and honest, not polite. The developer wants to 
 
 Sections 4 and 5 show what belongs in the tutorial and tooltips, and what should stay a discovery. Compare them between testers: what several of them list in 4 is probably a real gap.
 
+### Measuring progress (from round 4)
+
+Population growth is slow on purpose, so progress is the surplus a village makes: what is left after feeding and warming its people. Three measures, computed by a playtest script from the game file (not shown in the game):
+- **GDP**: the value added per day: everything made, at the market's ideal prices, minus the goods used up to make it (wood burnt in kilns, food in the brewery...), so nothing is counted twice. Labour time and research have no price, so they are reported next to it, not in it. Reported per day and summed over the game.
+- **Army**: army strength at the end (and its peak).
+- **Research**: research earned since the start (not counting the starting 1000), and what it was spent on.
+
+These are measured at the same days (e.g. every 60 days) so runs of different length can be compared.
+
+### Runs with feedback (from round 4)
+
+Each tester plays the same seed up to 3 times (no more). Games are long: at least 240 days (20 years), as the game is meant to unfold over decades. Between runs a tester is told, at random:
+- **Nothing more** than their own review (control);
+- **Their measures against the other testers'** (rank and numbers on GDP, army and research at the same days);
+- **Their measures and the other testers' reviews and notes** of the previous run.
+
+The draw is made per tester and run, and recorded, so we can see how much each kind of feedback helps (improvement from run to run against the control). With few testers it gives a first idea, not a proof.
+
 ### Second runs
 
 Some testers play the same seed twice in a row. After the first review, they start again on the same seed (same start, same character), play a second game, and write a second review: what they did differently, whether it worked, what they still got wrong, and anything new they found. Compare the two runs: what changed shows what the game teaches through play, and what they still get wrong after a full game shows what it doesn't teach.
