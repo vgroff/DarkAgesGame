@@ -64,6 +64,16 @@ Plays each game file of the command line again (about 3 s each) and shows, at da
 - A replay that fails (the game changed since) is measured up to there, with the error. Moves that were refused when played and allowed now, or the other way round, are listed: the replay is then not the game that was played.
 - `measureGame.test.js` checks one day's GDP against the farm's and kiln's numbers by hand.
 
+## Hints for testers
+
+```sh
+node src/playtest/hint.js <basics|helpful|advanced> [topic] --log <file>   # one hint, the next not given yet
+node src/playtest/hint.js --list-topics
+node src/playtest/hint.js --count --log <file>                             # hints used per level
+```
+
+Prints one hint at a time from `plans/playtesting/learnings.md` (the next one of the level, and of the topic if given, that is not in the log) and appends `time TAB level TAB topic TAB id` to the log, so a tester's folder shows which hints were used and when. The format of learnings.md (a list item per hint: `- **<id>** [<topic>] <text>`, under `## basics`, `## helpful`, `## advanced`) is described at the top of `hint.js` and of learnings.md. Test: `hint.test.js` (also checks the real file: unique ids, id letter matches level).
+
 ## Good to know
 
 - **Variables that don't settle are fine.** Food, happiness, productivity and population change each other in a circle, and the game stops calculating after 10 rounds. Values up to 10% off are accepted when that happens, until they match again, and so are their tooltips, which belong to the old value. When the allocation gives up and plans for the worst (`cautiousAfter` in `allocation.js`), it may share out less than there is, so the shares are not checked then. A checker that comes after the game was played without checks (the command line plays it again for every command) is made with `{ joinsLate: true }`: it accepts the values that are still up to 10% off, as the checker of the command before did (play test round 4: "population size external" 32, expected 31, after the population flipped at 32 ten times in one day). Only an action or day of more than 2 seconds is reported.

@@ -114,7 +114,7 @@ After each round, what the testers worked out by playing is distilled into `plan
 
 Each round keeps a mix of testers by what they get at the start: none (tutorial only, a true newbie), basics, helpful, or advanced. So the game is still checked for a newbie while the testers learn, and comparing the levels shows how much each one helps. It stays out of the game itself: it is for testers, not players.
 
-**Hints on request.** Some testers start without a level but can ask for it, like a help menu: a small script (`node src/playtest/hint.js <level> <topic>`) prints one hint at a time and logs the day and the hint in the tester's folder. They are told to use it if they are struggling, and that their score is better the fewer hints they used (the hints used are reported next to the measures). This shows which hints players reach for, when, and whether the game is playable without them.
+**Hints on request.** Some testers start without a level but can ask for it, like a help menu: a small script (`node src/playtest/hint.js <basics|helpful|advanced> [topic] --log <file>`) prints one hint at a time, the next one from `learnings.md` not yet given (for that topic, if given), and logs the time, level, topic and hint id in the tester's folder (`--list-topics` lists the topics, `--count --log <file>` counts the hints used per level; see `dark_ages/src/playtest/knowledge.md`). They are told to use it if they are struggling, and that their score is better the fewer hints they used (the hints used are reported next to the measures). This shows which hints players reach for, when, and whether the game is playable without them.
 
 ### Second runs
 
