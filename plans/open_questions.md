@@ -268,3 +268,16 @@ Summary: `plans/playtesting/round3/results.md`. Two testers played the same game
     *Suggestion: each blocks the other while it lasts.* - yes, each blocks the other while it lasts
 86. **Battle moves aren't explained**: `help battle` lists only names; the chances and effects show only in the web game's button tooltips.
     *Suggestion: `options battle` shows each move's chance and effect, as the buttons do. (A text change: I'll do it unless you say no.)* - yes, do it
+
+## New, from fixing the bugs of play test round 3 (19 December, night)
+
+All 11 bugs are fixed and merged, and 81 is built (tools: only the best kind counts, as a Variable "Productivity from tools (only the best kind counts)").
+
+87. **"The best kind of tools"** is the kind that gives the most productivity right now, so a small stock of iron tools can count less than a full stock of stone tools.
+    *Suggestion: keep it. (The other reading: any amount of the better kind replaces the worse.)*
+88. **Roads still add up** (dirt, gravel and brick road access each add productivity), as tools did.
+    *Suggestion: the same rule as tools: only the best road counts.*
+89. **Warnings on day 1** ("N unemployed workers") pop up while the player is still setting up.
+    *Suggestion: warnings wait until the first day has passed.*
+90. **A warning taken back before it was read** (the problem went away) still stays in the message log.
+    *Suggestion: remove it from the log too.*
